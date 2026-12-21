@@ -1,0 +1,9 @@
+# Godot caches and builds
+.godot/
+build_out/*
+!build_out/.gdignore
+*.tmp
+# made by tools/gd on each machine
+tools/.bin/
+# Python
+__pycache__/

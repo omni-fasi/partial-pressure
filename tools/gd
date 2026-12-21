@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Safe Godot runner. Shares the machine: 2 headless slots, 1 render slot, memory-capped, always times out.
+#   tools/gd check a.gd b.gd ...        compile-check scripts (with autoloads + classes)
+#   tools/gd test tests/test_x.gd ...   run test scripts headless (see tests/runner.gd)
+#   tools/gd shot tests/shot_x.gd [..]  same runner but rendered offscreen on the RTX (screenshots)
+#   tools/gd import                     re-import assets / class cache
+# GD_TIMEOUT=secs overrides the limit (default 55). GD_VERBOSE=1 (check/test) names every object leaked at exit.
+set -u
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"
+L="${XDG_RUNTIME_DIR:-/tmp}/ppgd"; mkdir -p "$L"
+T="${GD_TIMEOUT:-55}"
+# Background priority: renamed binaries dodge CachyOS ananicy game boosts (it raised "godot" to nice -12), SCHED_IDLE + nice 19,
+# at most 3 cores and 1.5 GB, so the desktop stays smooth while agents test.
+B="$ROOT/tools/.bin"
+# make the renamed links on first use (any machine): they point at whatever godot / gamescope this computer has
+mkdir -p "$B"; touch "$B/.gdignore"
+[ -e "$B/ppgodot" ] || ln -sf "$(command -v godot)" "$B/ppgodot"
+[ -e "$B/ppscope" ] || ln -sf "$(command -v gamescope || echo /usr/bin/gamescope)" "$B/ppscope"
+# composite offscreen renders on an NVIDIA card when there is one
+VK=""; NV=$(lspci -nn 2>/dev/null | grep -iE "vga|3d" | grep -io "10de:[0-9a-f]\{4\}" | head -1); [ -n "$NV" ] && VK="--prefer-vk-device $NV"
+cap() { systemd-run --user --scope -q -p MemoryMax=1500M -p MemorySwapMax=700M -p CPUQuota=300% -p CPUWeight=1 -p IOWeight=1 chrt -i 0 nice -n 19 timeout -k 5 "$T" "$@"; }
+do_import() {
+  exec 8>"$L/import.lock"; flock -w 170 8 || { echo "import lock busy"; exit 75; }
+  cap "$B/ppgodot" --headless --path . --import 2>&1 | grep -E "SCRIPT ERROR|Parse Error|ERROR:|at:" | head -${GD_LINES:-20}
+  flock -u 8; }
+need_import() {
+  local c=.godot/global_script_class_cache.cfg; [ -f "$c" ] || return 0
+  local have want; have=$(grep -oP '"class": &"\K\w+' "$c" | sort -u)
+  want=$(grep -rhoP '^class_name \K\w+' --include=*.gd . | sort -u)
+  [ -n "$(comm -13 <(echo "$have") <(echo "$want"))" ] && return 0
+  [ -n "$(find assets -newer "$c" -type f ! -name '*.import' ! -name '*.md' -print -quit 2>/dev/null)" ]; }
+slot() { local n=$1 name=$2 i; while :; do for i in $(seq 1 "$n"); do exec 9>"$L/$name$i.lock"; flock -n 9 && return; done; sleep 0.4; done; }
+filt() { grep -v -E "^\s*$|Godot Engine v|gamescope|ppscope|Gamescope|xkb|keycode|Virtual modifier|X11 cannot|Using 0, ignoring|Vulkan 1|OpenGL|wayland|layer client|server hdr|hdr formats|failed to read Wayland|NVVM|surface res|surface id|Running scope|CAP_SYS_NICE|Performance will be|pApplicationName|applicationVersion|pEngineName|engineVersion|apiVersion|steam app id|window xid" ; }
+cmd="${1:-}"; shift || true
+case "$cmd" in
+  import) do_import; exit 0;;
+  check|test|shot) need_import && do_import;;
+  *) sed -n 2,8p "$0"; exit 2;;
+esac
+exec 8>"$L/import.lock"; flock -s 8
+if [ "$cmd" = shot ]; then
+  slot 1 render
+  export __NV_PRIME_RENDER_OFFLOAD=1 __VK_LAYER_NV_optimus=NVIDIA_only
+  cap "$B/ppscope" --backend headless $VK -W 1920 -H 1080 -- chrt -i 0 nice -n 40 "$B/ppgodot" --path . --resolution ${GD_RES:-1600x900} --audio-driver Dummy res://tests/runner.tscn -- "$@" 2>&1 | filt | head -${GD_LINES:-80}
+else
+  slot 1 head
+  [ "$cmd" = check ] && set -- --check "$@"
+  cap "$B/ppgodot" --headless ${GD_VERBOSE:+--verbose} --path . res://tests/runner.tscn -- "$@" 2>&1 | filt | head -${GD_LINES:-80}
+fi
+exit ${PIPESTATUS[0]}

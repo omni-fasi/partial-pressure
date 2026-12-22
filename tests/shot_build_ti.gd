@@ -3,7 +3,7 @@ extends Node3D
 var T
 var cam: Camera3D
 var s: Structure
-var out := "/tmp/claude-1000/s/906258323848/scratchpad/build/"
+var out := "user://shots/build/"
 const V := preload("res://build/structure_view.gd")
 
 func face(c: Vector3i, d: Vector3i) -> Vector4i: return Structure.face_key(c, d)

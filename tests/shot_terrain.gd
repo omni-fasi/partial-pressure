@@ -2,7 +2,7 @@ extends Node
 ## The deep look in the real game: a vent field near and far, the canyon from its head on the shelf down to the trench.
 ## PNGs go to the scratch folder; SHOT_ONLY=<part of a name> renders one stop.
 var T
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/terrain/view_%s.png"
+const OUT := "user://shots/terrain/view_%s.png"
 
 func _frames(n: int) -> void:
 	for i in n: await get_tree().process_frame

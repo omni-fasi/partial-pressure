@@ -1,7 +1,7 @@
 extends Node
 ## A tour of the real game: spawn view, lander from outside, slope, vents, trench. PNGs go to the scratch folder.
 var T
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/game_%s.png"
+const OUT := "user://shots/game_%s.png"
 
 func _frames(n: int) -> void:
 	for i in n: await get_tree().process_frame

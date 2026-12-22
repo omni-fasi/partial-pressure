@@ -2,7 +2,7 @@ extends Node3D
 ## Pictures of art/fx.gd in the real game scene: breath, vents, leak jets in and out, rupture, blast, sparks, silt. Usage: tools/gd shot tests/shot_fx.gd
 ## SHOTS="spray,blast" renders only some of them.
 var T
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/fx/"
+const OUT := "user://shots/fx/"
 var p: Player
 var fx: Node
 var b: Structure

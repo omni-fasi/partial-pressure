@@ -1,6 +1,6 @@
 extends Node
 ## Pictures of the handbook window on a few long articles. PPSHOT=id,id renders only those.
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/handbook-shots/"
+const OUT := "user://shots/handbook-shots/"
 const Menus := preload("res://tests/shot_menus.gd")
 const Kit := preload("res://main/menu_kit.gd")
 const PAGES := ["ch_first_day", "fd_first_room", "trimix", "power_budget", "bends", "dev_electrolyzer", "logic_chip_language", "logic_examples", "dev_wall_monitor", "hull_ratings", "em_not_working", "sea_hunters"]

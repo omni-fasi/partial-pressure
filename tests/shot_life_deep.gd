@@ -2,7 +2,7 @@ extends Node
 ## The deep in the real game: vents and KESTREL with the lamp on and off, and what 30 animals near the diver cost.
 ##   SHOT_ONLY=<part of a stop name>   PERF=1 measures fauna CPU and GPU time at the trench stop.   DARK=1 adds lamp-off views.
 var T
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/life/deep_%s.png"
+const OUT := "user://shots/life/deep_%s.png"
 
 func _frames(n: int) -> void:
 	for i in n: await get_tree().process_frame

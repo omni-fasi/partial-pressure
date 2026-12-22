@@ -2,7 +2,7 @@ extends Node
 ## Inside a big built base in the real game: what each machine model costs per frame, and what the lights and shadows cost the GPU.
 ## Prints PERF lines; a picture of the view goes to the scratch folder.
 var T
-const DIR := "/tmp/claude-1000/s/906258323848/scratchpad/perf/"
+const DIR := "user://shots/perf/"
 const Probe := preload("res://tests/perf_probe.gd")
 const BigBase := preload("res://tests/perf_base.gd")
 var sun_off := false

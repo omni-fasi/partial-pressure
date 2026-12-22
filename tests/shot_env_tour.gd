@@ -9,7 +9,7 @@ var _calm := true
 ## Runs before the sea (priority 100) every frame, after the player handed over its body effects.
 func _process(_dt: float) -> void:
 	if _calm and Game.env: Game.env.set_effects({})
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/sea_env/tour_%s.png"
+const OUT := "user://shots/sea_env/tour_%s.png"
 
 func _frames(n: int) -> void:
 	for i in n: await get_tree().process_frame

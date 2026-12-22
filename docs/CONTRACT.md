@@ -7,7 +7,7 @@ Godot 4.7.2, GDScript, Forward+. Read docs/DESIGN.md too, and docs/research/godo
   art/mesh_kit.gd art/visuals.gd art/device_visual.gd main/game.gd data/devices data/items data/recipes data/panels tools/ tests/runner.*`) are shared:
   do not change them unless your brief says so. If you need a change there, work around it and list it under "core_requests" in your report.
 - Other agents' files may be missing or briefly broken. Guard cross-system calls: `Game.sys("fauna")` may be null; use `has_method`.
-- Never use `git`, never delete files you did not create, never touch anything outside this project (scratch files: /tmp/claude-1000/s/906258323848/scratchpad/<your name>/).
+- Parallel agents never run `git` (the lead commits), never delete files they did not create, never touch anything outside this project (scratch files: user://shots/<your name>/, which on Linux is ~/.local/share/godot/app_userdata/PARTIAL PRESSURE/shots).
 - **Run Godot only through `tools/gd`** (it limits memory and takes turns; RAM is scarce): `check file.gd...`, `test tests/x.gd`, `shot tests/shot_x.gd`.
   `check` before every `test`. Keep each run under about a minute. A run may wait for its turn. Never start the editor, never loop runs.
 - Write your own `tests/test_<area>.gd` (headless logic) and, if you make anything visible, `tests/shot_<area>.gd` (renders PNGs into scratch; open them with the

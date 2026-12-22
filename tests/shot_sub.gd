@@ -1,7 +1,7 @@
 extends Node3D
 ## Pictures of the two yard boats: outside, inside, at the helm, moored to a base, and in the drydock. SHOTS=a,b renders only those.
 var T
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/sub/"
+const OUT := "user://shots/sub/"
 const Plans := preload("res://vehicles/templates.gd")
 var p: Player
 var g: Node

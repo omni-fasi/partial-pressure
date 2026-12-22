@@ -2,7 +2,7 @@ extends Node
 ## The sites as a diver first meets them in the real game: about 40 m off, helmet lamp on, at night.
 ## SHOT_ONLY=kestrel,lark renders only those. PNGs go to the scratch folder as far_<site>.png.
 var T
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/story/far_%s.png"
+const OUT := "user://shots/story/far_%s.png"
 const ORDER := ["kestrel", "lark", "supply_boat", "container", "wren", "bell", "rig", "junction", "post", "bones"]
 
 func _frames(n: int) -> void:

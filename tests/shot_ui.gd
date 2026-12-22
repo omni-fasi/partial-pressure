@@ -2,7 +2,7 @@ extends Node3D
 ## Pictures of the HUD in a room, in the sea and while building, the systems overlay, and every window of the interface,
 ## on a furnished base inside the real game scene. Usage: tools/gd shot tests/shot_ui.gd   (SHOTS="hud,win" renders some)
 var T
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/ui/"
+const OUT := "user://shots/ui/"
 const Kit := preload("res://tests/test_ui.gd")
 var g: Node
 var p: Player

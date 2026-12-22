@@ -1,6 +1,6 @@
 extends Node
 ## Pictures of the main menu and of every window it owns, over a small working base. PPSHOT=name,name renders only those.
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/menus/"
+const OUT := "user://shots/menus/"
 const Kit := preload("res://main/menu_kit.gd")
 const Recorder := preload("res://main/recorder.gd")
 const Autosave := preload("res://main/autosave.gd")

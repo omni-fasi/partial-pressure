@@ -13,4 +13,4 @@ func run() -> void:
 	k.tube(PackedVector3Array([Vector3(-0.1, 0.4, 0.2), Vector3(0.2, 0.4, 0.2), Vector3(0.2, 0.4, 0.7), Vector3(1.4, 0.4, 0.7), Vector3(1.4, 1.4, 0.7)]), 0.04, "copper")
 	k.pipe_ring(0.3, 0.24, 0.12, Vector3(1.4, 1.5, -0.4), "steel_dark", Vector3(90, 0, 0)).sphere(0.18, Vector3(1.4, 0.2, -0.3), "rubber_orange")
 	add_child(k.node())
-	await T.shot("/tmp/claude-1000/s/906258323848/scratchpad/kit.png")
+	await T.shot("user://shots/kit.png")

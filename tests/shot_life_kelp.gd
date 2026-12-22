@@ -1,7 +1,7 @@
 extends Node
 ## A boat parked in a kelp forest in the real game: nothing may grow inside its cabin, and the forest stands round it.
 var T
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/life/kelp_%s.png"
+const OUT := "user://shots/life/kelp_%s.png"
 const Plans := preload("res://vehicles/templates.gd")
 
 func _frames(n: int) -> void:

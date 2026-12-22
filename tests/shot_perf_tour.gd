@@ -2,7 +2,7 @@ extends Node
 ## Measures the real game at the tour stops (spawn, lander outside, slope 70 m, vents 220 m, KESTREL) and in a big built base:
 ## frame time, script time per system, render CPU/GPU, draw calls, VRAM and process memory. PERF_STOPS=spawn,base_in picks stops.
 var T
-const DIR := "/tmp/claude-1000/s/906258323848/scratchpad/perf/"
+const DIR := "user://shots/perf/"
 const Probe := preload("res://tests/perf_probe.gd")
 const BigBase := preload("res://tests/perf_base.gd")
 

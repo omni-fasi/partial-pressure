@@ -1,7 +1,7 @@
 extends Node3D
 ## Looks at the seabed. Uses the game's own water (sea_env) when it exists; PP_CLEAR=1 shows bare geometry in flat daylight.
 var T
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/world/"
+const OUT := "user://shots/world/"
 var cam: Camera3D
 var lamp: SpotLight3D
 var terrain: Node3D

@@ -1,7 +1,7 @@
 extends Node3D
 ## Contact sheets of the sea life. PP_SHOT picks a set: animals | big | plants | sea (default animals).
 var T
-const DIR := "/tmp/claude-1000/s/906258323848/scratchpad/life/"
+const DIR := "user://shots/life/"
 const Models := preload("res://world/creatures/animal_models.gd")
 var cam: Camera3D
 var _sheet: Image

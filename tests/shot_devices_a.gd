@@ -1,6 +1,6 @@
 extends Node3D
 ## Contact sheets of the power, industry and control machines. Without arguments: everything; extra arguments pick ids.
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/devices_a/"
+const OUT := "user://shots/devices_a/"
 const SHEETS := ["battery_small battery_bank crank transformer breaker", "turbine_small", "turbine_large", "solar_mat thermo_vent", "fuel_cell reactor", "fabricator fabricator_mk2", "smelter chem_bench",
 	"auto_miner", "wall_monitor alarm door_actuator airlock_panel logic_chip", "console sonar_station", "light_wall light_ceiling light_flood"]
 var T

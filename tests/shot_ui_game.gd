@@ -4,7 +4,7 @@ extends Node
 ## Usage: GD_RES=1280x720 tools/gd shot tests/shot_ui_game.gd   (SHOTS="load,hud,lander,keys,menu,warn,logs,death" renders some)
 var T
 const Kit := preload("res://main/menu_kit.gd")
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/ui_game/"
+const OUT := "user://shots/ui_game/"
 const CFG := "user://test_ui_game_settings.cfg"
 var p: Node
 var ui: Node

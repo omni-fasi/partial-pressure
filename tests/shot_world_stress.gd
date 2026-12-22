@@ -3,7 +3,7 @@ extends Node
 ## sub-like runs mixed, while terrain, flora, ore and fauna stream on their workers. Rendered (tools/gd shot) it also
 ## exercises tiles, rocks, stones and smokers; headless (tools/gd test) only the data side. STRESS_SECONDS overrides 50.
 var T
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/terrain/stress_%s.png"
+const OUT := "user://shots/terrain/stress_%s.png"
 
 func run() -> void:
 	Game.seed_ = 1337

@@ -3,7 +3,7 @@ extends Node
 ##   GD_TIMEOUT=170 tools/gd shot tools/make_icons.gd          everything, plus a contact sheet per kind in scratch
 ##   ICON_KIND=item ICON_IDS=flare,fins tools/gd shot ...      only some
 const OUT := "res://assets/icons/"
-const SCRATCH := "/tmp/claude-1000/s/906258323848/scratchpad/devb/"
+const SCRATCH := "user://shots/devb/"
 const SHOOT := 512
 const SIZE := 128
 const FILL := 118                       ## longest side of the picture inside the tile

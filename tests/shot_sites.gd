@@ -4,7 +4,7 @@ var T
 var sys := {}
 var cam: Camera3D
 var lamp: SpotLight3D
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/story/"
+const OUT := "user://shots/story/"
 const Starter := preload("res://main/starter_base.gd")
 
 func run() -> void:

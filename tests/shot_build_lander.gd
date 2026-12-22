@@ -2,7 +2,7 @@ extends Node
 ## The real game's lander from outside by day at 6, 15 and 30 m, plus its window sides. PNGs go to the scratch folder.
 ##   SHOT_ONLY=<part of a name> renders only the matching views.
 var T
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/build/lander_%s.png"
+const OUT := "user://shots/build/lander_%s.png"
 
 func _frames(n: int) -> void:
 	for i in n: await get_tree().process_frame

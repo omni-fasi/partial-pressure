@@ -1,7 +1,7 @@
 extends Node
 ## Lander interior in the real game: spawn view and the opposite side of the room.
 var T
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/art_%s.png"
+const OUT := "user://shots/art_%s.png"
 
 func _frames(n: int) -> void:
 	for i in n: await get_tree().process_frame

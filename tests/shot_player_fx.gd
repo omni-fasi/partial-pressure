@@ -2,7 +2,7 @@ extends Node
 ## The world effects of held tools in the real game: scooter wash in open water, welder arc on the lander hull from outside and inside.
 ## Usage: tools/gd shot tests/shot_player_fx.gd   (SHOTS=scooter|weld to pick one)
 var T
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/player/fx_%s.png"
+const OUT := "user://shots/player/fx_%s.png"
 var p: Player
 
 func frames(n: int) -> void:

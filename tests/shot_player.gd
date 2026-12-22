@@ -1,7 +1,7 @@
 extends Node3D
 ## Pictures of every held tool, inside a lit room and out in the water. Usage: tools/gd shot tests/shot_player.gd
 var T
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/player/"
+const OUT := "user://shots/player/"
 var p: Player
 
 func room() -> void:

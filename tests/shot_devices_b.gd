@@ -7,7 +7,7 @@ const IDS := ["electrolyzer", "scrubber_lime", "scrubber_amine", "room_vent", "p
 	"sub_keel", "helm", "thruster", "thruster_large", "ballast_tank", "dock_collar", "sub_lamp", "drill_arm"]
 const TILE := Vector2i(480, 440)
 const V := preload("res://build/structure_view.gd")
-const DIR := "/tmp/claude-1000/s/906258323848/scratchpad/devb/"
+const DIR := "user://shots/devb/"
 var T
 
 func run() -> void:
@@ -17,7 +17,7 @@ func run() -> void:
 	var yaw := OS.get_environment("SHOT_YAW").to_float() if OS.get_environment("SHOT_YAW") != "" else 32.0
 	var cols := OS.get_environment("SHOT_COLS").to_int() if OS.get_environment("SHOT_COLS") != "" else 3
 	var fill := OS.get_environment("SHOT_FILL").to_float() if OS.get_environment("SHOT_FILL") != "" else 1.0
-	var out := OS.get_environment("SHOT_OUT") if OS.get_environment("SHOT_OUT") != "" else "/tmp/claude-1000/s/906258323848/scratchpad/devb/sheet.png"
+	var out := OS.get_environment("SHOT_OUT") if OS.get_environment("SHOT_OUT") != "" else "user://shots/devb/sheet.png"
 	DirAccess.make_dir_recursive_absolute(out.get_base_dir())
 	var vp := SubViewport.new(); vp.size = TILE; vp.own_world_3d = true; vp.msaa_3d = Viewport.MSAA_4X; vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS; add_child(vp)
 	var we := WorldEnvironment.new(); var e := Environment.new(); e.background_mode = Environment.BG_COLOR; e.background_color = Color(0.03, 0.05, 0.055)

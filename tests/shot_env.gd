@@ -1,7 +1,7 @@
 extends Node3D
 ## Pictures of the sea at several depths, from outside and from inside a small base. Pass a scene name after the file is not possible,
 ## so set PP_ENV_SHOTS="shelf,deep" to render only some of them.
-const OUT := "/tmp/claude-1000/s/906258323848/scratchpad/sea_env/"
+const OUT := "user://shots/sea_env/"
 var T
 var env: Node
 var cam: Camera3D

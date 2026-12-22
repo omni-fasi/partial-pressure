@@ -181,7 +181,7 @@ func _process(dt: float) -> void:
 	var eye := cam.global_position if cam else Vector3.ZERO; var ahead := -cam.global_basis.z if cam else Vector3.ZERO
 	for n: DeviceNode in _near:
 		if not n.get_meta(&"lit", true) and (n.global_position - eye).dot(ahead) < -3.0: continue     # behind the viewer and casting no light
-		n.visual.refresh(dt)
+		n.refresh(dt)
 
 func _find_near() -> void:
 	_near.clear()
@@ -190,10 +190,10 @@ func _find_near() -> void:
 	var at := structure.to_local(cam.global_position)
 	for n: DeviceNode in _dev.values():
 		var s: Vector3 = n.device.def.get("size", Vector3.ONE); var d := at.distance_to(n.position); var big := maxf(s.x, maxf(s.y, s.z))
-		n.visual.visible = d < 45.0 + big * 30.0
+		n.show_model(d < 45.0 + big * 30.0)
 		if d < NEAR + big * 4.0:
 			_near.append(n)
-			if not n.has_meta(&"lit"): n.set_meta(&"lit", not n.visual.find_children("*", "Light3D", true, false).is_empty())     # its lamps light what is in view
+			if not n.has_meta(&"lit"): n.set_meta(&"lit", n.has_lamp())     # its lamps light what is in view
 
 func flush() -> void:
 	if _rooms_dirty or structure._dirty_rooms:

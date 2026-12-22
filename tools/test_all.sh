@@ -5,8 +5,8 @@ cd "$(dirname "$0")/.."
 O="$(mktemp -d "${TMPDIR:-/tmp}/pp-tests.XXXXXX")"
 t() { local x; for x in "$@"; do printf 'tests/test_%s.gd ' "$x"; done; }
 GROUPS_=(
-	"$(t core data devices_gas devices_control physiology handbook menus world_threads audio fx city)"
-	"$(t caves explore_devices pocket shading water_surface rt progression)"
+	"$(t core data devices_gas devices_control physiology handbook menus world_threads audio fx city stores)"
+	"$(t assembly caves explore_devices pocket shading water_surface rt progression)"
 	"$(t build player sub player_play ui world life env devices_a devices_b pois seeds decor probes boot)"
 	"$(t gear perf_hot perf_leaks perf_save audio_game balance)"
 	# the e2e chain shares a save slot: first_hour writes it, the other two load it, so they run in order in one group, as two runs ("|")

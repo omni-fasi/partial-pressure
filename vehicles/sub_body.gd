@@ -69,6 +69,7 @@ class Engine_:
 	var at := Vector3.ZERO
 
 var _dirty := true
+var _frames := {}                    ## uid -> true: machines aboard that are not finished
 var _engines: Array[Engine_] = []
 var _tanks: Array[Ballast] = []
 var _docks: Array[Dock] = []
@@ -149,6 +150,10 @@ func _exit_tree() -> void: if structure and _all.get(structure.uid) == self: _al
 func _mark() -> void: _dirty = true
 func _on_panel(_k: Vector4i) -> void: _dirty = true
 func _on_device(_d: Device) -> void: _dirty = true
+## A machine became a frame or the other way round. Parts going in and the weld change nothing for the hull.
+func _on_assembly(d: Device) -> void: if d.finished() == _frames.has(d.uid): _dirty = true
+## The sea trial: {running, step, lines: [{key, label, ok, text}]}. Never runs yet.
+func trial() -> Dictionary: return {"running": false, "step": 0, "lines": []}
 
 ## Takes yaw and tilt from the structure's transform (after loading or being placed).
 func _read_pose() -> void:
@@ -221,18 +226,24 @@ func launch_check() -> Array:
 		else: wet += 1
 	var sealed := "Sealed" if dry and wet == 0 else ("No sealed room yet. Close every face" if structure.compartments.is_empty() else ("%d room%s full of water. Pump %s dry" % [wet, "" if wet == 1 else "s", "it" if wet == 1 else "them"]))
 	out.append({"key": "sealed", "label": "Hull", "ok": dry and wet == 0, "text": sealed})
-	out.append({"key": "helm", "label": "Helm", "ok": not _helms.is_empty(), "text": "Fitted" if not _helms.is_empty() else "No helm aboard"})
+	out.append({"key": "helm", "label": "Helm", "ok": not _helms.is_empty(), "text": "Fitted" if not _helms.is_empty() else _unfitted("helm", "No helm aboard")})
 	var e := energy(); var has: bool = e.charge > 0.05 and (_helms.is_empty() or _helms[0].powered > 0.3)
 	out.append({"key": "power", "label": "Power", "ok": has, "text": "%d%% charged" % int(e.charge * 100.0) if has else ("No charged battery" if e.charge <= 0.05 else "The helm has no power")})
 	var ahead := 0.0; var idle := 0
 	for g in _engines:
 		if g.dev.ready(): ahead += g.dev.rated() * absf(g.push.dot(_fwd))
 		else: idle += 1
-	out.append({"key": "thrust", "label": "Thrust", "ok": ahead > 0.0, "text": "%.0f kN ahead" % (ahead / 1000.0) if ahead > 0.0 else ("No thruster pushes fore and aft" if _engines.size() > idle else ("No thruster fitted" if _engines.is_empty() else "Thrusters are not wired"))})
+	out.append({"key": "thrust", "label": "Thrust", "ok": ahead > 0.0, "text": "%.0f kN ahead" % (ahead / 1000.0) if ahead > 0.0 else ("No thruster pushes fore and aft" if _engines.size() > idle else (_unfitted("thruster", "No thruster fitted") if _engines.is_empty() else "Thrusters are not wired"))})
 	var piped := _tanks.filter(func(t: Ballast) -> bool: return t.can_blow()).size()
-	out.append({"key": "ballast", "label": "Ballast", "ok": piped > 0, "text": "%d tank%s with air" % [piped, "" if piped == 1 else "s"] if piped > 0 else ("No ballast tank" if _tanks.is_empty() else "Ballast tanks have no compressed air")})
+	out.append({"key": "ballast", "label": "Ballast", "ok": piped > 0, "text": "%d tank%s with air" % [piped, "" if piped == 1 else "s"] if piped > 0 else (_unfitted("ballast", "No ballast tank") if _tanks.is_empty() else "Ballast tanks have no compressed air")})
 	out.append({"key": "weight", "label": "Weight", "ok": lead >= 0.0 and _vol > 0.0, "text": ("%.1f t of trim lead fitted" % (lead / 1000.0) if lead >= 0.0 else "%.1f t too heavy. Add sealed volume" % (-lead / 1000.0)) if _vol > 0.0 else "Nothing floats yet"})
 	return out
+
+## What the first frame of this kind still wants, or `none` when there is not even a frame.
+func _unfitted(kind: String, none: String) -> String:
+	for d: Device in structure.devices.values():
+		if d.def_id.begins_with(kind) and not d.finished(): return "%s %s" % [d.display_name(), "is not welded shut" if Assembly.missing(d).is_empty() else Assembly.needs_text(d).trim_suffix(".").to_lower()]
+	return none
 
 func say(id: String, text: String, kind := "info", every := 6.0) -> void:
 	if Sim.time - float(_said.get(id, -1000.0)) < every: return
@@ -258,9 +269,11 @@ func survey() -> void:
 	for k: Vector4i in structure.panels:
 		var m: float = KG.get((structure.panels[k] as Panel3).type, 800.0); _fixed_kg += m; _fixed_w += Structure.face_center(k) * m
 		if structure.compartments.is_empty() and k.w == 1: cells[Structure.face_cells(k)[1]] = true      # an open hull is as big as its decks
-	_engines.clear(); _tanks.clear(); _docks.clear(); _drills.clear(); _helms.clear(); _stores.clear()
+	_engines.clear(); _tanks.clear(); _docks.clear(); _drills.clear(); _helms.clear(); _stores.clear(); _frames.clear()
 	for d: Device in structure.devices.values():
 		var m := weight_of(d); _fixed_kg += m; _fixed_w += _mid(d) * m
+		if not d.fit.is_empty() and not d.assembly_changed.is_connected(_on_assembly): d.assembly_changed.connect(_on_assembly.bind(d))
+		if not d.finished(): _frames[d.uid] = true; continue                      # a frame weighs, and does nothing else
 		if d is Thruster: var e := Engine_.new(); e.dev = d; e.push = -d.xform.basis.z.normalized(); e.at = d.xform * Vector3(0, 0, 0.6); _engines.append(e)
 		elif d is Ballast: _tanks.append(d); _vol += d.capacity(); _vol_w += _mid(d) * d.capacity()
 		elif d is Dock: _docks.append(d)

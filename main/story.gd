@@ -278,7 +278,7 @@ func _latch() -> void:
 		for s: Structure in Sim.structures.values():
 			if s.kind != "sub": continue
 			var helm := false; var push := false
-			for d: Device in s.devices.values(): helm = helm or d.def_id == "helm"; push = push or d.def_id.begins_with("thruster")
+			for d: Device in s.devices.values(): if d.finished(): helm = helm or d.def_id == "helm"; push = push or d.def_id.begins_with("thruster")
 			if helm and push: facts["sub"] = true
 	var k := _site("kestrel")
 	if k and not facts.has("restored") and k.has_method("powered") and k.powered() and k.air_good(): facts["restored"] = true
@@ -753,7 +753,7 @@ func _mine() -> Array:
 func _devices(ids: Array) -> Array:
 	var out: Array = []
 	for s: Structure in _mine():
-		for d: Device in s.devices.values(): if ids.has(d.def_id): out.append(d)
+		for d: Device in s.devices.values(): if ids.has(d.def_id) and d.finished(): out.append(d)
 	return out
 func _any_device(ids: Array) -> Device:
 	var l := _devices(ids)

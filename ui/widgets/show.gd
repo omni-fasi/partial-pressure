@@ -61,7 +61,7 @@ static func mix(m: GasMix, most := 3) -> String:
 static func devices() -> Array[Device]:
 	var out: Array[Device] = []
 	for s: Structure in Sim.structures.values():
-		for d: Device in s.devices.values(): out.append(d)
+		for d: Device in s.devices.values(): if d.finished(): out.append(d)
 	return out
 ## What a net carries, in one line.
 static func net_line(n: Net) -> String:

@@ -380,7 +380,7 @@ func dev(def_id: String, label_: String = "", cells: Array = []) -> Device:
 	var d: Device = _devs.get(key)
 	if d and d.structure == structure and structure.devices.has(d.uid): return d
 	for x: Device in structure.devices.values():
-		if x.def_id != def_id: continue
+		if x.def_id != def_id or not x.finished(): continue
 		if label_ != "" and x.label != label_: continue
 		if not cells.is_empty() and not cells.has(x.cell): continue
 		_devs[key] = x; return x

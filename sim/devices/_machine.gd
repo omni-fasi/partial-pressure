@@ -17,6 +17,7 @@ var _held := false                        ## reached its set pressure and waits 
 # ---- why it stopped --------------------------------------------------------------------------------------------
 ## Damage, switch and flooding. "" when the machine could run.
 func fault() -> String:
+	if stage == 0: return Assembly.needs_text(self)
 	if hp <= 0.0: return "Broken. Weld it."
 	if not on: return "Switched off"
 	var place: String = def.get("place", "indoor")
@@ -74,7 +75,7 @@ func standby_watts() -> float: return 8.0
 func crowd(radius: float) -> int:
 	var k := 0
 	for d: Device in structure.devices.values():
-		if d != self and d.def.get("script", "") == def.script and d.on and d.hp > 0.0 and d.xform.origin.distance_to(xform.origin) < radius: k += 1
+		if d != self and d.def.get("script", "") == def.script and d.on and d.hp > 0.0 and d.stage != 0 and d.xform.origin.distance_to(xform.origin) < radius: k += 1
 	return k
 
 static func storm_level() -> float:

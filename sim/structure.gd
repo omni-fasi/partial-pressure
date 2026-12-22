@@ -26,6 +26,8 @@ var cell_comp := {}                          ## Vector3i -> Compartment
 var devices := {}                            ## uid -> Device
 var lines := {}                              ## uid -> Line
 var nets: Array[Net] = []
+var lockers: Array[Device] = []              ## kept by Stores while lockers_known
+var lockers_known := false
 
 var _dirty_rooms := false
 var _dirty_nets := false
@@ -306,8 +308,9 @@ func add_device(def_id: String, local_xform: Transform3D, uid_ := 0) -> Device:
 	d.def_id = def_id; d.def = def; d.structure = self; d.xform = local_xform
 	d.cell = cell_of(local_xform * mount_probe(def.get("mount", "floor")))
 	d.nets.resize(d.ports().size())
+	d.set_fit(Assembly.standard_fit(def_id))              # finished, whoever asks: only the build tool makes a frame of it (Assembly.begin)
 	d._setup()
-	devices[d.uid] = d; _dirty_nets = true
+	devices[d.uid] = d; _dirty_nets = true; lockers_known = false
 	device_added.emit(d)
 	return d
 
@@ -316,7 +319,7 @@ func remove_device(uid_: int) -> void:
 	if d == null: return
 	for l: Line in lines.values():
 		if l.a.get("dev", 0) == uid_ or l.b.get("dev", 0) == uid_: remove_line(l.uid)
-	d.on_removed(); devices.erase(uid_); _dirty_nets = true
+	d.on_removed(); devices.erase(uid_); _dirty_nets = true; lockers_known = false
 	device_removed.emit(d)
 	d.nets.clear()
 
@@ -412,7 +415,8 @@ func step(dt: float) -> void:
 			net.step_power(dt)
 			if net.overload > 4.0: _burn(net)
 		elif net.type == Defs.NET_GAS and net.lines.size() > 0 and net.pressure() > net.capacity(): _burst(net)
-	for d: Device in devices.values(): d.tick(dt)
+	for d: Device in devices.values():
+		if d.stage != 0: d.tick(dt)                       # a frame does nothing; its status is kept by Assembly
 	_step_loads(dt)
 
 func _burn(net: Net) -> void:
@@ -432,7 +436,7 @@ func _burst(net: Net) -> void:
 func dispose() -> void:
 	for d: Device in devices.values(): d.structure = null; d.nets.clear()
 	for n in nets: n.ports.clear(); n.lines.clear()
-	devices.clear(); lines.clear(); nets.clear(); panels.clear(); compartments.clear(); cell_comp.clear(); _openings.clear(); _loads.clear(); body = null
+	devices.clear(); lockers.clear(); lockers_known = false; lines.clear(); nets.clear(); panels.clear(); compartments.clear(); cell_comp.clear(); _openings.clear(); _loads.clear(); body = null
 
 func to_data() -> Dictionary:
 	if _dirty_rooms: rebuild_compartments()

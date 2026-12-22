@@ -65,7 +65,7 @@ func tanks() -> Array:
 func faults() -> Array:
 	var out := []
 	for d: Device in structure.devices.values():
-		if d.on and d.status != "" and not CALM.any(func(c: String) -> bool: return d.status.begins_with(c)): out.append({"device": d, "name": d.display_name(), "text": d.status})
+		if d.finished() and d.on and d.status != "" and not CALM.any(func(c: String) -> bool: return d.status.begins_with(c)): out.append({"device": d, "name": d.display_name(), "text": d.status})
 	return out
 
 func readouts() -> Array:

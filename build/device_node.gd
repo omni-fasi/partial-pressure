@@ -1,15 +1,35 @@
 extends StaticBody3D
 ## One machine in the world: its model, its collision box and what happens when the player uses it.
 var device: Device
-var visual: DeviceVisual
+var visual: DeviceVisual                        ## null while it is a frame
+var frame: AssemblyView                         ## null once it is a machine
 var near := false                               ## refresh the model every frame
 
 func setup(d: Device) -> void:
 	device = d; name = "Dev%d" % d.uid; transform = d.xform
 	collision_layer = Defs.L_DEVICE; collision_mask = 0
-	visual = Visuals.create(d.def_id, d); add_child(visual)
-	for b: Array in boxes(d.def, visual):
+	_dress()
+	if Assembly.is_assembly(d.def_id): d.assembly_changed.connect(_on_assembly)
+
+## A frame shows its cage and sockets, a machine its model. The collision box is the same size for both.
+func _on_assembly() -> void:
+	if device.finished() == (frame == null):
+		if frame: frame.refresh()
+		return
+	for c in get_children(): if c == visual or c == frame or c is CollisionShape3D: remove_child(c); c.queue_free()
+	visual = null; frame = null; remove_meta(&"lit"); _dress()
+func _dress() -> void:
+	if device.finished(): visual = Visuals.create(device.def_id, device); add_child(visual)
+	else: frame = AssemblyView.new(); add_child(frame); frame.setup(device)
+	for b: Array in boxes(device.def, visual):
 		var c := CollisionShape3D.new(); var s := BoxShape3D.new(); s.size = b[0]; c.shape = s; c.position = b[1]; add_child(c)
+
+## For StructureView: hide it when far away, let the model move when near.
+func show_model(on: bool) -> void:
+	if visual: visual.visible = on
+	else: frame.visible = on
+func refresh(dt: float) -> void: if visual: visual.refresh(dt)
+func has_lamp() -> bool: return visual != null and not visual.find_children("*", "Light3D", true, false).is_empty()
 
 ## Collision boxes [size, centre]. A model may offer its own through colliders().
 static func boxes(def: Dictionary, model: Node = null) -> Array:
@@ -30,6 +50,7 @@ static func centre(def: Dictionary) -> Vector3:
 func interact_info(_player: Node) -> Dictionary:
 	if device == null or device.structure == null: return {}
 	var lines: Array[String] = []
+	if not device.finished(): return {"title": device.display_name(), "lines": [Assembly.needs_text(device)], "actions": [], "device": device}
 	if device.hp <= 0.0: lines.append("Broken. Weld it.")
 	elif device.hp < 0.6: lines.append("Damaged, %d%%" % int(device.hp * 100.0))
 	if not device.on and device.def.get("watts", 0.0) > 0.0: lines.append("Switched off")
@@ -61,6 +82,6 @@ static func show_value(r: Dictionary) -> String:
 	return ("%d %s" if absf(f) >= 100.0 or v is int else "%.1f %s") % [f, r.get("unit", "")]
 
 func interact(player: Node, action: String) -> void:
-	if device == null or device.structure == null: return
+	if device == null or device.structure == null or not device.finished(): return
 	if device.on_use(player, action): Events.device_used.emit(device); return
 	if action == "interact" and Game.ui and Game.ui.has_method("open_device"): Game.ui.open_device(device); Events.device_used.emit(device)

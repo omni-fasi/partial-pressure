@@ -1,11 +1,12 @@
 extends Node3D
 ## The build tool. UI and hotbar call select(kind, id, tier); this node does the aiming, the preview, the checks and the paying.
 ##   select("panel", "hull")   select("device", "battery_small")   select("line", "gas", 0)   select("remove", "")
+##   select("set", "set_room") places a ready-made room (build/tool_set.gd); add_job(job) lets one of Sets build itself, saved with the game
 ##   cancel()   active   hint: {title, valid, reason, cost (text), cost_items, state (0 ok, 1 warning, 2 no), hold (0..1), count, lines}
 ## Primary places (hold and drag for rows and rooms), secondary steps back, "rotate" turns, "alt_interact" switches plate / room.
 const Base := preload("res://build/tool_base.gd")
 const Progress := preload("res://data/items/progress.gd")
-const TOOLS := {"panel": "res://build/tool_panel.gd", "device": "res://build/tool_device.gd", "line": "res://build/tool_line.gd", "remove": "res://build/tool_remove.gd"}
+const TOOLS := {"panel": "res://build/tool_panel.gd", "device": "res://build/tool_device.gd", "line": "res://build/tool_line.gd", "remove": "res://build/tool_remove.gd", "set": "res://build/tool_set.gd"}
 const REACH := 8.0
 const HOTBAR := 8                                 ## player slots 0-7
 const CONFIRM := 0.8                              ## seconds to hold when something bad would happen
@@ -21,6 +22,9 @@ var hint := {}
 var aim_override: Array = []                      ## [from, dir] in world space, for tests and remote views
 var loose := {}                                   ## "uid key" of frames left behind by a removed plate: they were never paid for
 
+var jobs: Array = []                              ## sets under construction, see Sets.begin()
+
+var _parts := 0.0                                 ## share of the next part of the jobs
 var _tool: Base
 var _held := 0.0                                  ## confirmation progress
 var _need_release := true
@@ -30,16 +34,16 @@ static var _ghost: Array[ShaderMaterial] = []
 
 func _ready() -> void:
 	set_physics_process(false)
-	Events.game_saving.connect(func(d: Dictionary) -> void: d["builder"] = {"loose": loose.keys()})
+	Events.game_saving.connect(func(d: Dictionary) -> void: d["builder"] = {"loose": loose.keys(), "jobs": jobs.duplicate(true)})
 	Events.game_loading.connect(func(d: Dictionary) -> void:
-		loose.clear()
+		loose.clear(); jobs = ((d.get("builder", {}) as Dictionary).get("jobs", []) as Array).duplicate(true)
 		for k: String in (d.get("builder", {}) as Dictionary).get("loose", []): loose[k] = true)
 	Events.structure_removed.connect(func(_s: Structure) -> void: if active: var l := _last; cancel(); select.callv(l))
 
 # ------------------------------------------------------------------------------------------------- selection
 func select(kind_: String, id_: String, tier_ := 0) -> void:
 	_drop_tool()
-	if not TOOLS.has(kind_) or (kind_ == "panel" and Registry.panel(id_).is_empty()) or (kind_ == "device" and Registry.device(id_).is_empty()) or (kind_ == "line" and not Line.TIERS.has(id_)):
+	if not TOOLS.has(kind_) or (kind_ == "panel" and Registry.panel(id_).is_empty()) or (kind_ == "device" and Registry.device(id_).is_empty()) or (kind_ == "line" and not Line.TIERS.has(id_)) or (kind_ == "set" and not (Sets.NAMES.has(id_) and ResourceLoader.exists(TOOLS["set"]))):
 		push_warning("builder: unknown part %s %s" % [kind_, id_]); active = false; hint = {}; return
 	if kind_ in ["panel", "device"] and Progress.locked(id_):
 		active = false; hint = {}; _last = []; Events.toast.emit(Progress.lock_line(id_), "bad"); return
@@ -68,6 +72,7 @@ func title() -> String:
 		"panel": return Registry.panel(id).get("name", id)
 		"device": return Registry.device(id).get("name", id)
 		"line": return Line.TIERS[id][tier].name
+		"set": return Sets.title(id)
 	return "Take apart"
 
 ## Choosing a part while something else is in hand puts the builder in hand. One in the pockets comes up to the hotbar first:
@@ -181,10 +186,17 @@ func panel_value(s: Structure, k: Vector4i) -> Dictionary:
 
 func built(what: String, part: String, s: Structure, _at: Vector3) -> void: Events.built.emit(what, part, s)     # the sound comes with the event
 
+## Ready-made sets go up by themselves, whatever is in hand meanwhile.
+func add_job(job: Dictionary) -> void: if not job.is_empty(): jobs.append(job)
+func _work(dt: float) -> void:
+	_parts += Sets.PARTS_PER_S * dt; var n := int(_parts); _parts -= n
+	if n > 0: jobs = jobs.filter(func(j: Dictionary) -> bool: return not Sets.step(j, n))
+
 ## Say so when building has just closed a room: it is full of water and needs air.
 var _watch := {}
 func watch_rooms(s: Structure, before: int) -> void: _watch = {"s": s, "before": before, "left": 12}
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	if not jobs.is_empty() and Sim.running: _work(dt)
 	if _watch.is_empty(): return
 	var s: Structure = _watch.s; _watch.left -= 1
 	if s._dirty_rooms and _watch.left > 0: return

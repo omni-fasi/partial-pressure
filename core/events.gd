@@ -33,6 +33,15 @@ signal depth_record(metres: int)
 signal docked(sub: Node, structure: Structure)
 signal undocked(sub: Node)
 
+# --- built by hand (docs/ROUND4.md)
+signal part_fitted(device: Device, slot: int, item: String)    ## into a frame, or by a swap
+signal part_taken(device: Device, slot: int, item: String)     ## out of a frame, or by a swap (then part_fitted follows)
+signal assembly_finished(device: Device)                       ## a frame became a machine
+signal stowed(count: int, lockers: int)                        ## things put away at once, and into how many lockers
+signal boat_started(structure: Structure, first: bool)
+signal trial_done(structure: Structure, sheet: Dictionary)     ## sea trial over; the sheet is helm.state.sheet
+signal salvage_taken(item: String, find_id: String)
+
 # --- session
 signal game_started(is_new: bool)
 signal game_saving(data: Dictionary)                           ## systems add their own key

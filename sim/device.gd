@@ -1,5 +1,6 @@
 class_name Device
 extends RefCounted
+signal assembly_changed()             ## a part went in or out, the casing was closed, or it became a frame; its view listens
 ## Base class of every machine. Pure simulation, no nodes. Subclasses live in sim/devices/.
 ## Definition (data/devices): name, desc, category, script, size:Vector3, mount: floor|wall|ceiling|seabed|any,
 ## ports: [{type, name, pos:Vector3, dir:Vector3}], cost:{item:n}, watts, tier, place: indoor|outdoor|any, volume.
@@ -20,6 +21,11 @@ var nets: Array = []                  ## Net per port, or null
 var settings := {}                    ## player-set values; saved
 var state := {}                       ## internal values; saved
 var label := ""
+var stage := 1                        ## Assembly.FRAME (0): not there yet for the simulation. DONE (1): a machine
+var fit: Array[String] = []           ## the part in every socket, "" = empty. Change it through Assembly, or set_fit()
+var weld := 0.0                       ## 0..1 of the casing's seam, frames only
+var fit_order: Array[int] = []        ## sockets in the order they were filled; not saved
+var _mods := {}                       ## mod() answers, until the parts change
 
 # ---- override these -------------------------------------------------------------------------------------------
 func _setup() -> void: pass                               ## defaults for settings/state
@@ -47,6 +53,18 @@ func on_removed() -> void: pass
 ## Player pressed interact/alt_interact on the machine. Return true if handled; false opens the device window.
 func on_use(_player: Node, _action: String) -> bool: return false
 func use_text(_action: String) -> String: return "Open" if _action == "interact" else ""
+
+# ---- parts ------------------------------------------------------------------------------------------------------
+func finished() -> bool: return stage != 0
+## Factor the fitted parts give for a key of their `mods` (thrust watts speed rate capacity output noise), 1.0 by default. Cheap in tick().
+func mod(key: String) -> float:
+	var v: Variant = _mods.get(key)
+	if v == null:
+		var f := 1.0
+		for p in fit: if p != "": f *= float((Registry.item(p).get("mods", {}) as Dictionary).get(key, 1.0))
+		_mods[key] = f; return f
+	return v
+func set_fit(parts: Array[String]) -> void: fit = parts; _mods.clear()
 
 # ---- helpers ---------------------------------------------------------------------------------------------------
 func wants_power(port: int) -> bool: return port_type(port) == Defs.NET_POWER and def.get("watts", 0.0) > 0.0
@@ -96,9 +114,18 @@ func logic_keys() -> Array:
 
 func to_data() -> Dictionary:
 	var inv := inventory()
-	return {"uid": uid, "id": def_id, "xf": xform, "on": on, "pr": priority, "hp": hp, "set": settings.duplicate(true),
+	var d := {"uid": uid, "id": def_id, "xf": xform, "on": on, "pr": priority, "hp": hp, "set": settings.duplicate(true),
 		"st": state.duplicate(true), "label": label, "inv": inv.to_data() if inv else []}
+	if not fit.is_empty(): d["asm"] = [stage, fit.duplicate(), weld]
+	return d
 func from_data(d: Dictionary) -> void:
 	on = d.on; priority = d.pr; hp = d.hp; label = d.label
 	settings.merge(d.set, true); state.merge(d.st, true)
 	if inventory() and d.inv.size() > 0: inventory().from_data(d.inv)
+	var asm: Array = d.get("asm", [])     # none: from before round 4, finished with the standard parts add_device() gave it
+	if asm.is_empty() or fit.is_empty(): return
+	var parts := fit.duplicate(); var was: Array = asm[1]
+	for i in parts.size(): parts[i] = String(was[i]) if i < was.size() else ("" if int(asm[0]) == 0 else parts[i])
+	stage = int(asm[0]); weld = float(asm[2]); set_fit(parts)
+	if stage == 0: active = false; status = Assembly.needs_text(self)
+	assembly_changed.emit()

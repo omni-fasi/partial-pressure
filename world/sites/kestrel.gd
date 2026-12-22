@@ -60,7 +60,7 @@ func limit() -> float: return SET_LIMIT
 func console() -> Device: return dev("console", RADIO)
 func dev(def_id: String, in_cells: Array) -> Device:
 	if structure == null: return null
-	for d: Device in structure.devices.values(): if d.def_id == def_id and in_cells.has(d.cell): return d
+	for d: Device in structure.devices.values(): if d.def_id == def_id and d.finished() and in_cells.has(d.cell): return d
 	return null
 
 ## True when the hall lamps get their power.

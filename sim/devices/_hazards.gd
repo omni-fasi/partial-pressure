@@ -68,5 +68,5 @@ static func blast(s: Structure, r: Compartment, over: float) -> void:
 			var hit := minf(over / p.rating() * randf_range(0.3, 0.9), 0.85)
 			if hit > 0.01: s.damage_panel(key, hit)
 	for d: Device in s.devices.values():
-		if s.cell_comp.get(d.cell) == r:
+		if d.stage != 0 and s.cell_comp.get(d.cell) == r:           # an open cage lets the wave through
 			d.hp = maxf(0.0, d.hp - clampf(over / 900.0, 0.0, 1.0) * randf_range(0.3, 1.0))

@@ -37,7 +37,7 @@ func _state() -> Control:
 	var rooms := 0; var machines := 0; var sites := Game.sys("sites")
 	for s: Structure in Sim.structures.values():
 		if sites and sites.has_method("owns") and sites.owns(s): continue          # wrecks and KESTREL are not what you built
-		rooms += s.compartments.size(); machines += s.devices.size()
+		rooms += s.compartments.size(); machines += s.devices.values().filter(func(d: Device) -> bool: return d.finished()).size()
 	var rec: Node = Recorder.it; var here := -Game.player.global_position.y if Game.player and Game.player.is_inside_tree() else 0.0
 	var facts := [["Depth now", Fmt.depth(-here)], ["Deepest", "%d m" % maxi(rec.deepest if rec else 0, int(here))], ["Rooms", str(rooms)], ["Machines", str(machines)],
 		["Charted", "%.1f%%" % (rec.explored_share() * 100.0 if rec else 0.0)], ["Deaths", str(rec.deaths if rec else 0)]]

@@ -4,6 +4,7 @@ extends "res://sim/devices/_machine.gd"
 const Progress := preload("res://data/items/progress.gd")
 const IDLE_WATTS := 15.0
 const TRAY := 12
+const KEEP := 3
 const TIER_SPEED := 0.6                   ## a better machine is this much faster per tier above what the recipe asks for
 ## per station: share of the power left in the room as heat, mol/s of CO2 while working
 const EFFECT := {"smelter": [0.9, 0.08], "galley": [0.7, 0.004], "chem_bench": [0.5, 0.0], "fabricator": [0.4, 0.0]}
@@ -17,6 +18,7 @@ var _blocked := false                     ## the tray cannot take the next item
 
 func _setup() -> void:
 	priority = 2
+	settings = {"keep": []}               # keep in stock: [{id: recipe, n}], at most KEEP
 	state = {"queue": [], "progress": 0.0}
 	_tray = Inventory.new(TRAY, "%s tray" % def.get("name", "Tray"))
 func inventory() -> Inventory: return _tray
@@ -78,6 +80,15 @@ func cancel(index := 0, to: Inventory = null) -> bool:
 	queue.remove_at(index)
 	if index == 0: state.progress = 0.0; _blocked = false
 	return true
+
+## Line `index` of "Keep in stock": this many of what the recipe makes. n < 1 or "" takes the line out. Nothing works through them yet.
+func set_keep(index: int, recipe_id: String, n: int) -> void:
+	var lines: Array = settings.keep
+	if index < 0 or index >= KEEP: return
+	if recipe_id == "" or n < 1:
+		if index < lines.size(): lines.remove_at(index)
+	elif index < lines.size(): lines[index] = {"id": recipe_id, "n": mini(n, 20)}
+	else: lines.append({"id": recipe_id, "n": mini(n, 20)})
 
 ## Seconds until everything queued is done, at full power.
 func time_left() -> float:

@@ -308,7 +308,7 @@ func _refresh() -> void:
 	if _live == null: return
 	var mine: Array[Device] = []
 	for s: Structure in Sim.structures.values():
-		for d: Device in s.devices.values(): if d.def_id == _live_for: mine.append(d)
+		for d: Device in s.devices.values(): if d.def_id == _live_for and d.finished(): mine.append(d)
 	if _live.get_child_count() != maxi(mine.size(), 1) or _live.get_meta("n", -1) != mine.size():
 		UITheme.clear(_live); _live.set_meta("n", mine.size())
 		if mine.is_empty(): _live.add_child(UITheme.text("You have not built one.", 17, UITheme.DIM))

@@ -89,7 +89,7 @@ frame always says what is missing: "Needs motor, propeller."
 |---|---|
 | turbine_small | rotor, motor |
 | turbine_large | rotor, motor, gearbox |
-| electrolyzer | cells, pump |
+| electrolyzer | board, pump |
 | smelter | board, pump |
 | fabricator | motor, gearbox, board |
 | fabricator_mk2 | motor, gearbox, board, gauges |
@@ -107,14 +107,15 @@ Everything else stays one click. Adding a machine later is one line in `Assembly
 | part_motor | Motor | motor | 4 copper_wire, 1 steel_plate, 1 mechanical_parts |
 | part_gearbox | Gearbox | gearbox | 2 mechanical_parts, 1 steel_plate |
 | part_propeller | Propeller | propeller | 2 steel_plate |
-| part_pump | Pump | pump | 1 mechanical_parts, 1 steel_plate, 1 pipe |
-| part_board | Switchboard | board | 2 electronics, 2 copper_wire |
+| part_pump | Pump | pump | 1 mechanical_parts, 1 steel_plate |
+| part_board | Switchboard | board | 2 copper_wire, 1 mechanical_parts, 1 steel_plate |
 | part_cells | Cell pack | cells | 4 battery_cell, 1 steel_plate |
 | part_rotor | Rotor | rotor | 3 steel_plate |
-| part_gauges | Gauge cluster | gauges | 1 glass, 1 electronics, 1 copper_wire |
+| part_gauges | Gauge cluster | gauges | 2 copper_wire, 1 mechanical_parts |
 The frame costs what is left of the machine's old cost after its standard parts (never less than 1 steel_plate). Rule the foundation tests:
 frame plus standard parts never needs a material the old cost did not, except steel_plate, copper_wire and mechanical_parts, and never more
-than 1.5 times the old count of anything but those three. Blueprint locks stay on the machine, not on parts.
+than 1.5 times the old count of anything but those three. (The foundation dropped pipe, glass and electronics from the pump, gauge and board
+recipes and gave the electrolyzer a board instead of a cell pack: with them the rule broke for half of the twelve.) Blueprint locks stay on the machine, not on parts.
 
 **Holding and fitting.** A part is an ordinary item in a hotbar slot. In hand it shows its real model (PartArt). Reach 3 m. Wrong thing in hand
 at a frame: "Not a part of this." Right type but socket full: nothing. Secondary on a frame with empty hands takes the last part out again.
@@ -313,11 +314,14 @@ Made with the existing ElevenLabs flow in docs/HANDOFF.md. Never print the key. 
 **`sim/assembly.gd`, `class_name Assembly`, all static.**
 ```
 const FRAME := 0; const DONE := 1; const WELD_TIME := 2.5; const SWAP_TIME := 1.2
-const SPECS := {"turbine_small": {"slots": ["rotor", "motor"], "frame": {"steel_plate": 2}}, ...}   # the twelve of 4A
+const SPECS := {"turbine_small": {"slots": ["rotor", "motor"], "frame": {"steel_plate": 1, "copper_wire": 4, "mechanical_parts": 1}}, ...}   # the twelve of 4A
 static func is_assembly(def_id: String) -> bool
 static func slots(def_id: String) -> Array                      # part types, in order
 static func frame_cost(def_id: String) -> Dictionary
 static func full_cost(def_id: String) -> Dictionary             # frame + inputs of the standard parts' recipes
+static func inputs(type: String) -> Dictionary                  # raw inputs of the standard part of a type
+static func standard_fit(def_id: String) -> Array[String]       # what add_device puts in
+static func quality(item_id: String) -> float                   # 1.0 = standard; orders "best first", nothing else
 static func part_type(item_id: String) -> String                # "" when the item is no part
 static func standard(type: String) -> String                    # "part_" + type
 static func quick() -> bool                                     # creative or setting game/quick_build
@@ -326,6 +330,7 @@ static func missing(d: Device) -> Array[String]                 # part types sti
 static func slot_for(d: Device, item_id: String) -> int         # free slot this item fits, or -1
 static func fit(d: Device, item_id: String) -> int              # slot used or -1; does not touch any inventory
 static func take(d: Device, slot := -1) -> String               # item id taken out of a frame (last fitted by default), "" if none
+static func swap_slot(d: Device, item_id: String) -> int        # finished machine: socket swap() would use, -1 if none (for the prompt)
 static func swap(d: Device, item_id: String) -> String          # finished machine: returns the old item id, "" if it does not fit
 static func weld(d: Device, share: float) -> bool               # adds to d.weld (0..1) when nothing is missing; true once finished
 static func finish(d: Device, by_hand := true) -> void           # DONE, counts Game.flags.hand_built, emits assembly_finished
@@ -333,12 +338,25 @@ static func refund(d: Device) -> Dictionary                     # frame cost + f
 static func needs_text(d: Device) -> String                     # "Needs motor, propeller." | "Weld the casing shut." | ""
 static func whole_bill(def_id: String, pockets: Inventory, stores: Array) -> Dictionary   # {parts: [item ids to take], cost: {raw items for the rest}}
 static func slot_xform(def: Dictionary, slot: int) -> Transform3D   # device space; sockets in a row inside def.size
+static func middle(def: Dictionary) -> Vector3                  # middle of the machine's box, by mount
+static func slot_room(def: Dictionary) -> float                 # edge of the cube one socket has to itself
 ```
+Fine print. `d.fit` always has one entry per slot, `""` = empty socket. `frame_cost`, `full_cost`, `refund` and `whole_bill` also work for machines
+that are no assembly (their plain cost), `begin` does nothing to those. Taking a part out sets the weld back to 0. After a load "last fitted" is
+the last full socket. `swap` takes the worst part of that type out and refuses the same part twice; it emits `part_taken`, then `part_fitted`.
+`finish` puts standard parts into sockets still empty, so building whole is: take `bill.parts` and pay `bill.cost` (frame included, not checked
+against the stores), `begin`, `fit` each of `bill.parts`, `finish(d, false)`. `refund` gives parts back as parts. Everything that is paid with the
+old `def.cost` and handed back with `refund` would create or eat material: whoever switches one switches both, also in the yard and the sets
+(`Assembly.full_cost`). Frame costs of the twelve are the table in `sim/assembly.gd`; the turbine is 5 steel, 8 wire, 2 mechanical parts in all (was 4, 8, 2).
 **`sim/device.gd` additions.** `var stage := 1`, `var fit: Array[String] = []`, `var weld := 0.0`, `func finished() -> bool`,
 `func mod(key: String) -> float` (product of `Registry.item(id).mods[key]` over `fit`, cached, 1.0 by default). `to_data()` adds
 `"asm": [stage, fit, weld]` for assemblies only; `from_data()` without `asm` leaves the machine finished. `Structure.add_device` fills `fit`
 with standard parts and `stage = DONE`. `Structure.step` skips `tick` for `stage == FRAME` (status comes from `needs_text`).
 `Net.step_power` treats a frame as absent: no supply, no demand, not a battery, `set_powered(i, 0.0)`. One integer test per device.
+Also `signal assembly_changed()` on the device (frame begun, part in or out, weld moved, finished, swapped, loaded) and `set_fit(parts)`, which clears
+the `mod()` cache: never write into `d.fit` directly. `noise` is a mod key too (brass propeller 0.7, for the ear only). The devices themselves do not
+read `mod()` yet: thruster, ballast and helm are the boat builder's, all other machines the base builder's.
+Anything that loops over `structure.devices` and asks what a machine does must skip `not d.finished()`.
 **Item keys for parts** (`data/items/parts.gd`): `"cat": "part", "part": "<type>", "mods": {key: factor}, "heavy": bool, "stack": 4 or 1`.
 Ids as in the tables of 4A and 4C. Recipes in `data/recipes/parts.gd`. Types: motor gearbox propeller pump board cells rotor gauges.
 **`core/events.gd` additions.** `part_fitted(device: Device, slot: int, item: String)`, `part_taken(device: Device, slot: int, item: String)`,
@@ -349,26 +367,34 @@ Ids as in the tables of 4A and 4C. Recipes in `data/recipes/parts.gd`. Types: mo
 `near(world_pos: Vector3, reach := 12.0) -> Array[Inventory]` (the structure the point is in, else the nearest one with a locker in reach),
 `count(pockets: Inventory, stores: Array, id: String) -> int`, `missing(pockets, stores, cost: Dictionary) -> Dictionary`,
 `pay(pockets, stores, cost: Dictionary) -> bool` (pockets first, all or nothing), `stow(pockets: Inventory, s: Structure, at: Device) -> Dictionary`
-`{moved, lockers}`. A locker's label is `device.settings.keep` ("" = none).
+`{moved, lockers}` (also emits `stowed`). A locker's label is `device.settings.keep` ("" = none); read it through `Stores.label_of(d)`, which also
+takes an old typed name that is one of the eight words. More helpers: `devices(s) -> Array[Device]`, `structure_near(world_pos, reach) -> Structure`,
+`takes(d, item_id) -> bool` (a rack holds parts only). Stores are found by script: `locker.gd` and `parts_rack.gd`. Creative is the caller's business.
 **`sim/forecast.gd`, `class_name Forecast`.** `static func base(s: Structure) -> Array[Dictionary]`, each `{id, label, eta (s, INF fine),
 level (0..2), advice}`, soonest first, cached 1 s per structure. `static func power(s: Structure) -> Dictionary` `{made, used, stored,
 stored_max, eta (s, + to full, - to flat, INF steady), makers: [{device, w}], users: [{device, w, priority, shed}]}`, same cache.
-The foundation ships both returning empty; the base builder fills them.
+The foundation ships `base` empty and `power` with all keys and zeros; the base builder fills them.
 **`build/sets.gd`, `class_name Sets`, static** (foundation ships signatures and `NAMES := []`; the ready-made builder fills it). Plan format is
 that of `vehicles/templates.gd`: `{cells, lo, hi, parts: [["panel", key, type] | ["device", name, id, xf, settings] | ["line", type, tier,
 from, port, to, port, len]], cost}`. `NAMES`, `ABOUT`, `plan(id) -> Dictionary`, `cost(id) -> Dictionary`,
 `fits(s: Structure, id: String, at: Vector3i, turns: int) -> String` ("" or why not), `begin(s, id, at, turns) -> Dictionary` (a job),
 `step(job: Dictionary, n: int) -> bool` (true when finished), `capture(s: Structure) -> Dictionary` (a plan of a whole hull),
-`kept() -> Array[String]`, `keep(name: String, plan: Dictionary) -> bool`, `forget(name: String)`, `kept_plan(name) -> Dictionary`.
-`build/builder.gd` gets tool kind `set` (`build/tool_set.gd`, owned by the ready-made builder): `select("set", "set_room")`.
-**Keep in stock.** `crafter.settings.keep: Array` of `{id: recipe id, n: int}` (at most 3), `crafter.set_keep(index: int, recipe_id: String, n: int)`.
+`kept() -> Array[String]`, `keep(name: String, plan: Dictionary) -> bool`, `forget(name: String)`, `kept_plan(name) -> Dictionary`, `title(id) -> String`.
+A job is plain data (the structure by uid). `builder.add_job(job)` hands it to the builder, which calls `Sets.step` at 9 parts a second and saves `builder.jobs`.
+`build/builder.gd` gets tool kind `set` (`build/tool_set.gd`, owned by the ready-made builder): `select("set", "set_room")`
+(refused with a warning until the id is in `Sets.NAMES` and the tool file exists).
+**Keep in stock.** `crafter.settings.keep: Array` of `{id: recipe id, n: int}` (at most 3), `crafter.set_keep(index: int, recipe_id: String, n: int)`
+(n < 1 or "" removes the line, n is capped at 20). The list is kept and saved; nothing works through it yet.
 **Art.** `art/parts.gd`, `class_name PartArt`: `static func mesh(item_id: String) -> Mesh` (cached, origin at the part's centre, fits a
 0.5 m cube; heavy ones 0.9 m), `static func size(item_id: String) -> Vector3`. `art/assembly_view.gd`, `class_name AssemblyView extends
 Node3D`: `setup(d: Device)`, `refresh()`, `highlight(slot: int, state: int)` (-1 none, 0 fits, 2 wrong). `build/device_node.gd` shows an
 AssemblyView while `stage == FRAME` and the normal visual after `assembly_finished`. The foundation ships plain but working shapes.
+`PartArt.build(k: MeshKit, item_id, m := Callable())` draws the same shapes into any kit; ItemModel uses it for the hand and the icons. `DeviceNode.visual`
+is null while the frame is shown (`DeviceNode.frame` is the view): use `show_model(on)`, `refresh(dt)`, `has_lamp()`.
 **Boat.** `helm.state.started: bool`, `helm.state.sheet: {speed, turn_s, range_m, notes: Array[String]}`, `helm.settings.paint: String`,
 controls `start` (action), `trial` (action), `name` (type `text`). `SubBody.trial() -> Dictionary {running, step, lines: [{key, label, ok, text}]}`.
-`thruster.ready()` is false for a frame.
+`thruster.ready()` is false for a frame. State and settings exist with `started = true`, an empty sheet and `paint = "orange"`, `trial()` answers "not running";
+the controls are the boat builder's. A new yard boat must be set to `started = false` by the yard, so that old saves need nothing.
 **System slot.** `main/game.gd` gets `["encounters", "res://world/encounters/encounters.gd"]` after `pois`; offers `list() -> Array[{id, kind, pos}]`.
 **Setting.** `main/settings.gd` DEFAULTS gets `"game/quick_build": false`. **Flags.** `Game.flags.hand_built: int`, `Game.flags.quick_hint: bool`.
 **Save keys.** Device `asm`; top-level `encounters`; salvage state inside the existing pois key; running set jobs under the existing `builder` key;

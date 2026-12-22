@@ -20,7 +20,7 @@ func capacity() -> float: return float(def.get("ballast", 2.5))
 ## Air pipe pressure is enough to blow at this depth.
 func can_blow() -> bool:
 	var n := net(1)
-	return n != null and connected(1) and n.pressure() > outside_pressure() + HEAD
+	return stage != 0 and n != null and connected(1) and n.pressure() > outside_pressure() + HEAD
 func demand(_port: int) -> float:
 	if not on or hp <= 0.0: return 0.0
 	return float(def.get("watts", 120.0)) if absf(_order()) > 0.01 else IDLE_WATTS

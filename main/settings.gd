@@ -14,6 +14,7 @@ const DEFAULTS := {
 	"video/reflections": "auto", "video/ao": "high", "video/indirect": false, "video/volumetric": "high", "video/probes": true, "video/upscale": "fsr1", "video/aa": "smaa",
 	"video/graphics": 3,
 	"controls/sensitivity": 1.0, "controls/invert_y": false,
+	"game/quick_build": false,
 	"comfort/effects": 1.0, "comfort/motion": 1.0, "comfort/subtitles": true,
 }
 const PRESETS := {

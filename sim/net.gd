@@ -34,6 +34,7 @@ func step_power(dt: float) -> void:
 	var groups: Array = [[], [], []]
 	for p in ports:
 		var d: Device = p[0]; var i: int = p[1]
+		if d.stage == 0: d.set_powered(i, 0.0); continue       # a frame has a socket and nothing behind it
 		supply += d.supply(i)
 		var w := d.demand(i)
 		if w > 0.0:
@@ -63,5 +64,6 @@ func step_power(dt: float) -> void:
 		if from_bat > 0.0 and b_out > 0.0: b.battery_apply(-from_bat * dt * b.battery_max_out(dt) / b_out)
 		elif charge > 0.0 and b_in > 0.0: b.battery_apply(charge * dt * b.battery_max_in(dt) / b_in)
 	var used := from_gen + charge
-	for p in ports: p[0].on_supply_used(p[1], used / supply if supply > 0.0 else 0.0)
+	var share := used / supply if supply > 0.0 else 0.0
+	for p in ports: if p[0].stage != 0: p[0].on_supply_used(p[1], share)
 	overload = overload + dt if from_gen + charge + from_bat > capacity() * 1.001 else maxf(0.0, overload - dt)

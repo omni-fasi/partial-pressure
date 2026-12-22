@@ -22,6 +22,9 @@ static func mesh(id: String) -> ArrayMesh:
 static func build(k: MeshKit, id: String, m: Callable) -> void:
 	var def := Registry.item(id); var c := Color(def.get("color", "9aa0a4")); var hex := c.to_html(false)
 	var paint: Material = m.call("tint:paint_white:" + hex)
+	if def.has("part"):                                     # machine parts: the real model at 0.42 of its size, the heavy ones at 0.24
+		var was := k.xf; k.xf = was * Transform3D(Basis.from_scale(Vector3.ONE * (0.24 if def.get("heavy", false) else 0.42)), Vector3.ZERO); PartArt.build(k, id, m); k.xf = was
+		return
 	match id:
 		"ore_iron", "ore_copper", "ore_titanium", "ore_uranium", "coral_lime", "sulfide_chunk", "nodule", "lithium_clay", "quartz_sand": _ore(k, id, c, m)
 		"kelp_fiber":

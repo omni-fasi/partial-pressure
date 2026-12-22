@@ -88,7 +88,7 @@ func _refresh() -> void:
 
 func _collect(n: Net, into: Dictionary) -> void:
 	if n == null: return
-	for p in n.ports: into[(p[0] as Device).uid] = p[0]
+	for p in n.ports: if (p[0] as Device).finished(): into[(p[0] as Device).uid] = p[0]
 func _on_data(d: Device) -> bool:
 	var mine := net_named("data")
 	if mine == null: return false

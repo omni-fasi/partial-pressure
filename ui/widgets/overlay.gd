@@ -76,6 +76,7 @@ func _machines(s: Structure, eye: Vector3) -> void:
 		var at := d.world_pos() + s.xform.basis * (d.xform.basis * Vector3(0, float((d.def.get("size", Vector3.ONE) as Vector3).y) * (0.85 if d.def.get("mount", "floor") != "wall" else 0.0), 0))
 		if at.distance_to(eye) > REACH: continue
 		var c: Color = [UITheme.TEXT, UITheme.NET_COLORS.gas, UITheme.NET_COLORS.power, UITheme.NET_COLORS.water][mode]; var name_ := [d.display_name(), UITheme.TEXT if d.status == "" or d.active else UITheme.WARN, "label"]
+		if not d.finished(): _put(at, eye, [name_, [d.status, UITheme.WARN, "body"]], UITheme.WARN); continue
 		match mode:
 			1:
 				if d.def.has("volume") and d.port_type(0) == "gas" and d.net(0): _put(at, eye, [name_, [Fmt.bar(d.net(0).pressure()), UITheme.TEXT, "mono"], [Suit.mix_name(d.net(0).mix.to_data()), UITheme.DIM, "body"]], c)

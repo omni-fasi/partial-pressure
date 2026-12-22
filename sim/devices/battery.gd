@@ -12,9 +12,9 @@ func _setup() -> void:
 	settings = {"mode": MODES[0], "reserve": 0.0}
 	state = {"charge": 0.0}
 
-func usable() -> bool: return on and hp > 0.0
+func usable() -> bool: return on and hp > 0.0 and stage != 0
 func fraction() -> float: return clampf(state.charge / battery_capacity(), 0.0, 1.0)
-func is_battery(_port: int) -> bool: return true
+func is_battery(_port: int) -> bool: return stage != 0
 func battery_capacity() -> float: return float(def.get("capacity", 3.6e6)) * clampf(hp * 1.5, 0.05, 1.0)
 func battery_stored() -> float: return state.charge if usable() else 0.0
 func battery_max_out(dt: float) -> float:

@@ -7,7 +7,8 @@ var pilot: Node
 
 func _setup() -> void:
 	priority = 0
-	settings = {"depth_hold": true, "depth": 0.0, "heading_hold": true, "heading": 0.0, "cruise": 0.0, "park": true, "level": true, "pool_guard": true, "silent": false}
+	settings = {"depth_hold": true, "depth": 0.0, "heading_hold": true, "heading": 0.0, "cruise": 0.0, "park": true, "level": true, "pool_guard": true, "silent": false, "paint": "orange"}
+	state = {"started": true, "sheet": {}}      # sheet: {speed, turn_s, range_m, notes}, empty before a sea trial
 
 func boat() -> SubBody: return SubBody.of(structure)
 func _why() -> String:

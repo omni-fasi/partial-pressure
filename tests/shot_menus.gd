@@ -93,7 +93,7 @@ func _windows(o: Dictionary, p: Player) -> void:
 	if want("credits"): host.close_all(); host.open_window(load("res://main/main_menu.gd").Credits.new(), "credits"); await T.shot(OUT + "credits.png", 6)
 	if want("saves"):
 		Autosave.it.save("test_one", "Before the big weld"); Autosave.it.save("auto_2_test"); await pic("saves", "saves", {"mode": "load"}); await pic("saves_save", "saves", {"mode": "save"})
-		for s in ["test_one", "auto_2_test"]: DirAccess.remove_absolute(Game.save_path(s))
+		for s in ["test_one", "auto_2_test"]: Game.delete_save(s)
 	if want("death"):
 		Recorder.it.log = [[Sim.time - 412.0, "Air is stale. CO2 rising", 1], [Sim.time - 230.0, "CO2 high. Dangerous in 2:40", 1], [Sim.time - 95.0, "CO2 critical. Unconscious in 1:20", 2], [Sim.time - 12.0, "CO2 deadly. Get to clean air", 2]]
 		p.dead = true; p.physio.cause_id = "co2"; p.death_cause = "carbon dioxide"; Recorder.it.deaths = 2; await pic("death", "death", {"cause": "carbon dioxide"}); p.dead = false; p.physio.cause_id = ""

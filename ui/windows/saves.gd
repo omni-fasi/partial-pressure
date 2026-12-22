@@ -9,7 +9,7 @@ var _list: VBoxContainer
 var _name: LineEdit
 
 func _init() -> void:
-	super(); window_title = "Load a game"; min_size = Vector2(980, 760); pauses = true; show_strip = false
+	super(); window_title = "Load a game"; min_size = Vector2(980, 0); tall = 700.0; pauses = true; show_strip = false
 
 func open(args: Dictionary) -> void:
 	_mode = args.get("mode", "load")
@@ -20,9 +20,9 @@ func open(args: Dictionary) -> void:
 		_name = LineEdit.new(); _name.placeholder_text = "Name, if you like"; _name.max_length = 40; Kit.grow(_name); h.add_child(_name)
 		_name.text_submitted.connect(func(_t: String) -> void: _save_new())
 		h.add_child(UITheme.button("Save as new", _save_new, "primary"))
-		if why != "": content.add_child(UITheme.text("Not the best moment: %s. Keep an older save as well." % why.trim_suffix(".").to_lower() if not why.begins_with("CO2") else "Not the best moment: %s. Keep an older save as well." % why, 16, UITheme.INK_WARN))
+		if why != "": content.add_child(UITheme.text("Not the best moment: %s. Keep an older save as well." % Fmt.low(why.trim_suffix(".")), 16, UITheme.INK_WARN))
 		_name.grab_focus.call_deferred()
-	_list = UITheme.vbox(8); content.add_child(UITheme.scroll(_list))
+	_list = UITheme.vbox(8); content.add_child(UITheme.fit(_list, 600.0))
 	_fill()
 
 static func title_of(slot: String, meta: Dictionary) -> String:
@@ -94,4 +94,4 @@ func _write(slot: String, title: String) -> void:
 	if ok: root.toast("Game saved.", "good"); close()
 	else: root.toast("Could not save here.", "bad")
 func _delete(slot: String, m: Dictionary) -> void:
-	Kit.ask(self, "Delete \"%s\"?" % title_of(slot, m), "It cannot be brought back.", "Delete", func() -> void: DirAccess.remove_absolute(Game.save_path(slot)); _fill())
+	Kit.ask(self, "Delete \"%s\"?" % title_of(slot, m), "It cannot be brought back.", "Delete", func() -> void: Game.delete_save(slot); _fill())

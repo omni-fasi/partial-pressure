@@ -234,5 +234,5 @@ func run() -> void:
 	if fauna and info.get("hunters", 0) > 0: T.check(fauna.count_of("courser") == 1, "the hunter that was about came back")
 	var fab := _dev(Sim.base, "fabricator")
 	if fab: T.check(fab.queue.size() > 0 and fab.progress > 0.3, "the fabricator carries on with its job (%d queued, %.2f done)" % [fab.queue.size(), fab.progress])
-	for slot in [SLOT, SLOT + "2"]: DirAccess.remove_absolute(Game.save_path(slot))
+	for slot in [SLOT, SLOT + "2"]: Game.delete_save(slot)
 	g2.queue_free(); await get_tree().process_frame

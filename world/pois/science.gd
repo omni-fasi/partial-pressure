@@ -113,13 +113,14 @@ static func research_lander(k: Kit, e: Dictionary) -> void:
 	k.cyl(0.5, 0.04, Vector3(0, 0.15, 0), "rust", Vector3.ZERO, 16, 0.01)
 	k.cyl(0.15, 0.4, Vector3(1.0, 1.7, 0.2), "rubber", Vector3.ZERO, 10, 0.02)                              # current meter
 	k.beam(Vector3(0.4, 1.7, 0.1), Vector3(0.88, 1.7, 0.2), 0.03, "steel")
-	k.label("BENTHOS" if not str(e.name).contains("ORCA") else "ORCA", Vector3(0.95, 1.05, 0.62), Vector3(0, 30, 0), 0.07, Color(0.1, 0.1, 0.1))
+	k.label(str(e.name).get_slice(" ", 1), Vector3(0.95, 1.05, 0.62), Vector3(0, 30, 0), 0.07, Color(0.1, 0.1, 0.1))
 	k.block(Vector3(1.6, 2.6, 1.6), Vector3(0, 1.3, 0))
 	k.patch(Vector2(1.0, 1.0), top + Vector3(0, 0.3, 0))
 	k.xf = Transform3D.IDENTITY
 	k.loot("case", "Instrument case", "tech", k.on_ground(1.6, 1.4), 0.7, "case")
 	if first: k.drawings("Pinger drawings", k.on_ground(-1.4, 1.5), -0.4, "tube")
 	if int(e.i) == 0: k.note("lander_card", "Data recorder", k.on_ground(1.9, -0.6), 0.2, "box")
+	elif int(e.i) == 5: k.note("lander_abyss", "Camera recorder", k.on_ground(1.9, -0.6), 0.2, "box")
 	elif int(e.i) == 2: k.note("lander_orca", "Recovery tag", k.on_ground(-1.2, -1.4), 0.5, "tag")
 
 # ---- hydrophone line ------------------------------------------------------------------------------------------------------------

@@ -106,6 +106,7 @@ class Chart extends Control:
 	static var _lock := Mutex.new()
 	static var _tex: ImageTexture
 	static var _shown := -1
+	static var _ink: Shader                   ## compiled once, not at every opening
 	const CODE := """
 shader_type canvas_item;
 uniform sampler2D heights : filter_linear, repeat_disable;
@@ -175,7 +176,9 @@ void fragment() {
 	func _init() -> void:
 		clip_contents = true; mouse_default_cursor_shape = Control.CURSOR_CROSS; focus_mode = Control.FOCUS_CLICK
 		_sheet = ColorRect.new(); _sheet.set_anchors_preset(Control.PRESET_FULL_RECT); _sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_sheet)
-		_mat = ShaderMaterial.new(); var sh := Shader.new(); sh.code = CODE; _mat.shader = sh; _sheet.material = _mat
+		_mat = ShaderMaterial.new(); _sheet.material = _mat
+		if _ink == null: _ink = Shader.new(); _ink.code = CODE
+		_mat.shader = _ink
 		_over = Overlay.new(); _over.chart = self; _over.set_anchors_preset(Control.PRESET_FULL_RECT); _over.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_over)
 		mid = Vector2(me().x, me().z)
 	func _ready() -> void:
@@ -204,10 +207,9 @@ void fragment() {
 	func _rows_done() -> void: _shown = N; _gather(); _rows = []; redraw()
 	static func progress() -> float: return _shown / float(N)
 	static func _gather() -> void:
-		_lock.lock()
-		for i in N:
-			if _rows[i] is PackedFloat32Array and _h[i * N] == 0.0: for x in N: _h[i * N + x] = _rows[i][x]
-		_lock.unlock()
+		var all := PackedFloat32Array(); var none := PackedFloat32Array(); none.resize(N); _lock.lock()
+		for i in N: all.append_array(_rows[i] if _rows[i] is PackedFloat32Array else none)
+		_lock.unlock(); _h = all
 		_tex.update(Image.create_from_data(N, N, false, Image.FORMAT_RF, _h.to_byte_array()))
 
 	func _process(dt: float) -> void:

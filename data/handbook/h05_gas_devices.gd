@@ -43,13 +43,13 @@ Up to 0.12 mol a second: 7 mol a minute, the CO2 of twelve resting people. It dr
 
 [table=2]
 [cell][b]Mode[/b]   [/cell][cell][b]What it does[/b][/cell]
-[cell]Fill room   [/cell][cell]Blows gas from the pipe into the room until it reaches Fill up to (kPa).[/cell]
+[cell]Fill room   [/cell][cell]Blows gas from the pipe into the room until it reaches Fill up to.[/cell]
 [cell]Empty room   [/cell][cell]Sucks the room into the pipe down to Empty down to, or until the pipe is full.[/cell]
 [cell]Hold oxygen   [/cell][cell]Tops up gas from the pipe to keep the oxygen at the level you set, in kPa.[/cell]
 [cell]Off   [/cell][cell]Does nothing.[/cell]
 [/table]
 
-180 W, a big slow fan.
+180 W, a big slow fan. Hung in a flooded room it starts on Fill room, set a little above the pressure of the sea, which is what drives the water out.
 
 [b]Status.[/b] "Holding pressure" when the room is at its target. "Ready. Mode is off". "No gas pipe". "Pipe is empty". "Pipe is full" and "At its set pressure" when emptying. "No oxygen in the pipe". "Gas is escaping into the sea": the room has a hole or a moon pool and you are paying for it. "Nothing moves".
 
@@ -130,7 +130,7 @@ A relief valve through the hull. Gas goes out when it can beat the sea. The sea 
 [b]Status.[/b] "No sea behind this wall". "Waiting. The sea pushes harder than the pipe". "Waiting for pressure". "Nothing in the pipe". Bubbles are a signal to creatures."""}
 	o["dev_snorkel_buoy"] = {"title": "Surface buoy", "cat": "Breathing", "order": 230, "device": "snorkel_buoy", "links": ["fd_first_room", "gas_sources", "em_no_air", "tides"], "body": """A float, a hose and a compressor. Real air, down to 45 m, when the weather allows.
 
-The hose is 45 m long. Deeper than that it stops. 600 W for up to 6 mol of air a second.
+The hose is 45 m long. Deeper than that it stops. 600 W for up to 18 mol of air a second, less into a high pressure: two cells of flooded room at 20 m are dry in about four minutes.
 
 [b]Control.[/b] Pipe pressure (100 to 5000 kPa).
 

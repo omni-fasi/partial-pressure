@@ -46,7 +46,7 @@ func use(dt: float, primary: bool, _secondary: bool, _just: bool, _just2: bool) 
 	target = find()
 	if primary and target:
 		_fill += dt; working = 1.0
-		if _hiss == null: _hiss = Sfx.attach_loop("bubbles", self, -6.0)
+		if _hiss == null: _hiss = Sfx.attach_loop("lift_fill", self, -4.0)
 		if _fill >= FILL:
 			_fill = 0.0; _stop()
 			target.call("lift", player)

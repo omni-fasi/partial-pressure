@@ -6,6 +6,8 @@ The central choice is the pressure the player lives at. At one atmosphere the ha
 
 The loop is to dive with limited gas, mine or salvage material, return, build and wire machines, deal with whatever drifts out of balance (CO2, tide slack, a leak, cold), and then go deeper for the material that solves the next depth tier. The goal is to reach and re-power Station KESTREL at 900 m in the trench. Design notes are in `docs/DESIGN.md`.
 
+Machines are put together by hand: a frame, its parts, one weld. Holding the button builds the whole machine at once, and four ready-made rooms can be placed in one go. Submarines are built the same way at a drydock, started for the first time, taken on a sea trial that names what is wrong with them, and kept as designs. The map is random and follows the seed: reefs, a canyon, caves, wrecks with parts worth unbolting, and an abandoned mining town.
+
 ## How to play
 
 Start the game from the application menu entry "Partial Pressure", or from a terminal:

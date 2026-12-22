@@ -175,13 +175,14 @@ func _short(cost: Dictionary) -> String:
 	return "" if m.is_empty() else "Need " + ", ".join(words) + (" and %d other things." % (m.size() - 4) if m.size() > 5 else (" and 1 other thing." if m.size() == 5 else "."))
 func _pay(cost: Dictionary) -> bool: return Game.creative or Stores.pay(b._pockets(), _purse(), cost)
 
-## What the spot means, in at most two lines.
+## What the spot means, in at most four lines.
 func _lines(s: Structure, o: Dictionary) -> Array:
 	var out := ["Door opens into the base." if o.survey.door == "base" else "Door opens into the sea."]; var joins := []
 	for e: Array in _bill.get("hooks", []): joins.append("cable" if e[1] == "power" else "oxygen pipe")
 	if not joins.is_empty(): out.append("Joins the base by " + " and ".join(joins) + ".")
 	for k: Vector4i in o.survey.swap:
 		if (s.panels[k] as Panel3).type.begins_with("window"): out.append("The window there makes way for the door.")
+	out.append("Comes dry, with good air in it.")
 	return out
 
 # ------------------------------------------------------------------------------------------------- the ghost

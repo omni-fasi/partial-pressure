@@ -125,7 +125,7 @@ func _reel_in(dt: float, reel: Vector3) -> void:
 	line.set_end(reel); _was_len = line.length()
 	_spin -= player.velocity.length() * dt / 0.046; working = 1.0; loud = 0.1
 	_clicks -= dt
-	if _clicks <= 0.0: _clicks = 0.22; Sfx.play("ui_click", null, -16.0, 1.3)
+	if _clicks <= 0.0: _clicks = 0.22; Sfx.play("reel_click", null, -8.0)
 
 func _finish() -> void:
 	var gw := GearWorld.it

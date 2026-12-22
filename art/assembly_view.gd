@@ -55,6 +55,16 @@ func _mesh(what: String) -> Mesh:
 		_meshes[key] = k.mesh()
 	return _meshes[key]
 
+## Builds every chassis, part and big machine once, behind the loading cover: the first one placed would stop the game for a tenth of a second.
+static func warm() -> void:
+	if not _meshes.is_empty(): return
+	_ghost(GHOST, false); for c: Color in TINT.values(): _ghost(c, true)
+	for id: String in Registry.items: if Assembly.part_type(id) != "": PartArt.mesh(id)
+	for id: String in Assembly.SPECS:
+		var d := Device.new(); d.def_id = id; d.def = Registry.device(id); var v := AssemblyView.new(); v.device = d
+		for what: String in ["frame", "seam", "casing"]: v._mesh(what)
+		v.free(); Visuals.create(id).free()
+
 ## Cheap when nothing changed: the welder calls it every frame.
 func refresh() -> void:
 	var full := true
@@ -62,16 +72,18 @@ func refresh() -> void:
 		var id := device.fit[i]; full = full and id != ""
 		if id == _shown[i]: continue
 		_shown[i] = id; var m := sockets[i]; var show := id if id != "" else Assembly.standard(Assembly.slots(device.def_id)[i])
-		m.mesh = PartArt.mesh(show); var seat: Array = SEATS[device.def_id][i]
-		var scl: Vector3
-		if seat[2] is Vector3:                                             # a fixed stretch of the standard part; a longer one is brought to the same reach
-			var std := PartArt.size(Assembly.standard(Assembly.slots(device.def_id)[i])); var own := PartArt.size(show)
-			scl = (seat[2] as Vector3) * (std[std.max_axis_index()] / own[own.max_axis_index()])
-		else: var big := PartArt.size(show); scl = Vector3.ONE * (float(seat[2]) / big[big.max_axis_index()] * (1.25 if Registry.item(show).get("heavy", false) else 1.0))
-		m.basis = Basis.from_euler((seat[1] as Vector3) * (PI / 180.0)) * Basis.from_scale(scl)
-		m.position = (seat[0] as Vector3) - m.basis * PartArt.hub(show); _paint(i)
+		m.mesh = PartArt.mesh(show); m.transform = seat(i, show); _paint(i)
 	_seam.visible = full; _seam.transparency = 0.5 * (1.0 - device.weld)
 	_casing.visible = full and device.weld > 0.0; _casing.position = (OPEN[device.def_id] as Vector3) * pow(1.0 - device.weld, 1.6)
+
+## Where a part sits in a socket, in device space: its axle on the seat's, stretched or scaled to the room there is.
+func seat(slot: int, show: String) -> Transform3D:
+	var at: Array = SEATS[device.def_id][slot]; var scl: Vector3; var own := PartArt.size(show)
+	if at[2] is Vector3:                                               # a fixed stretch of the standard part; a longer one is brought to the same reach
+		var std := PartArt.size(Assembly.standard(Assembly.slots(device.def_id)[slot])); scl = (at[2] as Vector3) * (std[std.max_axis_index()] / own[own.max_axis_index()])
+	else: scl = Vector3.ONE * (float(at[2]) / own[own.max_axis_index()] * (1.25 if Registry.item(show).get("heavy", false) else 1.0))
+	var b := Basis.from_euler((at[1] as Vector3) * (PI / 180.0)) * Basis.from_scale(scl)
+	return Transform3D(b, (at[0] as Vector3) - b * PartArt.hub(show))
 
 ## state: -1 none, 0 this part fits here, 2 wrong part. Shown on empty sockets only.
 func highlight(slot: int, state: int) -> void:

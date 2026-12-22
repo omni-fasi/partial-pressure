@@ -143,6 +143,7 @@ static func containers(k: Kit, e: Dictionary) -> void:
 	k.loot("box", "Crate, ship's stores", "stores", Vector3(-1.6, g0 - 0.19, 0.3), 0.4, "crate")
 	k.loot("spill", "Crate, burst", "deep" if deep else "stores", pal + Vector3(1.0, 0.0, 1.6), r.randf() * TAU, "crate")
 	if int(e.i) == 1: k.note("containers_manifest", "Manifest in a sleeve", pal + Vector3(0.3, 0.42, -0.2), 0.3)
+	if int(e.i) == 6: k.note("containers_kestrel", "Slip in a sleeve", pal + Vector3(0.3, 0.42, -0.2), 0.3)
 	if int(e.i) == 3: k.note("containers_deep", "Stencilled label", pal + Vector3(-0.4, 0.42, 0.4), 0.3, "tag")
 	k.crate("heavy0", k.on_ground(4.6, 3.4), 0.5)
 

@@ -15,7 +15,7 @@ var _radio: Array[String] = []
 func run() -> void:
 	Events.toast.connect(_on_toast); Events.radio.connect(_on_radio)
 	Game.known = {}
-	DirAccess.remove_absolute(Game.save_path(SLOT))
+	Game.delete_save(SLOT)
 	await boot()
 	if p == null: return
 	_warp(true)
@@ -31,7 +31,7 @@ func run() -> void:
 	await _haldane(); lap("Haldane")
 	await _load_again(); lap("loaded again")
 	_warp(false)
-	DirAccess.remove_absolute(Game.save_path(SLOT))
+	Game.delete_save(SLOT)
 	Events.toast.disconnect(_on_toast); Events.radio.disconnect(_on_radio)
 	await shut()
 	Game.known = {}

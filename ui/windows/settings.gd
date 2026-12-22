@@ -19,7 +19,7 @@ var _frame: Label                        ## graphics page: what a frame costs th
 var _frame_t: Timer
 
 func _init() -> void:
-	super(); window_title = "Settings"; min_size = Vector2(1240, 800); pauses = true; show_strip = false
+	super(); window_title = "Settings"; min_size = Vector2(1240, 0); tall = 800.0; pauses = true; show_strip = false
 
 func open(args: Dictionary) -> void:
 	var h := UITheme.hbox(24); Kit.grow(h, true, true); content.add_child(h)
@@ -29,7 +29,7 @@ func open(args: Dictionary) -> void:
 		var b := UITheme.button(p[1], show_page.bind(p[0])); b.toggle_mode = true; b.button_group = g; b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.custom_minimum_size.y = 44; b.name = p[0]; _tabs.add_child(b)
 	_tabs.add_child(Kit.grow(Kit.pad(2), false, true))
 	_tabs.add_child(UITheme.button("Back to defaults", _defaults, "quiet"))
-	_body = UITheme.vbox(12); h.add_child(UITheme.scroll(_body))
+	_body = UITheme.vbox(12); h.add_child(UITheme.fit(_body, 680.0))
 	show_page(args.get("page", "video"))
 	tree_exiting.connect(func() -> void: Settings.save(); Settings.apply_video())      # the text size waits until now, or the slider would run away
 

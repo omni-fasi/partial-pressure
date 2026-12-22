@@ -54,7 +54,7 @@ func _nets(s: Structure, eye: Vector3, type: String) -> void:
 				trouble = n.demand > 1.0 and n.satisfaction < 0.95; var over := n.overload > 0.0
 				lines = [["%s of %s" % [Fmt.watts(n.delivered), Fmt.watts(n.demand)], UITheme.TEXT if not trouble else UITheme.BAD, "mono"], ["made %s" % Fmt.watts(n.supply), UITheme.DIM, "mono"]]
 				if n.stored_max > 0.0: lines.append(["battery %d%%, %s" % [int(100.0 * n.stored / n.stored_max), "steady" if absf(n.battery_flow) < 1.0 else ("%s out" % Fmt.watts(n.battery_flow) if n.battery_flow > 0.0 else "%s in" % Fmt.watts(-n.battery_flow))], UITheme.DIM, "mono"])
-				if over: lines.append(["cable overloaded", UITheme.BAD, "body"])
+				if over: lines.append(["cable at its limit", UITheme.BAD, "body"])
 			"gas":
 				trouble = n.pressure() > n.capacity() * 0.92; lines = [[Fmt.bar(n.pressure()), UITheme.TEXT if not trouble else UITheme.BAD, "mono"]]
 				if n.mix.total() > 0.01: lines.append([Show.mix(n.mix), UITheme.DIM, "body"])

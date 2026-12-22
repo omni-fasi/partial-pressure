@@ -69,11 +69,11 @@ The turbine's window shows the Site and the current.
 [b]Other sources.[/b] A vent generator does not care about the tide. A fuel cell burns what you stored. See [url=dev_thermo_vent]vent generator[/url] and [url=dev_fuel_cell]fuel cell[/url]."""}
 	o["circuits"] = {"title": "Circuits, cables and priority", "cat": "Power", "order": 30, "links": ["power_budget", "dev_transformer", "dev_breaker", "dev_battery_small", "reading_networks"], "body": """Everything joined by cable is one circuit. A circuit balances its supply against its demand every tenth of a second.
 
-[b]Cables.[/b] Plain cable carries 5 kW. Heavy cable carries 50 kW. Over its rating for four seconds and the weakest cable burns out and leaves a gap. Weld it back, and fix the load.
+[b]Cables.[/b] Plain cable carries 5 kW. Heavy cable carries 50 kW. The thinnest cable in a circuit decides. Ask for more and nothing burns: the machines that can wait get less, the air does not. Lay heavy cable, or split the circuit.
 
 [b]Short of power.[/b] Machines are served in priority order. Life support first (priority 0): scrubbers, vents, bilge pumps, monitors, alarms, door and airlock controllers, logic controllers. Then normal. Then the machines that can wait (priority 2): thrusters, fabricators, smelters and the seabed miner, the first to be shed. A machine that gets half of what it asks for runs at half speed, and the window says "Low power".
 
-[b]Batteries.[/b] They charge when there is a surplus and discharge when there is a deficit. They lose 5% going in. A battery on its own is a circuit with no source.
+[b]Batteries.[/b] They charge when there is a surplus and discharge when there is a deficit. They lose 5% going in. A battery on its own is a circuit with no source. In a base the last 5% is kept from the machines that can wait, so the air and the lamps run on.
 
 [b]Splitting.[/b] A [url=dev_transformer]transformer[/url] feeds a second circuit from the first, one way, up to a limit. A [url=dev_breaker]breaker[/url] joins two circuits and trips if too much goes through.
 

@@ -2,14 +2,14 @@ extends RefCounted
 ## at: fabricator | smelter | chem_bench | galley | hand. time in seconds at full power. tier = fabricator tier needed.
 static func data() -> Dictionary:
 	return {
-		"steel_plate": {"at": "smelter", "in": {"ore_iron": 2}, "out": {"steel_plate": 2}, "time": 6.0},
+		"steel_plate": {"at": "smelter", "in": {"ore_iron": 2}, "out": {"steel_plate": 2}, "time": 5.0},
 		"steel_from_salvage": {"at": "smelter", "in": {"salvage": 1}, "out": {"steel_plate": 2, "mechanical_parts": 1}, "time": 5.0},
 		"copper_wire": {"at": "smelter", "in": {"ore_copper": 1}, "out": {"copper_wire": 4}, "time": 4.0},
 		"copper_from_sulfide": {"at": "smelter", "in": {"sulfide_chunk": 1}, "out": {"copper_wire": 6}, "time": 4.0},
 		"glass": {"at": "smelter", "in": {"quartz_sand": 2}, "out": {"glass": 2}, "time": 5.0},
-		"titanium_plate": {"at": "smelter", "in": {"ore_titanium": 2}, "out": {"titanium_plate": 2}, "time": 10.0},
+		"titanium_plate": {"at": "smelter", "in": {"ore_titanium": 2}, "out": {"titanium_plate": 3}, "time": 7.0},
 		"pipe": {"at": "fabricator", "in": {"steel_plate": 1}, "out": {"pipe": 6}, "time": 3.0},
-		"mechanical_parts": {"at": "fabricator", "in": {"steel_plate": 1, "copper_wire": 1}, "out": {"mechanical_parts": 2}, "time": 4.0},
+		"mechanical_parts": {"at": "fabricator", "in": {"steel_plate": 1, "copper_wire": 1}, "out": {"mechanical_parts": 3}, "time": 4.0},
 		"electronics": {"at": "fabricator", "in": {"copper_wire": 2, "quartz_sand": 1}, "out": {"electronics": 2}, "time": 6.0},
 		"battery_cell": {"at": "fabricator", "in": {"copper_wire": 2, "steel_plate": 1, "polymer": 1}, "out": {"battery_cell": 2}, "time": 6.0},
 		"battery_cell_li": {"at": "fabricator", "in": {"lithium_clay": 2, "copper_wire": 1}, "out": {"battery_cell": 5}, "time": 6.0, "tier": 1},

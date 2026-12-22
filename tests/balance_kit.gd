@@ -19,9 +19,10 @@ static func world(seed_: int, host: Node) -> Dictionary:
 	for e: Dictionary in s.list(): avoid.append([e.pos, float(e.radius)]); sites.append({"id": e.id, "pos": e.pos, "radius": float(e.radius)})
 	for c: Dictionary in WorldGen.caves(): avoid.append([c.pos, float(c.radius)]); holes.append([c.pos, float(c.radius), c.id])
 	host.remove_child(s); s.free()
-	var pois := Layout.plan(seed_, avoid, holes)
+	var pois := Layout.plan(seed_, avoid, holes); var caches := Layout.caches(seed_, pois, avoid)
+	pois.append_array(Layout.extras(seed_, pois, avoid))                    # as world/pois/pois.gd lays them
 	var ores: Node = Ores.new(); ores._ready()
-	return {"seed": seed_, "sites": sites, "caves": WorldGen.caves(), "pois": pois, "caches": Layout.caches(seed_, pois, avoid), "ores": ores}
+	return {"seed": seed_, "sites": sites, "caves": WorldGen.caves(), "pois": pois, "caches": caches, "ores": ores}
 static func drop(w: Dictionary) -> void: (w.ores as Node).free()
 static func site(w: Dictionary, id: String) -> Vector3:
 	for e: Dictionary in w.sites: if e.id == id: return e.pos

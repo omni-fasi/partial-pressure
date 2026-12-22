@@ -14,8 +14,8 @@ var _lit_at := ""
 var _gone := false                            ## the part has left, the model hides until there is another
 
 func build() -> void:
-	rest = Vector3(0.0, -0.232, -0.64); tilt = Vector3(10, -14, 0)
-	var m := ToolShapes.view; var size := PartArt.size(item_id); var f := 0.235 / size[size.max_axis_index()]
+	rest = Vector3(0.17, -0.165, -0.66); tilt = Vector3(10, -4, 0)      # clear of the hotbar below and of the frame ahead
+	var m := ToolShapes.view; var size := PartArt.size(item_id); var f := 0.205 / size[size.max_axis_index()]
 	if Registry.item(item_id).get("heavy", false): f *= 1.35
 	_model = Node3D.new(); add_child(_model); var k := MeshKit.new(); k.xf = Transform3D(Basis.from_scale(Vector3.ONE * f), Vector3.ZERO); PartArt.build(k, item_id, m); add_model(k, _model)
 	var half := minf(size.x * f * 0.5, 0.115); muzzle = Vector3.ZERO
@@ -69,4 +69,7 @@ func animate(dt: float) -> void:
 func share() -> float: return clampf(_hold / Assembly.SWAP_TIME, 0.0, 1.0)
 func info() -> Dictionary:
 	var at := player.hands.bench != null and (not player.hands.bench.finished() or Assembly.swap_slot(player.hands.bench, item_id) >= 0)
+	if player.hands.bench == null:                        # a frame that wants it, a little too far off
+		var d := ToolAim.device_of(player.interactor.hit.get("collider"))
+		if d and not d.finished() and Assembly.slot_for(d, item_id) >= 0: return {"title": d.display_name(), "lines": ["Go closer to fit the %s." % Fmt.low(Registry.item_name(item_id))], "actions": [], "progress": 0.0}
 	return {"title": "", "lines": [], "actions": [] if at else [act("secondary", "Drop one")], "progress": share()}

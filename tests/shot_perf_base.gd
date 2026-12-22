@@ -75,7 +75,7 @@ func run() -> void:
 		print("PERF autosave %.1f ms, its picture %.1f ms" % [ms, pic])
 		T.check(ms < 50.0 and pic < 50.0, "an autosave of a big base and its picture each stall the game under 50 ms (%.1f, %.1f)" % [ms, pic])
 		await _frames(5)
-	DirAccess.remove_absolute(Game.save_path("perf_auto")); auto.queue_free()
+	Game.delete_save("perf_auto"); auto.queue_free()
 	# per model: who is expensive to refresh
 	var view: Node = s.body
 	var by := {}; var n := 0

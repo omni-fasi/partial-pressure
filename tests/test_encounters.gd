@@ -112,6 +112,19 @@ func _run_day() -> void:
 		T.check(w.global_position.distance_to(from) > 40.0 and absf(w.global_position.y - (road.from as Vector3).y) < 12.0 and not w.leaving, "swimming it at its depth (%.0f m down, %.0f m on)" % [-w.global_position.y, w.global_position.distance_to(from)])
 		Events.scanned.emit("drover")
 		T.check(heard.count("log:enc_whale") == 1, "scanning it writes its entry")
+		# a base has been built across its road since: over it, not through it
+		var s := Sim.add_structure("base", "Across", Transform3D(Basis.IDENTITY, w.global_position + (road.dir as Vector3) * 90.0 - Vector3(3, 3, 3)))
+		var size := Vector3i(3, 3, 3)
+		for x in size.x: for y in size.y: for z in size.z: for side: Vector3i in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 1, 0), Vector3i(0, -1, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+			var n := Vector3i(x, y, z) + side
+			if n.x < 0 or n.y < 0 or n.z < 0 or n.x >= size.x or n.y >= size.y or n.z >= size.z: s.set_panel(Structure.face_key(Vector3i(x, y, z), side), "hull_syn")
+		s.rebuild_compartments(); fauna._slow(); var ball: Vector4 = fauna.hull_ball(s); var gap := 1e9
+		for i in 700:
+			Sim.time += 0.1; w.tick(0.1)
+			if i % 5 == 0: enc.tick()
+			if Vector2(w.global_position.x - ball.x, w.global_position.z - ball.z).length() < ball.w + 6.0: gap = minf(gap, w.global_position.y - ball.y - ball.w)
+		T.check(not s.cell_comp.is_empty() and gap < 1e8 and gap > 2.0, "it goes over a base on its road (%.1f m clear)" % gap)
+		Sim.remove_structure(s); fauna._slow()
 		Sim.time = float(p.t1) + 1.0; enc.tick()
 		T.check(enc.whale == null and w.leaving, "and it goes on its way")
 	Events.discovered.disconnect(on_disc)

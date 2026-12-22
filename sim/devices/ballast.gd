@@ -1,12 +1,15 @@
 extends "res://sim/devices/_machine.gd"
 ## Ballast tank. Water runs in through the flood valves while its air escapes; compressed air from the pipe pushes the water out again.
 ## Every litre blown needs a litre of gas at the pressure of the sea outside, so depth is paid for in air.
+## Without air its own pump does it, slowly and on the battery, so a boat that has blown all its air still comes home.
 ## With the valves shut the tank keeps what it holds, whatever the depth.
 const FLOOD_RATE := 0.40                       ## m3/s, valve wide open
 const BLOW_RATE := 0.45
 const VALVE := 0.0022                          ## m2 of the blow valve
 const HEAD := 30.0                             ## kPa the air must have over the sea
 const IDLE_WATTS := 3.0
+const PUMP_RATE := 0.10                        ## m3/s out by pump
+const PUMP_SHARE := 60.0                       ## pumps here run on a sixtieth of the real work, like the yard's
 const MODES := ["Helm", "Shut", "Flood", "Blow"]
 
 var valve := 0.0                               ## -1 flood .. 1 blow, set by the helm
@@ -23,7 +26,9 @@ func can_blow() -> bool:
 	return stage != 0 and n != null and connected(1) and n.pressure() > outside_pressure() + HEAD
 func demand(_port: int) -> float:
 	if not on or hp <= 0.0: return 0.0
-	return float(def.get("watts", 120.0)) if absf(_order()) > 0.01 else IDLE_WATTS
+	var o := _order()
+	if o > 0.01 and state.water > 0.0 and emergency <= 0.0 and not can_blow(): return float(def.get("watts", 120.0)) + o * PUMP_RATE * outside_pressure() * 1000.0 / PUMP_SHARE
+	return float(def.get("watts", 120.0)) if absf(o) > 0.01 else IDLE_WATTS
 func set_control(key: String, value: Variant) -> void: settings[key] = pick(MODES, value, settings.mode) if key == "mode" else value
 
 func _order() -> float:
@@ -57,9 +62,10 @@ func _flood(m3: float, cap: float, dt: float) -> void:
 	if gone > 0.05: Events.gas_vented.emit(world_pos(), gone / dt)
 
 func _blow(o: float, sea: float, dt: float) -> void:
-	if not connected(1): status = "No air pipe"; return
+	if not can_blow():
+		if powered < 0.05: status = "No air pipe" if not connected(1) else "Air is at %s, the sea at %s" % [Fmt.bar(net(1).pressure()), Fmt.bar(sea)]; return
+		state.water = maxf(0.0, state.water - o * PUMP_RATE * mod("rate") * powered * dt); active = true; status = "Pumping, %s" % ("no air pipe" if not connected(1) else "out of air"); return
 	var n := net(1); var p := n.pressure()
-	if p <= sea + HEAD: status = "Air is at %s, the sea at %s" % [Fmt.bar(p), Fmt.bar(sea)]; return
 	var per := sea / (Defs.R * Ocean.temperature(world_pos().y))      # mol to push out one m3
 	var most := minf(orifice(p, sea, VALVE, n.mix) * dt, (p - sea) / kpa_per_mol(n))
 	var q := minf(minf(o * BLOW_RATE * mod("rate") * dt, most / per), state.water)

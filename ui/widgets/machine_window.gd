@@ -74,10 +74,13 @@ func _refresh_status() -> void:
 
 ## Name and condition, along the bottom.
 func footer() -> HBoxContainer:
-	var h := UITheme.hbox(10); h.add_child(UITheme.label("Name"))
-	var e := LineEdit.new(); e.text = device.label; e.placeholder_text = device.def.get("name", ""); e.max_length = 28; e.custom_minimum_size.x = 320; h.add_child(e)
-	var done := func(_t := "") -> void: device.label = e.text.strip_edges(); set_title(device.display_name())
-	e.text_submitted.connect(func(_t: String) -> void: done.call(); e.release_focus()); e.focus_exited.connect(done)
+	var h := UITheme.hbox(10)
+	if not device.controls().any(func(c: Dictionary) -> bool: return c.key == "name"): _name_field(h)          # a helm names the boat, and one name field is enough
 	h.add_child(UITheme.gap())
 	if device.hp < 0.999: h.add_child(UITheme.label("Condition %d%%" % int(device.hp * 100.0), "body", 18, UITheme.ink_level(2 if device.hp < 0.3 else (1 if device.hp < 0.6 else 0), UITheme.INK_DIM)))
 	return h
+func _name_field(h: HBoxContainer) -> void:
+	h.add_child(UITheme.label("Name"))
+	var e := LineEdit.new(); e.text = device.label; e.placeholder_text = device.def.get("name", ""); e.max_length = 28; e.custom_minimum_size.x = 320; h.add_child(e)
+	var done := func(_t := "") -> void: device.label = e.text.strip_edges(); set_title(device.display_name())
+	e.text_submitted.connect(func(_t: String) -> void: done.call(); e.release_focus()); e.focus_exited.connect(done)

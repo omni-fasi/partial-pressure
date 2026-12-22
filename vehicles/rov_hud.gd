@@ -1,6 +1,6 @@
 extends CanvasLayer
-## What the ROV's console shows over the picture: depth and seabed on the left, tether, battery and basket on the right, the sonar strip
-## and heading in the middle, and what the claw or the scanner is on. The picture itself gets the corners and lines of a small tube.
+## What the ROV's console shows over the picture, on one enamel desk: depth and seabed on the left, tether, battery and basket on the
+## right, the sonar strip and heading in the middle; and in the view what the claw or the scanner is on. The picture itself gets the corners and lines of a small tube.
 const HZ := 20.0
 const TUBE := """
 shader_type canvas_item;
@@ -29,58 +29,49 @@ func _process(dt: float) -> void:
 	_t += dt
 	if _t >= 1.0 / HZ and not open: _t = 0.0; _face.queue_redraw()
 
-class Face extends Control:
+class Face extends "res://vehicles/helm_hud.gd".Plate:
 	const Dock := preload("res://sim/devices/rov_dock.gd")
-	const STRIP := Vector2(470, 74)
-	const SIDE := 204.0
+	const STRIP := Vector2(480, 74)
+	const DESK := Vector2(1030, 196)                  ## one console: where it is, what is ahead, what is left
 	var rov: Node3D
-
-	func _text(s: String, x: float, y: float, kind := "body", px := 16, col := UITheme.TEXT, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
-		draw_string_outline(UITheme.font(kind), Vector2(x, y), s, align, w, px, 5, Color(0, 0.02, 0.02, 0.7)); draw_string(UITheme.font(kind), Vector2(x, y), s, align, w, px, col)
-	func _plate(r: Rect2) -> void: draw_style_box(UITheme.box(UITheme.PLATE, UITheme.PLATE_LINE, 1, 4, 0), r)
-	func _wide(s: String, kind: String, px: int) -> float: return UITheme.font(kind).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-	func _bar(label: String, value: String, f: float, col: Color, x: float, y: float, w: float) -> void:
-		_text(label, x, y, "label", 17, UITheme.DIM); _text(value, x + w - 180.0, y, "mono", 16, col if col != UITheme.OK else UITheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT, 180.0)
-		draw_rect(Rect2(x, y + 7, w, 5), Color(UITheme.LINE, 0.55)); draw_rect(Rect2(x, y + 7, w * clampf(f, 0.0, 1.0), 5), col)
 
 	func _draw() -> void:
 		if rov == null or not is_instance_valid(rov) or rov.dock == null: return
-		var mid := size.x * 0.5; var low := size.y - 150.0
-		_aim(Vector2(mid, size.y * 0.5)); _sonar(Vector2(mid - STRIP.x * 0.5, low - STRIP.y + 60.0))
-		# left: where it is
-		var d: Node = rov; var x := mid - STRIP.x * 0.5 - SIDE - 10.0; var y := low - 38.0
-		_plate(Rect2(x, y, SIDE, 98)); _text("Depth", x + 14, y + 25, "label", 17, UITheme.DIM)
-		var v := "%.1f" % maxf(0.0, -d.global_position.y); _text(v, x + 14, y + 60, "mono_bold", 32); _text("m", x + 20 + _wide(v, "mono_bold", 32), y + 60, "mono", 16, UITheme.DIM)
-		var alt: float = d.altitude(); _text("Seabed %.0f m below" % alt if alt > 0.0 else "Under the rock", x + 14, y + 85, "body", 16, UITheme.DIM)
-		# right: what is left
-		x = mid + STRIP.x * 0.5 + 10.0; _plate(Rect2(x, y, SIDE, 98))
-		var out: float = d.tether_out(); var f := out / Dock.TETHER; _bar("Tether", "%d of %d m" % [int(out), int(Dock.TETHER)], f, UITheme.BAD if f > 0.97 else (UITheme.WARN if f > 0.8 else UITheme.OK), x + 14, y + 25, SIDE - 28.0)
-		var c: float = d.dock.charge(); _bar("Battery", "%d%%" % int(c * 100.0), c, UITheme.BAD if c < 0.1 else (UITheme.WARN if c < 0.25 else UITheme.OK), x + 14, y + 54, SIDE - 28.0)
-		var used := 0
-		for s: Dictionary in d.dock.basket.slots: used += int(not s.is_empty())
-		_text("Basket", x + 14, y + 85, "label", 17, UITheme.DIM)
-		for i in d.dock.basket.slots.size(): var r := Rect2(x + SIDE - 14.0 - (d.dock.basket.slots.size() - i) * 20.0, y + 73, 14, 14); draw_rect(r, UITheme.ACCENT if i < used else Color(UITheme.LINE, 0.6), i < used, -1.0 if i < used else 1.5)
+		var d: Node = rov; var o := Vector2(maxf((size.x - DESK.x) * 0.5, minf(442.0, size.x - DESK.x - 14.0)), size.y - DESK.y - 16.0)
+		_aim(Vector2(size.x * 0.5, size.y * 0.5)); _sheet(Rect2(o, DESK))
+		# left: depth, in the tube
+		_well(Rect2(o + Vector2(22, 20), Vector2(206, 132))); var v := "%.1f" % maxf(0.0, -d.global_position.y); _text("Depth", o.x + 36, o.y + 46, "label", 18, UITheme.TUBE_DIM)
+		_text(v, o.x + 36, o.y + 86, "mono_bold", 34, UITheme.TUBE); _text("m", o.x + 41 + _wide(v, "mono_bold", 34), o.y + 86, "label", 20, UITheme.TUBE_DIM)
+		var alt: float = d.altitude(); _text("%.0f m to the seabed" % alt if alt > 0.0 else "Under the rock", o.x + 36, o.y + 132, "label", 18, UITheme.WARN if alt > 0.0 and alt < 1.5 else UITheme.TUBE_DIM)
+		_sonar(o + Vector2(240, 20))
+		# right: tether, battery, basket
+		var out: float = d.tether_out(); var f := out / Dock.TETHER; var c: float = d.dock.charge(); var x := o.x + 784.0
+		_needle(x, o.y + 62, "Tether", "%d m" % int(Dock.TETHER - out), 1.0 - f, 0.12, 2 if f > 0.97 else (1 if f > 0.8 else 0)); _needle(x + 96, o.y + 62, "Battery", "%d%%" % int(c * 100.0), c, 0.1, 2 if c < 0.1 else (1 if c < 0.25 else 0))
+		var n: int = d.dock.basket.slots.size(); _text("Basket", x + 148, o.y + 42, "label", 18, UITheme.INK_DIM)
+		for i in n: _lamp(Vector2(x + 158 + (i % 3) * 25.0, o.y + 62 + (i / 3) * 25.0), UITheme.ACCENT if not (d.dock.basket.slots[i] as Dictionary).is_empty() else UITheme.BG_3)
 		var keys := "%s claw    %s scan    %s %s    %s leave the console" % [InputActions.key_name("primary"), InputActions.key_name("secondary"), InputActions.key_name("alt_interact"), "stop the winch" if d.reeling else "reel in", InputActions.key_name("interact")]
-		var wide := _wide(keys, "label", 17) + 28.0; _plate(Rect2((size.x - wide) * 0.5, size.y - 71.0, wide, 28.0)); _text(keys, 0, size.y - 52.0, "label", 17, UITheme.DIM, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_text(keys, o.x + 28, o.y + DESK.y - 16.0, "label", 18, UITheme.INK_DIM, HORIZONTAL_ALIGNMENT_CENTER, 690.0)
 
 	## Bearings across, range up: a bar is something in the way, taller is nearer. Above it the heading, with the dock marked.
-	func _sonar(at: Vector2) -> void:
-		var d: Node = rov; _plate(Rect2(at - Vector2(0, 24), STRIP + Vector2(0, 24))); var n: int = d.sonar.size(); var w := (STRIP.x - 20.0) / n; var near := INF
+	func _sonar(o: Vector2) -> void:
+		var d: Node = rov; var n: int = d.sonar.size(); var w := (STRIP.x - 24.0) / n; var near := INF; var at := o + Vector2(0, 56); var foot := at.y + STRIP.y - 6.0
+		_well(Rect2(o, Vector2(STRIP.x, 132)))
 		for i in n:
 			var r: float = d.sonar[i]; var h := clampf(1.0 - r / d.SONAR, 0.0, 1.0); near = minf(near, r) if absi(i - n / 2) <= 2 else near
 			if h <= 0.0: continue
-			var col := UITheme.BAD if r < 1.2 else (UITheme.WARN if r < 5.0 else Color(UITheme.OK, 0.75)); var t := (STRIP.y - 12.0) * h
-			draw_rect(Rect2(at.x + 10 + i * w + 1, at.y + STRIP.y - 6 - t, w - 2, t), Color(col, 0.55)); draw_rect(Rect2(at.x + 10 + i * w + 1, at.y + STRIP.y - 6 - t, w - 2, 2), col)
-		for k in 3: draw_line(at + Vector2(10, 6 + (STRIP.y - 12) * (k + 1) / 4.0), at + Vector2(STRIP.x - 10, 6 + (STRIP.y - 12) * (k + 1) / 4.0), Color(UITheme.LINE, 0.35))
-		_text("Ahead %d m" % int(near) if near < d.SONAR else "Clear ahead", at.x + 12, at.y + 14, "body", 15, UITheme.TEXT if near > 3.0 else UITheme.WARN)
-		var h: float = d.heading(); var mid := at.x + STRIP.x * 0.5; var px := 2.3; var g := ceilf((h - 98.0) / 15.0) * 15.0
-		while g < h + 98.0:
-			var x := mid + (g - h) * px; var k := posmod(int(g), 360); draw_line(Vector2(x, at.y - 4), Vector2(x, at.y - (10 if k % 45 else 6)), Color(UITheme.DIM, 0.7))
-			if k % 45 == 0: _text(["N", "NE", "E", "SE", "S", "SW", "W", "NW"][k / 45], x - 20, at.y - 9, "label", 15, UITheme.TEXT, HORIZONTAL_ALIGNMENT_CENTER, 40)
+			var col := UITheme.BAD if r < 1.2 else (UITheme.WARN if r < 5.0 else UITheme.TUBE_DIM); var t := (STRIP.y - 12.0) * h
+			draw_rect(Rect2(at.x + 12 + i * w + 1, foot - t, w - 2, t), Color(col, 0.5)); draw_rect(Rect2(at.x + 12 + i * w + 1, foot - t, w - 2, 2), col)
+		for k in 3: draw_line(at + Vector2(12, 6 + (STRIP.y - 12) * (k + 1) / 4.0), at + Vector2(STRIP.x - 12, 6 + (STRIP.y - 12) * (k + 1) / 4.0), Color(UITheme.TUBE_DIM, 0.25))
+		_text("Ahead %d m" % int(near) if near < d.SONAR else "Clear ahead", at.x + 14, at.y + 16, "label", 18, UITheme.TUBE if near > 3.0 else UITheme.WARN)
+		var h: float = d.heading(); var mid := at.x + STRIP.x * 0.5; var px := 2.3; var g := ceilf((h - 96.0) / 15.0) * 15.0; var y := o.y + 36.0
+		draw_line(Vector2(at.x + 12, y), Vector2(at.x + STRIP.x - 12, y), UITheme.TUBE_DIM)
+		while g < h + 96.0:
+			var x := mid + (g - h) * px; var k := posmod(int(g), 360); draw_line(Vector2(x, y), Vector2(x, y - (4 if k % 45 else 8)), UITheme.TUBE_DIM)
+			if k % 45 == 0: _text(["N", "NE", "E", "SE", "S", "SW", "W", "NW"][k / 45], x - 20, y - 12, "label", 18, UITheme.TUBE, HORIZONTAL_ALIGNMENT_CENTER, 40)
 			g += 15.0
-		var b := wrapf(d.home_bearing() - h, -180.0, 180.0); var hx := mid + clampf(b, -98.0, 98.0) * px
-		draw_colored_polygon(PackedVector2Array([Vector2(hx, at.y - 1), Vector2(hx + 7, at.y - 12), Vector2(hx - 7, at.y - 12)]), UITheme.ACCENT)
-		draw_line(Vector2(mid, at.y - 24), Vector2(mid, at.y - 18), UITheme.TEXT, 2.0)
+		var b := wrapf(d.home_bearing() - h, -180.0, 180.0); var hx := mid + clampf(b, -96.0, 96.0) * px
+		draw_colored_polygon(PackedVector2Array([Vector2(hx, y + 1), Vector2(hx + 8, y + 13), Vector2(hx - 8, y + 13)]), UITheme.ACCENT)
+		draw_line(Vector2(mid, y - 10), Vector2(mid, y + 3), UITheme.TEXT, 2.0)
 
 	func _aim(c: Vector2) -> void:
 		var d: Node = rov; var t: Dictionary = d.target; var hot: bool = not t.is_empty() and (t.claw or t.scan); var col := UITheme.ACCENT if hot and t.claw else (UITheme.TEXT if hot else Color(UITheme.TEXT, 0.5)); var r := 26.0
@@ -93,6 +84,6 @@ class Face extends Control:
 		if not hot or t.title == "": return
 		_tag(t.title, "Hold %s to take it" % InputActions.key_name("primary") if t.claw else (t.why if t.why != "" else ("Hold %s to scan" % InputActions.key_name("secondary") if t.scan else "")), y)
 	func _tag(a: String, b: String, y: float, col := UITheme.TEXT) -> void:
-		var w := maxf(_wide(a, "body", 19), _wide(b, "body", 16)) + 28.0; _plate(Rect2((size.x - w) * 0.5, y - 22.0, w, 56.0 if b != "" else 33.0))
-		_text(a, 0, y, "body", 19, col, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-		if b != "": _text(b, 0, y + 23.0, "body", 16, UITheme.DIM, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		var w := maxf(_wide(a, "body", 20), _wide(b, "body", 18)) + 32.0; draw_style_box(UITheme.box(UITheme.PLATE, UITheme.PLATE_LINE, 1, 4, 0), Rect2((size.x - w) * 0.5, y - 24.0, w, 62.0 if b != "" else 36.0))
+		_text(a, 0, y, "body", 20, col, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		if b != "": _text(b, 0, y + 27.0, "body", 18, UITheme.DIM, HORIZONTAL_ALIGNMENT_CENTER, size.x)

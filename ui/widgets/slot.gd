@@ -72,23 +72,23 @@ func _drop_data(_at: Vector2, data: Variant) -> void:
 
 func _draw() -> void:
 	var r := Rect2(Vector2.ZERO, size); var s := slot()
-	draw_style_box(_tray(_hot, UITheme.ACCENT if selected else (UITheme.OK if _drop_ok else (Color(UITheme.ACCENT, 0.75) if has_focus() else Color.TRANSPARENT))), r)
+	draw_style_box(_tray(_hot, UITheme.ACCENT if selected else (UITheme.INK_OK if _drop_ok else (Color(UITheme.ACCENT, 0.75) if has_focus() else Color.TRANSPARENT))), r)
 	if s.is_empty():
-		if ghost != "": Glyph.draw_on(self, ghost, Rect2(size * 0.5 - Vector2(13, 13), Vector2(26, 26)), Color(UITheme.DIM, 0.55))
-	else: paint_item(self, r, s)
-	if key_text != "": draw_string(UITheme.font("bold"), Vector2(6, 20), key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UITheme.DIM)
+		if ghost != "": Glyph.draw_on(self, ghost, Rect2(size * 0.5 - Vector2(13, 13), Vector2(26, 26)), Color(UITheme.INK_DIM, 0.6))
+	else: paint_item(self, r, s, 1.0, true)
+	if key_text != "": draw_string(UITheme.font("bold"), Vector2(6, 20), key_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UITheme.INK_DIM)
 ## A tray stamped into the panel. The ring marks what is chosen, or where a dragged thing may go.
 static func _tray(hot: bool, ring: Color) -> StyleBox:
 	var k := "%d%s" % [int(hot), ring.to_html()]
-	if not _trays.has(k): _trays[k] = UITheme.well_box(UITheme.BG_3 if hot else UITheme.WELL, 0, 0, ring)
+	if not _trays.has(k): _trays[k] = UITheme.well_box(UITheme.FACE_3 if hot else UITheme.TRAY, 0, 0, ring)
 	return _trays[k]
 
-## Shared with the hotbar on the HUD.
-static func paint_item(c: CanvasItem, r: Rect2, s: Dictionary, alpha := 1.0) -> void:
+## Shared with the hotbar on the HUD, which is dark; `light` is a tray on enamel.
+static func paint_item(c: CanvasItem, r: Rect2, s: Dictionary, alpha := 1.0, light := false) -> void:
 	IconView.paint(c, r.grow(-r.size.x * 0.10), "item", s.id, alpha)
 	if int(s.count) > 1:
 		var t := str(int(s.count)); var f := UITheme.font("mono_bold"); var at := Vector2(r.position.x, r.end.y - 6.0)
-		c.draw_string_outline(f, at, t, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 6.0, 19, 6, Color(UITheme.BG, alpha)); c.draw_string(f, at, t, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 6.0, 19, Color(UITheme.TEXT, alpha))
+		c.draw_string_outline(f, at, t, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 6.0, 19, 7, Color(UITheme.CAP if light else UITheme.BG, alpha)); c.draw_string(f, at, t, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 6.0, 19, Color(UITheme.INK if light else UITheme.TEXT, alpha))
 	var m := Items.meter(s)
 	if m >= 0.0:
 		var b := Rect2(r.position.x + 7.0, r.end.y - 10.0, r.size.x - 14.0, 4.0)

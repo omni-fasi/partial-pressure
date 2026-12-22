@@ -202,7 +202,7 @@ class Host extends CanvasLayer:
 	## A window that is not a file of its own, such as the credits.
 	func open_window(w: UIWindow, id: String, args := {}) -> UIWindow:
 		var shade := ColorRect.new(); shade.color = Color(0, 0.01, 0.015, 0.55); shade.set_anchors_preset(Control.PRESET_FULL_RECT); add_child(shade)
-		var mid := CenterContainer.new(); mid.set_anchors_preset(Control.PRESET_FULL_RECT); shade.add_child(mid)
+		var mid: Container = load("res://ui/widgets/hang.gd").new(); mid.set_anchors_preset(Control.PRESET_FULL_RECT); shade.add_child(mid)
 		w.root = self; w.id = id; w.setup_frame(); mid.add_child(w); stack.append(w)
 		w.closed.connect(func() -> void: stack.erase(w); shade.queue_free(); changed.emit())
 		w.open(args); Sfx.play("ui_open"); changed.emit()

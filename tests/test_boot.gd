@@ -9,5 +9,5 @@ func run() -> void:
 	T.check(Sim.time > 1.0, "simulation runs"); T.check(Game.state == Game.State.PLAYING, "state is PLAYING")
 	if Game.player:
 		T.check(Game.save_game("boottest"), "saves"); T.check(not Game.read_save("boottest").is_empty(), "save reads back")
-		DirAccess.remove_absolute(Game.save_path("boottest"))
+		Game.delete_save("boottest")
 	g.queue_free()

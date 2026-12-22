@@ -48,6 +48,7 @@ func tick(dt: float) -> void:
 	_clock += dt * (1.0 + 1.6 * _hurry); _beat = fposmod(_beat + dt * (9.0 + 10.0 * _hurry + vel.length() * 3.0), TAU * 500.0); _scare.w = maxf(0.0, _scare.w - dt * 0.7); _send()
 
 func _look(p: Vector3) -> void:
+	if not leaving and fauna.in_room(p): leaving = true; fade = minf(fade, 0.3)      # a room has been built round it
 	if randf() < 0.12: _dir = (_dir + Vector3(randf() - 0.5, (randf() - 0.5) * 0.25, randf() - 0.5) * 1.3).normalized()
 	var a := p + _dir * (_full.x + 2.0); var g := maxf(WorldGen.height(p.x, p.z), WorldGen.height(a.x, a.z)) + _extent.y + 0.8
 	if p.y < g:

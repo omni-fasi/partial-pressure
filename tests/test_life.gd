@@ -181,7 +181,12 @@ func _fauna() -> void:
 	var two: Creature = f.spawn("perch", diver.global_position + Vector3(1.0, 0.8, 0)); diver.got.clear(); two.hit(34.0, diver); T.check(two.dead and diver.got.get("raw_fish", 0) == 1, "a spear at arm's length brings the fish along")
 	# structures are walls for fish
 	var s := Sim.add_structure("base", "Test", Transform3D(Basis.IDENTITY, _over(40, 0, 1.0))); _box(s, Vector3i(3, 2, 3)); f._slow(); f._read_world(0.02)
-	T.check(f.away_from_hulls(s.xform * Vector3(-0.5, 2.0, 3.0), 1.5).x < -0.3, "hulls push animals away"); T.check(f.away_from_hulls(s.xform * Vector3(-9, 2.0, 3.0), 1.5) == Vector3.ZERO, "but not from afar"); Sim.remove_structure(s)
+	T.check(f.away_from_hulls(s.xform * Vector3(-0.5, 2.0, 3.0), 1.5).x < -0.3, "hulls push animals away"); T.check(f.away_from_hulls(s.xform * Vector3(-9, 2.0, 3.0), 1.5) == Vector3.ZERO, "but not from afar")
+	# a room built round a fish: it goes at once, one outside stays
+	var mid := s.xform * Vector3(3.0, 2.0, 3.0); T.check(f.in_room(mid) and not f.in_room(s.xform * Vector3(-3.0, 2.0, 3.0)), "it knows a room from the sea")
+	var caught: Creature = f.spawn("bass", mid); caught.fade = 1.0; var free_: Creature = f.spawn("bass", s.xform * Vector3(-7.0, 2.0, 3.0)); free_.fade = 1.0
+	_run(f, 1.5); T.check(not is_instance_valid(caught) or caught.is_queued_for_deletion() or caught.fade < 0.05, "a fish in a new room is gone in a moment"); T.check(is_instance_valid(free_) and not free_.leaving, "the one outside is left alone")
+	Sim.remove_structure(s)
 	var data := {}; f._save(data); f._next.courser = -5.0; f.seen = {}; f._load(data); T.check(f._next.courser == data.fauna.next.courser, "timers survive a save"); f.queue_free(); await get_tree().process_frame
 
 ## Living light: plankton that sparks round anything moving, only where the sun does not reach, and lights far off that come and go.

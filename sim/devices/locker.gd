@@ -20,7 +20,7 @@ func tick(_dt: float) -> void: status = "Full" if used() == _inv.slots.size() el
 
 func readouts() -> Array:
 	return [{"key": "used", "label": "Slots used", "value": used(), "unit": "", "kind": "bar", "min": 0, "max": _inv.slots.size()},
-		{"key": "free", "label": "Slots free", "value": _inv.slots.size() - used(), "unit": ""}]
+		{"key": "free", "label": "Slots free", "value": _inv.slots.size() - used(), "unit": "", "hidden": _inv.slots.size() > used()}]
 
 # ---- the label and putting things away ---------------------------------------------------------------------------
 func controls() -> Array: return [{"key": "keep", "label": "Label", "type": "enum", "options": WORDS}]

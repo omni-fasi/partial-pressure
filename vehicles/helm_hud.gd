@@ -43,13 +43,23 @@ class Plate extends Control:
 	func _text(s: String, x: float, y: float, kind := "label", px := 18, col := UITheme.INK, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
 		draw_string(UITheme.font(kind), Vector2(x, y), s, align, w, px, col)
 	func _wide(s: String, kind: String, px: int) -> float: return UITheme.font(kind).get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
-	func _plate() -> void:
-		draw_style_box(UITheme.box(UITheme.FACE, UITheme.SEAM, 2, 6, 0), Rect2(Vector2.ZERO, size)); draw_rect(Rect2(3, 3, size.x - 6, 7), UITheme.ACCENT)
-		for x: float in [12.0, size.x - 12.0]: for y: float in [20.0, size.y - 12.0]:
+	func _plate() -> void: _sheet(Rect2(Vector2.ZERO, size))
+	func _sheet(r: Rect2) -> void:
+		draw_style_box(UITheme.box(UITheme.FACE, UITheme.SEAM, 2, 6, 0), r); draw_rect(Rect2(r.position + Vector2(3, 3), Vector2(r.size.x - 6, 7)), UITheme.ACCENT)
+		for x: float in [r.position.x + 12.0, r.end.x - 12.0]: for y: float in [r.position.y + 20.0, r.end.y - 12.0]:
 			draw_circle(Vector2(x, y), 4.0, UITheme.INK_DIM, true, -1.0, true); draw_line(Vector2(x - 2.4, y - 1.6), Vector2(x + 2.4, y + 1.6), UITheme.SEAM, 1.2, true)
 	func _well(r: Rect2) -> void: draw_style_box(UITheme.box(UITheme.TUBE_BG, UITheme.INK_DIM, 2, 5, 0), r)
 	func _lamp(at: Vector2, col: Color) -> void:
 		draw_circle(at, 9.0, UITheme.INK_DIM, true, -1.0, true); draw_circle(at, 6.5, col, true, -1.0, true); draw_circle(at - Vector2(2, 2), 1.8, Color(1, 1, 1, 0.55), true, -1.0, true)
+	## Round gauge: the needle, a red end where it gets serious, and the one number under it.
+	func _needle(x: float, y: float, name_: String, value: String, f: float, red: float, level: int) -> void:
+		var c := Vector2(x, y); var r := 38.0; var a0 := PI * 0.75; var sweep := PI * 1.5
+		draw_circle(c, r + 4.0, UITheme.BRASS, true, -1.0, true); draw_circle(c, r, UITheme.FACE_3, true, -1.0, true)
+		draw_arc(c, r - 6.0, a0, a0 + sweep * red, 14, UITheme.BAD, 5.0, true)
+		for i in 6: var d := Vector2.from_angle(a0 + sweep * i / 5.0); draw_line(c + d * (r - 10.0), c + d * (r - 3.0), UITheme.INK, 1.8, true)
+		var n := Vector2.from_angle(a0 + sweep * clampf(f, 0.0, 1.0)); draw_line(c - n * 8.0, c + n * (r - 9.0), UITheme.INK_BAD if level > 1 else UITheme.INK, 3.0, true); draw_circle(c, 5.0, UITheme.INK, true, -1.0, true)
+		_text(name_, x - 48, y + r + 24, "label", 18, UITheme.INK_DIM, HORIZONTAL_ALIGNMENT_CENTER, 96.0)
+		_text(value, x - 48, y + r + 46, "head", 22, UITheme.INK_BAD if level > 1 else (UITheme.INK_WARN if level == 1 else UITheme.INK), HORIZONTAL_ALIGNMENT_CENTER, 96.0)
 
 ## The dark helm: one thing to do.
 class Ask extends Plate:
@@ -94,17 +104,6 @@ class Face extends Plate:
 		_text(v, x, y, "mono_bold", 34, UITheme.TUBE); _text(unit, x + w + 5.0, y, "label", 20, UITheme.TUBE_DIM)
 	func _glass(c: Vector2, r: float) -> void:
 		draw_circle(c, r + 8.0, UITheme.INK_DIM, true, -1.0, true); draw_circle(c, r + 4.0, UITheme.BRASS, true, -1.0, true); draw_circle(c, r + 1.0, UITheme.TUBE_BG, true, -1.0, true)
-	## Round gauge: the needle, a red end where it gets serious, and the one number under it.
-	func _needle(x: float, y: float, name_: String, value: String, f: float, red: float, level: int) -> void:
-		var c := Vector2(x, y); var r := 38.0; var a0 := PI * 0.75; var sweep := PI * 1.5
-		if b.starter.running(): f = b.starter.needle(f)
-		draw_circle(c, r + 4.0, UITheme.BRASS, true, -1.0, true); draw_circle(c, r, UITheme.FACE_3, true, -1.0, true)
-		draw_arc(c, r - 6.0, a0, a0 + sweep * red, 14, UITheme.BAD, 5.0, true)
-		for i in 6: var d := Vector2.from_angle(a0 + sweep * i / 5.0); draw_line(c + d * (r - 10.0), c + d * (r - 3.0), UITheme.INK, 1.8, true)
-		var n := Vector2.from_angle(a0 + sweep * clampf(f, 0.0, 1.0)); draw_line(c - n * 8.0, c + n * (r - 9.0), UITheme.INK_BAD if level > 1 else UITheme.INK, 3.0, true); draw_circle(c, 5.0, UITheme.INK, true, -1.0, true)
-		_text(name_, x - 48, y + r + 24, "label", 18, UITheme.INK_DIM, HORIZONTAL_ALIGNMENT_CENTER, 96.0)
-		_text(value, x - 48, y + r + 46, "head", 22, UITheme.INK_BAD if level > 1 else (UITheme.INK_WARN if level == 1 else UITheme.INK), HORIZONTAL_ALIGNMENT_CENTER, 96.0)
-
 	func _draw() -> void:
 		if b == null or b.structure == null: return
 		_plate()
@@ -120,14 +119,17 @@ class Face extends Plate:
 		if b.speed < -0.15: _right("Astern", 138, "label", 18, UITheme.TUBE_DIM)
 		_compass(144.0)
 		var m := minf(b.margin, b.margin_up); var a := b.air(); var e := b.energy()
-		_needle(62, 240, "Hull", "%d m" % int(clampf(m, 0.0, 999.0)) if m < INF else "-", m / 80.0, 0.17, 2 if m < 3.0 else (1 if m < 14.0 else 0))
-		_needle(W * 0.5, 240, "Ballast air", "%d blows" % int(a.blows), a.blows / 6.0, 0.2, 2 if a.blows < 1.0 else (1 if a.blows < 2.0 else 0))
-		_needle(W - 62, 240, "Battery", "%d%%" % int(e.charge * 100.0), e.charge, 0.15, 2 if e.charge < 0.08 else (1 if e.charge < 0.2 else 0))
+		_needle(62, 240, "Hull", "%d m" % int(clampf(m, 0.0, 999.0)) if m < INF else "-", _swing(m / 80.0), 0.17, 2 if m < 3.0 else (1 if m < 14.0 else 0))
+		_needle(W * 0.5, 240, "Ballast air", "%d blows" % int(a.blows), _swing(a.blows / 6.0), 0.2, 2 if a.blows < 1.0 else (1 if a.blows < 2.0 else 0))
+		_needle(W - 62, 240, "Battery", "%d%%" % int(e.charge * 100.0), _swing(e.charge), 0.15, 2 if e.charge < 0.08 else (1 if e.charge < 0.2 else 0))
 		var c := Vector2(W * 0.5, 434)
 		if not b.dock_view.is_empty() and float(b.dock_view.distance) < 14.0: _sight(c)
 		else: _scope(c)
 		if b.flood_kg > 60.0: _lamp(Vector2(26, 342), UITheme.BAD); _text("%.1f t of water aboard" % (b.flood_kg / 1000.0), 42, 348, "label", 18, UITheme.INK_BAD)
 		_keys()
+
+	## During the start the needles go over to the stop and back.
+	func _swing(f: float) -> float: return b.starter.needle(f) if b.starter.running() else f
 
 	func _compass(y: float) -> void:
 		var h := rad_to_deg(b.heading()); var mid := W * 0.5; var px := 1.65

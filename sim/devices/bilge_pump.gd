@@ -31,7 +31,7 @@ func tick(dt: float) -> void:
 	var foot := local_pos().y
 	_reach = r.water if r.flooded() else clampf((r.level() - foot) * r.surface_area(), 0.0, r.water)
 	_want = _reach > (0.001 if _want else START)
-	_trend = lerpf(_trend, (r.water - _last) / dt if _last >= 0.0 else 0.0, clampf(dt * 0.3, 0.0, 1.0))
+	_trend = lerpf(_trend, (r.water - _last) / dt if _last >= 0.0 else 0.0, clampf(dt * 0.3, 0.0, 1.0)); _last = r.water      # from step to step, so that its own work counts too
 	if status == "": status = power_fault()
 	if status == "" and not _want: status = "Floor is dry" if r.water < START else "Water is below the pump"
 	if status == "":
@@ -42,7 +42,6 @@ func tick(dt: float) -> void:
 		if _busy > 8.0 and _trend > -rate() * powered * 0.05: status = "Water comes in as fast as it goes out"
 		elif powered < 0.95: status = "Low power"
 	if not active: _busy = 0.0
-	_last = r.water
 
 func readouts() -> Array:
 	var r := room()

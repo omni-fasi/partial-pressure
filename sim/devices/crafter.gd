@@ -123,7 +123,7 @@ func tick(dt: float) -> void:
 	if e[1] > 0.0: room().mix.add(Defs.Gas.CO2, e[1] * powered * dt, room().temp)
 	Hazards.spark(self, dt, 0.6 if station() == "smelter" else 0.2)
 	state.progress += dt * powered / duration(job.id)
-	if job.has("keep"): status = _keeping(job.id)
+	if job.has("keep"): status = _keeping(job.id); _say = status      # said on between two pieces, too
 	if powered < 0.95: status = "Low power"
 	while state.progress >= 1.0 and not queue.is_empty():
 		if not _fits(job.id): state.progress = 1.0; _blocked = true; status = "Tray is full"; return
@@ -207,13 +207,13 @@ func _fresh(id: String) -> Dictionary:
 	return {"mix": GasMix.new().to_data()} if Registry.item(id).get("cat", "") == "gas" else {}
 
 func readouts() -> Array:
-	var now := "Idle"
+	var now := "Idle"; var idle := queue.is_empty()                  # the status says it already
 	if queue.size() > 0:
 		var out: Dictionary = Registry.recipes[queue[0].id].out
 		now = "%s, %d to go" % [Registry.item_name(out.keys()[0]), queue[0].n]
 	return [
-		{"key": "making", "label": "Making", "value": now, "unit": "", "kind": "text"},
-		{"key": "progress", "label": "This one", "value": state.progress * 100.0, "unit": "%", "kind": "bar", "min": 0.0, "max": 100.0},
-		{"key": "queued", "label": "Batches queued", "value": queue.size(), "unit": ""},
-		{"key": "time_left", "label": "All done in", "value": time_left(), "unit": "s"},
+		{"key": "making", "label": "Making", "value": now, "unit": "", "kind": "text", "hidden": idle},
+		{"key": "progress", "label": "This one", "value": state.progress * 100.0, "unit": "%", "kind": "bar", "min": 0.0, "max": 100.0, "hidden": idle},
+		{"key": "queued", "label": "Batches queued", "value": queue.size(), "unit": "", "hidden": idle},
+		{"key": "time_left", "label": "All done in", "value": time_left(), "unit": "s", "hidden": idle},
 	]

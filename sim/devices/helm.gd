@@ -128,7 +128,7 @@ func controls() -> Array:
 	if b and not state.started and not b.starter.running(): top.append({"key": "start", "label": "Start", "type": "action"})
 	elif b and state.started: top.append({"key": "trial", "label": "Stop the sea trial" if b.trials.running() else "Run a sea trial", "type": "action"})
 	var out := top + [
-		{"key": "name", "label": "Name", "type": "text", "max": NAME_MAX}, {"key": "paint", "label": "Paint", "type": "enum", "options": PAINTS.keys()},
+		{"key": "name", "label": "The boat's name", "type": "text", "max": NAME_MAX}, {"key": "paint", "label": "Paint", "type": "enum", "options": PAINTS.keys()},
 		{"key": "depth_hold", "label": "Hold depth", "type": "toggle"}, slider("depth", "Depth to hold", 1.0, 1000.0, 1.0, "m"),
 		{"key": "heading_hold", "label": "Hold heading", "type": "toggle"}, slider("heading", "Heading to hold", 0.0, 359.0, 1.0, "°"),
 		slider("cruise", "Cruise", -100.0, 100.0, 5.0, "%"),

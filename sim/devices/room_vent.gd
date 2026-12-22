@@ -9,6 +9,7 @@ const FAN_GAIN := 2.5                     ## a big slow fan wastes less than a c
 func _setup() -> void:
 	var r := room(); var p := Defs.ATM
 	if r and not r.flooded() and r.pressure() > 60.0: p = r.pressure()
+	elif r and r.flooded(): p = outside_pressure() + 14.0          # hung in a new room to blow it dry: what the sea pushes with at its floor, and a little
 	priority = 0
 	settings = {"mode": MODES[0], "target": floorf(p), "o2_target": 21.0, "floor": 0.0, "limit": PIPE_SAFE}
 

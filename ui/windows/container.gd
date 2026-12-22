@@ -45,10 +45,9 @@ func _build() -> void:
 	_theirs = Grid.new(); b.add_child(_theirs); _theirs.setup(store, per, 66.0, 0, -1, opts)
 	for g: Control in [_mine, _theirs]: g.picked.connect(_pick); g.quick.connect(_send); g.used.connect(_send)
 	content.add_child(UITheme.rule())
-	var foot := UITheme.hbox(28); foot.custom_minimum_size.y = 150; content.add_child(foot)
-	_card = Card.new(); _card.empty_text = "Shift-click or right-click sends a stack across. Drag to place it, hold Ctrl to drag half."; foot.add_child(_card); _card.put({})
-	if _locker and not device.controls().is_empty(): foot.add_child(_labels())
-	if _locker: content.add_child(footer())
+	var foot := UITheme.hbox(28); foot.custom_minimum_size.y = 132; content.add_child(foot)
+	_card = Card.new(); _card.empty_text = "Shift-click or right-click sends a stack across. Drag to place it, with Ctrl to drag half."; foot.add_child(_card); _card.put({})
+	if _locker: foot.add_child(_labels() if not device.controls().is_empty() else footer())
 	pockets().changed.connect(_counts); store.changed.connect(_counts); _counts(); _theirs.views[0].grab_focus()
 
 ## The painted word on the door, and where "Put everything away" sends that kind of thing.
@@ -58,7 +57,7 @@ func _labels() -> Control:
 	for w: String in device.controls()[0].options:
 		var b := Button.new(); b.text = w; b.toggle_mode = true; b.button_group = group; b.button_pressed = w == now; b.custom_minimum_size.x = 96; g.add_child(b)
 		b.pressed.connect(func() -> void: device.set_control("keep", w); Sfx.play("ui_click"); set_title(device.display_name()))
-	return v
+	v.add_child(footer()); return v
 func _stow() -> void: device.call("on_use", Game.player, "alt_interact")
 
 func _head(to: Container, title: String, acts: Array) -> Label:

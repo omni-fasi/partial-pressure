@@ -12,7 +12,7 @@ var _co2_was := -1.0
 var _rate := 0.0                         ## CO2 kPa per second, measured while the window is open
 
 func _init() -> void:
-	super(); window_title = "Bunk"; min_size = Vector2(820, 600)
+	super(); window_title = "Bunk"; min_size = Vector2(820, 0)
 
 func open(args: Dictionary) -> void:
 	_bed = args.get("device") as Device

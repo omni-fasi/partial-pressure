@@ -47,10 +47,10 @@ const NAMES := {
 	"trawler": ["Trawler Kittiwake", "Trawler Solan", "Trawler Arran Lass", "Trawler Brightwater", "Trawler Morven"],
 	"aircraft": ["Survey aircraft G-AWNT", "Aircraft G-BCRX", "Aircraft N2291M"],
 	"lifeboat": ["Lifeboat, MV Strathmore", "Lifeboat, Ross Tern", "Lifeboat, Northline Venturer", "Lifeboat, MV Corrie", "Lifeboat, Ellen Vane"],
-	"containers": ["Lost containers", "Containers, Haldane stores", "Lost containers", "Containers, deep", "Lost containers", "Containers, Northline"],
+	"containers": ["Lost containers", "Containers, Haldane stores", "Lost containers", "Containers, deep", "Lost containers", "Containers, Northline", "Containers, KESTREL stores"],
 	"survey_camp": ["Survey camp 3", "Survey camp 5", "Survey camp 6"],
-	"research_lander": ["Lander BENTHOS 2", "Lander BENTHOS 4", "Lander ORCA", "Lander BENTHOS 1", "Lander BENTHOS 5"],
-	"sonar_array": ["Hydrophone line A", "Hydrophone line C", "Hydrophone line D"],
+	"research_lander": ["Lander BENTHOS 2", "Lander BENTHOS 4", "Lander ORCA", "Lander BENTHOS 1", "Lander BENTHOS 5", "Lander ABYSS 1", "Lander ABYSS 3"],
+	"sonar_array": ["Hydrophone line A", "Hydrophone line C", "Hydrophone line D", "Hydrophone line F"],
 	"salvage_barge": ["Barge Brekke 7", "Barge Haldane 2"],
 	"dive_ship": ["Dive ship Halcyon"],
 	"cable_repeater": ["Cable repeater R2", "Cable repeater R4", "Cable repeater R7", "Cable repeater R11", "Cable repeater R15"],
@@ -63,6 +63,9 @@ const NAMES := {
 ## One more trawler and lander lie shallow and near home: the hosts of the salvage parts a diver fetches in his pockets. They are added
 ## after the plan is laid (extras), so no other find moves, and saves from before them get them too.
 const SHALLOW := {"trawler": 4, "research_lander": 4}       ## kind -> its number
+## And these lie deep, where the first plan left minutes of dark between one place and the next. Added the same way: [kind, number, depth band].
+const DEEP := [["research_lander", 5, [340.0, 470.0]], ["containers", 6, [430.0, 640.0]], ["debris", 11, [340.0, 520.0]], ["sonar_array", 3, [400.0, 700.0]],
+	["debris", 12, [600.0, 800.0]], ["containers", 7, [760.0, 940.0]], ["debris", 13, [840.0, 950.0]], ["research_lander", 6, [600.0, 900.0]]]
 ## The salvage parts, one of each in every world (docs/ROUND4.md 4C), and the kind of find that carries it.
 const SALVAGE := {"part_gearbox_trawler": "trawler", "part_cells_lander": "research_lander", "part_pump_dive": "dive_ship",
 	"part_propeller_brass": "trawler", "part_motor_winch": "salvage_barge", "part_rotor_aircraft": "aircraft"}
@@ -128,6 +131,7 @@ static func extras(seed_: int, pois: Array, avoid: Array) -> Array:
 				var h := WorldGen.height(x, z)
 				if -h < float(pass_[0]) or -h > float(pass_[1]) or not _clear(x, z, r, kind, taken, avoid, float(pass_[4])): continue
 				if slope(x, z) > float(pass_[3]) or rough(x, z, h, maxf(r * 0.55, 3.0)) > float(pass_[3]) * 2.4: continue
+				if r >= 10.0 and _spire(x, z, h, r) > maxf(4.0, r * 0.25): continue
 				var free := _room(x, z, taken, avoid); seen += 1
 				if free > room: room = free; p = Vector3(x, h, z)
 				if seen >= CHOICES: break
@@ -138,6 +142,20 @@ static func extras(seed_: int, pois: Array, avoid: Array) -> Array:
 		var names: Array = NAMES[kind]
 		var e := {"id": id, "kind": kind, "i": i, "name": names[i % names.size()], "pos": p, "yaw": yaw, "r": r, "depth": -p.y, "age": int(spec.age),
 			"seed": rng.randi(), "variant": 0, "bp": "", "big": bool(spec.get("big", false)), "extra": true}
+		out.append(e); taken.append(e)
+	for l: Array in DEEP:
+		var kind: String = l[0]; var i: int = l[1]; var id := "%s_%d" % [kind, i]
+		if pois.any(func(e: Dictionary) -> bool: return e.id == id): continue
+		var spec: Dictionary = KINDS[kind]
+		var rng := RandomNumberGenerator.new(); rng.seed = hash("%d/%s/%d" % [seed_, kind, i])
+		var p := Vector3.INF
+		for pass_: Array in [[1.5, 1.0], [3.0, 0.7], [6.0, 0.4]]:
+			p = _find(rng, kind, l[2], [], spec.r, float(spec.flat) * float(pass_[0]), taken, avoid, Vector3.ZERO, float(pass_[1]), false, 700.0)
+			if p != Vector3.INF: break
+		if p == Vector3.INF: continue
+		var names: Array = NAMES[kind]
+		var e := {"id": id, "kind": kind, "i": i, "name": names[i % names.size()], "pos": p, "yaw": rng.randf() * TAU, "r": spec.r, "depth": -p.y, "age": int(spec.age),
+			"seed": rng.randi(), "variant": rng.randi() % int(spec.get("v", 1)), "bp": "", "big": bool(spec.get("big", false)), "extra": true}
 		out.append(e); taken.append(e)
 	return out
 
@@ -174,8 +192,8 @@ static func rough(x: float, z: float, h: float, r: float) -> float:
 	return worst
 
 ## A spot for one find: in the depth band, inside the ring round `centre` when given, level enough, clear of everything.
-static func _find(rng: RandomNumberGenerator, kind: String, band: Array, ring: Array, r: float, flat: float, taken: Array, avoid: Array, centre := Vector3.ZERO, gap_k := 1.0, old := false) -> Vector3:
-	var reach: float = FIRST_PLAN.reach if old else REACH; var choices: int = FIRST_PLAN.choices if old else CHOICES
+static func _find(rng: RandomNumberGenerator, kind: String, band: Array, ring: Array, r: float, flat: float, taken: Array, avoid: Array, centre := Vector3.ZERO, gap_k := 1.0, old := false, side := REACH) -> Vector3:
+	var reach: float = FIRST_PLAN.reach if old else side; var choices: int = FIRST_PLAN.choices if old else CHOICES
 	var zs := _zspan(band); var best := Vector3.INF; var room := -1.0; var seen := 0
 	for t in 900:
 		var x: float; var z: float
@@ -189,6 +207,7 @@ static func _find(rng: RandomNumberGenerator, kind: String, band: Array, ring: A
 		if -h < float(band[0]) or -h > float(band[1]): continue
 		if not _clear(x, z, r, kind, taken, avoid, gap_k): continue
 		if slope(x, z) > flat or rough(x, z, h, maxf(r * 0.55, 3.0)) > flat * 2.4: continue
+		if not old and r >= 10.0 and _spire(x, z, h, r) > maxf(4.0, r * 0.25): continue      # no needle of rock through her deck
 		if kind == "schooner" and WorldGen.reef(x, z) > 0.35: continue          # she settled in sand, not on the reef
 		if kind == "dive_ship" and _drop(x, z, h) < 10.0: continue              # on the edge, the slope falling away beside her
 		if not ring.is_empty(): return Vector3(x, h, z)
@@ -215,6 +234,13 @@ static func _clear(x: float, z: float, r: float, kind: String, taken: Array, avo
 	if kind != "cable_repeater" and z > WorldGen.CABLE_Z.x and z < WorldGen.CABLE_Z.y and absf(x - WorldGen.cable_x(z)) < r + 7.0: return false
 	if WorldGen.nearest_vent(Vector3(x, 0, z), r + 16.0) != Vector3.INF: return false
 	return true
+
+## The highest ground standing inside a find's plan, m over its middle. rough() looks at one ring only and lets needles between.
+static func _spire(x: float, z: float, h: float, r: float) -> float:
+	var most := 0.0
+	for ring: float in [0.2, 0.4, 0.6, 0.8]:
+		for i in 14: most = maxf(most, WorldGen.height(x + cos((i + ring) * TAU / 14.0) * r * ring, z + sin((i + ring) * TAU / 14.0) * r * ring) - h)
+	return most
 
 ## How far the ground falls away within 35 m: a slope edge.
 static func _drop(x: float, z: float, h: float) -> float:

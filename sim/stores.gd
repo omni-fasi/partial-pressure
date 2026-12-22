@@ -35,9 +35,25 @@ static func of(s: Structure) -> Array[Inventory]:
 	var out: Array[Inventory] = []
 	if s: for d in devices(s): out.append(d.inventory())
 	return out
+const NEAR := 25.0                        ## m from a locker at which its things still count: the ground a base is built on, its turbines too
 ## Stores of the structure this point is inside of, else of the one whose nearest locker is within reach.
-static func near(world_pos: Vector3, reach := 12.0) -> Array[Inventory]: return of(structure_near(world_pos, reach))
-static func structure_near(world_pos: Vector3, reach := 12.0) -> Structure:
+## A boat in the clamps or at the collar shares the stores of the base that holds it, so the build tool counts what the yard counts.
+static func near(world_pos: Vector3, reach := NEAR) -> Array[Inventory]:
+	var s := structure_near(world_pos, reach); var out := of(s); var h := _host(s)
+	if h: out.append_array(of(h))
+	return out
+static func _host(s: Structure) -> Structure:
+	var b := SubBody.of(s) if s and s.kind == "sub" else null
+	if b == null: return null
+	if not b.clamped: return b.docked_to()
+	var k := _yard(s, b)
+	return k.structure if k else null
+static func _yard(s: Structure, b: SubBody) -> Device:
+	for q: Structure in Sim.structures.values():
+		var k: Device = q.devices.get(b.keel) if q != s else null
+		if k and int(k.state.get("sub", 0)) == s.uid: return k
+	return null
+static func structure_near(world_pos: Vector3, reach := NEAR) -> Structure:
 	var inside := Sim.sample(world_pos).structure
 	if inside: return inside
 	var best: Structure = null; var close := reach
@@ -45,7 +61,13 @@ static func structure_near(world_pos: Vector3, reach := 12.0) -> Structure:
 		for d in devices(s):
 			var m := d.world_pos().distance_to(world_pos)
 			if m <= close: close = m; best = s
-	return best
+	if best: return best
+	for s: Structure in Sim.structures.values():                 # beside a hull in the clamps the lockers may be far: the yard's base pays
+		var b := SubBody.of(s) if s.kind == "sub" else null
+		if b == null or not b.clamped: continue
+		var k := _yard(s, b)
+		if k and k.world_pos().distance_to(world_pos) <= reach + 6.0: return k.structure
+	return null
 
 static func count(pockets: Inventory, stores: Array, id: String) -> int:
 	var n := pockets.count(id) if pockets else 0

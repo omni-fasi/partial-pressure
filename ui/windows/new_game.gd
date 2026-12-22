@@ -14,7 +14,7 @@ var _skip := false                     ## start without the lessons: Game.flags.
 var _cards := {}
 
 func _init() -> void:
-	super(); window_title = "New game"; min_size = Vector2(1240, 680); show_strip = false
+	super(); window_title = "New game"; min_size = Vector2(1240, 0); show_strip = false
 
 func open(_args: Dictionary) -> void:
 	content.add_child(Kit.section("Difficulty"))

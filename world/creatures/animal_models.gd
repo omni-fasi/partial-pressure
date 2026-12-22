@@ -491,8 +491,8 @@ static func _isopod() -> Dictionary:
 
 ## Black angler, 30 cm. All mouth, a fishing rod over it, and a pale light at the end. A male the size of a thumb hangs on its belly for life.
 static func _angler() -> Dictionary:
-	var k := Org.new(); var skin := Color(0.065, 0.055, 0.055); var gum := Color(0.26, 0.11, 0.11); var bone := Color(0.84, 0.86, 0.84)
-	var paint := func(_t: float, a: float, p: Vector3) -> Color: return Color(gum, 0.0) if p.z < -0.07 and a > 0.62 and p.y < 0.01 else Color(skin.lerp(Color(0.13, 0.11, 0.11), smoothstep(0.6, 1.0, a)), 0.0)
+	var k := Org.new(); var skin := Color(0.125, 0.092, 0.080); var gum := Color(0.32, 0.12, 0.11); var bone := Color(0.84, 0.86, 0.84)
+	var paint := func(_t: float, a: float, p: Vector3) -> Color: return Color(gum, 0.0) if p.z < -0.07 and a > 0.62 and p.y < 0.01 else Color(skin.lerp(Color(0.24, 0.19, 0.17), smoothstep(0.6, 1.0, a)), 0.0)
 	k.loft([[-0.165, 0.025, 0.030, 0.020, 0.010, 0.9], [-0.152, 0.025, 0.072, 0.046, 0.014, 0.9], [-0.11, 0.018, 0.102, 0.088, 0.020, 0.92], [-0.05, 0.006, 0.116, 0.112, 0.062, 1], [0.02, 0, 0.110, 0.116, 0.102, 1],
 		[0.08, 0, 0.080, 0.090, 0.082, 1], [0.13, 0, 0.034, 0.046, 0.040, 1], [0.165, 0, 0.012, 0.022, 0.020, 1]], 28, 22, paint)
 	k.loft([[-0.188, -0.004, 0.030, 0.006, 0.012, 0.9], [-0.162, -0.022, 0.086, 0.008, 0.030, 0.9], [-0.10, -0.044, 0.104, 0.010, 0.062, 0.95], [-0.04, -0.054, 0.104, 0.016, 0.084, 1], [0.0, -0.044, 0.092, 0.020, 0.084, 1]], 14, 18,
@@ -503,6 +503,8 @@ static func _angler() -> Dictionary:
 		k.tooth(_v(x, 0.012, z), _v(-0.25, -1.0, 0.35), 0.032 * (1.0 - t * 0.5) + 0.010, 0.0030, false, bone)
 		k.tooth(_v(x * 1.05, -0.018, z - 0.012), _v(-0.2, 1.0, 0.25), 0.042 * (1.0 - t * 0.55) + 0.010, 0.0034, true, bone)
 	k.ball(_v(0.060, 0.062, -0.090), 0.0065, _v(1, 0.5, -0.4), Color(0.2, 0.2, 0.2), Org.EYE, 8, 5)
+	for w: Vector3 in [_v(0.088, 0.066, -0.055), _v(0.104, 0.050, -0.015), _v(0.108, 0.034, 0.025), _v(0.092, 0.024, 0.062), _v(0.066, 0.016, 0.092), _v(0.040, 0.010, 0.122), _v(0.076, 0.088, -0.020), _v(0.062, 0.090, 0.030)]:
+		k.ball(w, 0.0055, w.normalized(), Color(0.42, 0.36, 0.32, 0.0), Org.SKIN, 6, 4)             # the pale pits it feels movement with
 	k.fin(_line(_v(0.105, -0.010, -0.010), _v(0.100, -0.030, 0.010)), _line(_v(0.150, -0.020, 0.050), _v(0.130, -0.060, 0.060)), skin, skin.lightened(0.05), {"nu": 6, "nv": 3, "rays": 6.0, "scallop": 0.2, "flex": 0.5})
 	k.mirror(m)
 	k.fin(_line(_v(0, 0.0, 0.160), _v(0, 0.0, 0.165)), _line(_v(0, 0.070, 0.250), _v(0, -0.070, 0.250), _v(0, 0, 0.02)), skin, skin.lightened(0.06), {"nu": 8, "nv": 4, "rays": 7.0, "scallop": 0.25})
@@ -514,4 +516,4 @@ static func _angler() -> Dictionary:
 	k.loft([[0.000, -0.112, 0.004, 0.004, 0.004, 1], [0.012, -0.118, 0.010, 0.010, 0.009, 1], [0.035, -0.124, 0.008, 0.008, 0.008, 1], [0.050, -0.126, 0.002, 0.003, 0.003, 1]], 8, 8,
 		func(_t: float, _a: float, _p: Vector3) -> Color: return Color(0.30, 0.27, 0.26, 0.0))                                # the male
 	return {"mesh": k.mesh(), "len": 0.42, "lure": _v(0, 0.160, -0.286), "tris": k.tris(), "mat": _mat("fish", {"body_len": 0.33, "head_z": -0.165, "waves": 0.6, "stiffness": 2.2, "head_sway": 0.02, "jaw_pivot": _v(0, -0.01, -0.02),
-		"mottle": 0.15, "mottle_scale": 8.0, "bump": 0.8, "skin_rough": 0.85, "iris": Color(0.3, 0.3, 0.3), "glow_color": Color(0.55, 1.0, 0.85), "glow_energy": 9.0, "fin_flex": 0.15, "translucent": 0.2})}
+		"mottle": 0.45, "mottle_scale": 9.0, "bump": 1.0, "skin_rough": 0.62, "iris": Color(0.3, 0.3, 0.3), "glow_color": Color(0.55, 1.0, 0.85), "glow_energy": 9.0, "fin_flex": 0.15, "translucent": 0.2})}

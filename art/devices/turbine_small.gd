@@ -4,9 +4,11 @@ const HUB := Vector3(0, 2.0, 0.08)
 var rotor: Node3D
 var speed := 0.0
 var way := 1.0
+var wheel: MeshInstance3D
+var _wheel := ""
 
 func build() -> void:
-	DevKit.add(self, "turbine_small", _model); rotor = Node3D.new(); rotor.position = HUB + Vector3(0, 0, 0.22); add_child(rotor); DevKit.add(rotor, "turbine_small_rotor", _rotor)
+	DevKit.add(self, "turbine_small", _model); rotor = Node3D.new(); rotor.position = HUB + Vector3(0, 0, 0.22); add_child(rotor); wheel = DevKit.add(rotor, "turbine_small_rotor", _rotor)
 	lamp(0.028, Vector3(0, 0.62, 0.198)); settle(); rotor.rotation.z = randf() * TAU
 
 func _model(k: MeshKit) -> void:
@@ -45,6 +47,13 @@ func _rotor(k: MeshKit) -> void:
 
 func animate(dt: float) -> void:
 	if device == null: return
-	var c := Ocean.current(device.world_pos(), Sim.time)
+	_wheel = screw(device, wheel, _wheel); var c := Ocean.current(device.world_pos(), Sim.time)
 	way = -1.0 if c.x + c.z < 0.0 else 1.0
 	speed = DevKit.ease_to(speed, way * 7.5 * float(device.state.spin), 2.0, dt); rotor.rotation.z = fposmod(rotor.rotation.z - speed * dt, TAU)
+## The rotor that was fitted is the one that turns, a plain one or one from a wreck. Only looks again when it changed; `was` is what this returned last.
+static func screw(d: Device, on: MeshInstance3D, was: String) -> String:
+	var now: String = d.fit[0] if not d.fit.is_empty() else ""
+	if now == was: return was
+	if now != "":
+		on.mesh = PartArt.mesh(now); var std := PartArt.size(Assembly.standard("rotor")); var own := PartArt.size(now); var b := Basis.from_scale((AssemblyView.SEATS[d.def_id][0][2] as Vector3) * std[std.max_axis_index()] / own[own.max_axis_index()]); on.transform = Transform3D(b, -(b * PartArt.hub(now)))
+	return now

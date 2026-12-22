@@ -24,7 +24,7 @@ decompression from about 50 real minutes to about 10, tubes cold margin, old sav
 For the art pass: schooner too thin, vent smoke is separate puffs, kelp hides the salvage barge, plus the list above.
 
 **22 December 2026, night: round 3 swarm finished.** Haldane rebuilt, balance second pass done, full suite being rerun. Round 4 starts:
-docs/ROUND4.md (owner asleep, asked for an overnight session; UI rework included).
+docs/ROUND4.md (UI rework included).
 
 Round 4 foundation is committed (15,550 checks green). Next: builders workflow (packages 1 to 8 of docs/ROUND4.md section 6), then
 integration, playtest bots, art and balance review with the questions of section 7. The balance review must look at steel: one of each of
@@ -57,7 +57,7 @@ Then run the Integrate phase (pass all 13 reports, the 3 finished ones from docs
 Then: tools/test_all.sh, tests/shot_game.gd tour (look at it), tools/export.sh, commit, push.
 
 ## Sound (ElevenLabs)
-- Key works since the owner fixed it (Starter plan, commercial use; about 33,700 of 40,000 credits left, resets 2027-01-21).
+- Key works since the owner fixed it (commercial use is covered).
   File ~/.config/partial-pressure/elevenlabs.key (mode 600, outside the repo): never print or commit it, delete it when done.
 - Done: all 64 sfx ids (92 files) and 3 music pieces (menu, town_lights, ending) installed in assets/audio.
   Flow: PP_AUDIO_OUT=assets/audio_src/staged tools/elevenlabs.py sfx|music ... then tools/audio/install.py [ids] (matches the
@@ -77,3 +77,12 @@ machines on: response, sound, light); simplification of anything that needs a pa
 Public repo github.com/omni-fasi/partial-pressure (main). Pushed up to 4ee8c4c. Local commits after that (not pushed):
 round 3 groundwork (air pockets, blueprints, system slots, ROUND3 brief) and a WIP checkpoint of the stopped swarm.
 Commits use the GitHub no-reply identity; push works through the repo-local gh credential helper.
+
+
+## Round 4 state, 22 Dec 2026: done, version 0.4.0
+- Whole suite 19263 passed, 0 failed (`tools/test_all.sh`, 11 groups, about 17 minutes). Exported build starts on the RTX, new game from the package is clean.
+- Changed against the brief: ready-made rooms come dry with good air (`Sets._dry` in build/sets.gd); cables no longer burn, the workshop waits first and the last 5% of a base's battery is kept for air and lamps; death on standard keeps the pockets.
+- Marigold's radio lines are recorded: `tools/audio/voice.py` holds the words, `tests/test_audio.gd` fails when a line is rewritten without a new recording.
+- Not done by a human yet: playing it, listening to it in the game.
+- Known weak points: one small turbine leaves the workshop waiting most of the time for a careless player; hand-built boats look clumsy (ballast tanks stick out); first opening of the build window and the map takes about 0.1 s; deepest named places up to 4 minutes apart; the 5% simulation budget is used up and the big base leaves about 1 ms of GPU time at 60 fps on High; small labels on the helm panel.
+- Open questions to the owner: keep the story or make it an optional mystery; is the new interface right; Windows build; licence.

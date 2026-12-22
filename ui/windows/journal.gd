@@ -30,7 +30,7 @@ var _log_buttons := {}
 var _t := 0.0
 var _sig := ""
 
-func _init() -> void: super(); window_title = "Journal"; min_size = Vector2(1520, 860); toggle_action = "journal"
+func _init() -> void: super(); window_title = "Journal"; min_size = Vector2(1520, 0); tall = 760.0; toggle_action = "journal"
 
 func open(args: Dictionary) -> void:
 	Progress.ensure_locks()
@@ -100,7 +100,7 @@ func _head_row(text: String, size := 26) -> Label: var l := UITheme.label(text, 
 
 # ------------------------------------------------------------------------------------------------- goals
 func _goals() -> void:
-	var v := UITheme.vbox(14); _body.add_child(UITheme.scroll(v))
+	var v := UITheme.vbox(14); _body.add_child(UITheme.fit(v, 640.0))
 	var story := Game.sys("story"); var cur: Dictionary = story.get("current") if story and story.get("current") is Dictionary else {}
 	var ch := chapter(story, cur)
 	if not ch.is_empty():
@@ -183,7 +183,7 @@ func _places() -> void:
 		_body.add_child(UITheme.text("Nothing yet. Wrecks, caves and old works are listed here once you have seen them, or heard where they are on the radio, in a log or on the sonar.", 18, UITheme.INK_DIM)); return
 	var hdr := UITheme.hbox(12); _body.add_child(hdr); hdr.add_child(Kit.pad(16))
 	for c: Array in [["Place", 380], ["Kind", 210], ["Depth", 90], ["Distance", 110], ["Bearing", 90]]: hdr.add_child(Kit.cell(c[0], c[1], "body", 18, UITheme.INK_DIM, HORIZONTAL_ALIGNMENT_RIGHT if c[0] in ["Depth", "Distance", "Bearing"] else HORIZONTAL_ALIGNMENT_LEFT))
-	var v := UITheme.vbox(4); _body.add_child(UITheme.scroll(v))
+	var v := UITheme.vbox(4); _body.add_child(UITheme.fit(v, 640.0))
 	for x: Dictionary in ps:
 		var h := UITheme.hbox(12); v.add_child(h)
 		if x.found: h.add_child(Kit.Lamp.new(Progress.place_color(x), 16.0))
@@ -202,7 +202,7 @@ func _blueprints() -> void:
 	var bar := ProgressBar.new(); bar.max_value = 1.0; bar.value = known / maxf(all.size(), 1.0); bar.show_percentage = false; bar.custom_minimum_size = Vector2(260, 8); bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER; top.add_child(bar)
 	var left := Progress.research_left(); top.add_child(UITheme.gap())
 	top.add_child(UITheme.label("Still on data tapes: %d" % left if left > 0 else "The tapes hold nothing more", "body", 16, UITheme.INK_DIM))
-	var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 10); _body.add_child(UITheme.scroll(g))
+	var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 10); _body.add_child(UITheme.fit(g, 640.0))
 	var order: Array[String] = []                       # known first, both halves in table order
 	for k in 2: for bp: String in all: if Game.known.has(bp) == (k == 0): order.append(bp)
 	for bp: String in order:
@@ -217,7 +217,7 @@ func _blueprints() -> void:
 			if names.size() == 1 and String(names[0]).to_lower() == Progress.name_of(bp).to_lower(): v.add_child(UITheme.text(made, 16))
 			elif not names.is_empty():
 				var line := String(names[0])
-				for i in range(1, names.size()): line += ", " + String(names[i]).to_lower()
+				for i in range(1, names.size()): line += ", " + Fmt.low(names[i])
 				v.add_child(UITheme.text("%s. %s" % [line, made], 16))
 			var from := String(e.get("from", ""))
 			v.add_child(UITheme.text("Read off a data tape." if from == Progress.TAPE_FROM else ("Found: %s." % from.trim_suffix(".") if from != "" else "Known."), 15, UITheme.INK_DIM))
@@ -261,7 +261,7 @@ func _logs() -> void:
 	if logs.is_empty():
 		_body.add_child(UITheme.text("Nothing read yet. Papers, boards and tapes in the wrecks are logs. What they say is kept here.", 18, UITheme.INK_DIM)); return
 	var cols := UITheme.hbox(18); cols.size_flags_vertical = Control.SIZE_EXPAND_FILL; _body.add_child(cols)
-	var list := UITheme.vbox(2); var sc := UITheme.scroll(list); sc.custom_minimum_size.x = 440; sc.size_flags_horizontal = Control.SIZE_FILL; cols.add_child(sc)
+	var list := UITheme.vbox(2); var sc := UITheme.fit(list, 640.0); sc.custom_minimum_size.x = 440; sc.size_flags_horizontal = Control.SIZE_FILL; cols.add_child(sc)
 	var by := {}; var order: Array[String] = []
 	for e: Dictionary in logs:
 		var site := String(e.get("site", "")); if not by.has(site): by[site] = []; order.append(site)
@@ -313,7 +313,7 @@ static func _scanned_count() -> int:
 
 func _life() -> void:
 	var s: Dictionary = Game.flags.get("scanned", {})
-	var v := UITheme.vbox(12); _body.add_child(UITheme.scroll(v))
+	var v := UITheme.vbox(12); _body.add_child(UITheme.fit(v, 640.0))
 	v.add_child(UITheme.text("Hold the scanner on anything for a moment. What it learns is kept here.", 16, UITheme.INK_DIM))
 	for part: Array in [["Life", life_table(), "item"], ["Minerals", mineral_table(), "item"]]:
 		var table: Dictionary = part[1]; var have: Array = table.keys().filter(func(id: String) -> bool: return s.has(id))

@@ -12,7 +12,7 @@ var _out: Button
 var _rel: Button
 
 func _init() -> void:
-	super(); window_title = "Airlock"; min_size = Vector2(1080, 700)
+	super(); window_title = "Airlock"; min_size = Vector2(1080, 0)
 
 func open(args: Dictionary) -> void:
 	_dev = args.get("device") as Device
@@ -20,7 +20,7 @@ func open(args: Dictionary) -> void:
 	set_title(_dev.display_name())
 	var top := UITheme.hbox(14); content.add_child(top)
 	_state = UITheme.label("", "head", 26); top.add_child(Kit.grow(_state)); _bar = ProgressBar.new(); _bar.show_percentage = false; _bar.custom_minimum_size = Vector2(300, 14); _bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER; _bar.step = 0.1; top.add_child(_bar)
-	_view = Section.new(); _view.dev = _dev; _view.custom_minimum_size.y = 300; Kit.grow(_view, true, true); var tube := Tube.make("", 12.0); Kit.grow(tube, true, true); Kit.grow(tube.body, true, true); content.add_child(tube); tube.body.add_child(_view)
+	_view = Section.new(); _view.dev = _dev; _view.custom_minimum_size.y = 250; Kit.grow(_view, true, true); var tube := Tube.make("", 12.0); Kit.grow(tube, true, true); Kit.grow(tube.body, true, true); content.add_child(tube); tube.body.add_child(_view)
 	_hint = UITheme.text("", 17, UITheme.INK_DIM); _hint.custom_minimum_size.y = 26; content.add_child(_hint)
 	var b := UITheme.hbox(10); content.add_child(b)
 	var inside := String(_dev.state.get("side", "")) != "out"      # the way you are not is the orange key

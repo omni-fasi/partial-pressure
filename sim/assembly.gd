@@ -50,6 +50,8 @@ static func quality(item_id: String) -> float:
 	var q := 1.0; var m: Dictionary = Registry.item(item_id).get("mods", {})
 	for k: String in m: q *= 1.0 / float(m[k]) if k in THIRST else float(m[k])
 	return q
+## One of a kind, from a wreck: nobody can make another one.
+static func is_salvage(item_id: String) -> bool: var t := part_type(item_id); return t != "" and item_id != standard(t)
 static func quick() -> bool: return Game.creative or bool(Settings.value("game/quick_build"))
 
 # ------------------------------------------------------------------------------------------------- the frame
@@ -131,21 +133,17 @@ static func needs_text(d: Device) -> String:
 		words.append(w if n[t] == 1 else "%d %ss" % [n[t], w])
 	return "Needs %s." % ", ".join(words)
 
-## What building it whole takes from these pockets and stores: parts that lie there, best first, and raw inputs for every part that does not.
+## What building it whole takes from these pockets and stores: standard parts that lie there, and raw inputs for every part that does not.
+## Parts from wrecks are never taken: there is one of each, and where it goes is the player's choice, by hand or as a swap.
 ## `cost` holds the frame too and is not checked against what is there; the caller takes both, or nothing.
 static func whole_bill(def_id: String, pockets: Inventory, stores: Array) -> Dictionary:
 	var parts: Array[String] = []; var cost := frame_cost(def_id); var left := {}
 	for t: String in slots(def_id):
-		if not left.has(t): left[t] = _lying(t, pockets, stores)
-		if (left[t] as Array).is_empty(): _add(cost, inputs(t))
-		else: parts.append((left[t] as Array).pop_front())
+		var id := standard(t)
+		if not left.has(id): left[id] = Stores.count(pockets, stores, id)
+		if left[id] > 0: left[id] -= 1; parts.append(id)
+		else: _add(cost, inputs(t))
 	return {"parts": parts, "cost": cost}
-static func _lying(type: String, pockets: Inventory, stores: Array) -> Array:
-	var out := []
-	for v: Inventory in ([pockets] if pockets else []) + stores:
-		for s in v.slots: if not s.is_empty() and part_type(s.id) == type: for k in int(s.count): out.append(s.id)
-	out.sort_custom(func(a: String, b: String) -> bool: return quality(a) > quality(b))
-	return out
 
 # ------------------------------------------------------------------------------------------------- where the sockets are
 ## Centre of a socket in device space: a row along the longest side of the machine, first one on top or to the left. Not scaled: see slot_room().

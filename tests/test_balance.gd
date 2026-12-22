@@ -6,6 +6,7 @@ const Kit := preload("res://tests/balance_kit.gd")
 const Progress := preload("res://data/items/progress.gd")
 const Ore := preload("res://world/ore_node.gd")
 const HANDS := 9.0                 ## s to aim and place one plate or machine: the one human guess in here
+const FIT := 4.0                   ## s to take a part out of the tray, carry it over and push it in
 const LOOK := 90.0                 ## s spent at a place once there
 ## The way through the first chapters: [name, {thing: count} to make or build, place to visit ("" none), blueprint it gives]
 const WAY := [
@@ -38,7 +39,7 @@ func run() -> void:
 	Game.creative = false; Game.difficulty = "standard"; Game.seed_ = 1337; WorldGen.setup(1337); Progress.ensure_locks()
 	_air(); _lungs(); _hazards(); _cold(); _bottles(); _locks(); _boat(); _deco(); _handbook_times()
 	for sd: int in [1337, 7, 4242]: WorldGen.setup(sd); _tubes(sd)
-	for sd: int in [1337, 7, 4242]: _w = Kit.world(sd, self); _pace(sd); Kit.drop(_w)
+	for sd: int in [1337, 7, 4242]: _w = Kit.world(sd, self); _pace(sd); _wreck_parts(sd); Kit.drop(_w)
 
 # ------------------------------------------------------------------------------------------------- air
 func _air() -> void:
@@ -240,8 +241,25 @@ func _boat() -> void:
 	story.free()
 	T.check(ids.find("titanium") < ids.find("hull") and ids.find("trial") >= 0 and ids.find("trial") < ids.find("vents") and ids.find("vents") < ids.find("tubes"), "titanium, a boat, the vents, the tubes, in that order: %s" % [ids])
 
+## Machine parts lying in crates and lockers a diver without a boat can reach.
+func _wreck_parts(sd: int) -> void:
+	var Build := load("res://world/pois/build.gd"); var Loot := load("res://world/pois/loot.gd"); var got := {}; var n := 0; var crates := 0
+	for e: Dictionary in _w.pois:
+		if float(e.depth) > 90.0: continue
+		for p: Dictionary in (Build.build(e) as Dictionary).props:
+			if str(p.type) != "loot": continue
+			crates += 1
+			for id: String in Loot.roll(str(p.table), float(e.depth), hash("%s/%s/%d" % [e.id, p.key, int(e.seed)])):
+				if Assembly.part_type(id) != "": got[id] = int(got.get(id, 0)) + 1; n += 1
+	print("- machine parts in %d crates above 90 m, seed %d: %d, %s" % [crates, sd, n, got])
+	T.check(n >= 4 and n <= 20, "seed %d: a few ready parts lie about, never so many that nobody makes one (%d)" % [sd, n])
+
 # ------------------------------------------------------------------------------------------------- recipes
 func _def(id: String) -> Dictionary:
+	if Assembly.is_assembly(id):                           # by hand: the frame, and every part as a thing to make
+		var c := Assembly.frame_cost(id)
+		for p: String in Assembly.standard_fit(id): c[p] = int(c.get(p, 0)) + 1
+		return c
 	for t: Dictionary in [Registry.devices, Registry.panels]: if t.has(id): return t[id].get("cost", {})
 	return {}
 func _recipe(id: String) -> Dictionary:
@@ -256,7 +274,7 @@ func _need(id: String, n: int, stock: Dictionary, raw: Dictionary, work: Diction
 	if n <= 0: return
 	var cost := _def(id)
 	if not cost.is_empty():
-		work.hands = float(work.get("hands", 0.0)) + HANDS * n
+		work.hands = float(work.get("hands", 0.0)) + (HANDS + FIT * Assembly.slots(id).size() + (Assembly.WELD_TIME if Assembly.is_assembly(id) else 0.0)) * n
 		for k: String in cost: _need(k, int(cost[k]) * n, stock, raw, work)
 		return
 	var r := _recipe(id)

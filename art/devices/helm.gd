@@ -4,6 +4,7 @@ extends DeviceVisual
 const B := preload("res://art/devices/lib_b.gd")
 var _yoke: Node3D
 var _depth: DevDial
+var _scale := 10                                       ## the depth dial's printed multiplier: 0 to 50 m, then more
 var _bar: DevDial
 var _card: Node3D
 var _lever: Node3D
@@ -51,7 +52,8 @@ func refresh(dt: float) -> void:
 	_yoke.rotation.z = -_turn * 1.1; _card.rotation.y = yaw + device.xform.basis.get_euler().y
 	_lever.rotation.x = lerpf(_lever.rotation.x, -clampf(v.dot(fwd) * 0.14, -0.6, 0.6), ease_ * 0.5)
 	var depth := maxf(0.0, -device.world_pos().y); var up: bool = device.state.get("started", true); var going := b != null and b.starter.running()
-	var real := depth / 400.0
+	if depth > _scale * 5.0 or _scale > 10 and depth < _scale * 1.6: _scale = 10 if depth < 45.0 else (20 if depth < 90.0 else (50 if depth < 220.0 else 100))
+	var real := depth / (_depth.times(_scale)._times * 5.0)
 	_depth.value = b.starter.needle(real) if going else (real if up else 0.0); _bar.value = b.starter.needle(device.powered) if going else (device.powered if up else 0.0)
 	_lamps(b, up, going, dt)
 	_screen.lit = device.powered > 0.2 and (up or going and b.starter.share() > 0.3); _wait -= dt

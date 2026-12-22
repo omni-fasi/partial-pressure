@@ -31,5 +31,14 @@ func _ready() -> void:
 	for e in SYSTEMS:
 		if sys.has(e[0]) and sys[e[0]].has_method("start"): sys[e[0]].start(is_new)
 	if not is_new: Events.game_loading.emit(Game.pending_load); Game.pending_load = {}
+	if DisplayServer.get_name() != "headless":                # still behind the cover: what would make the first use of a key stumble
+		AssemblyView.warm()
+		for id in Sets.NAMES: Sets.plan(id)
 	Game.state = Game.State.PLAYING; Sim.running = true
 	Events.game_started.emit(is_new)
+
+## Leaving: nothing may look for the models of this scene any more (sound does, twice a second, until the next game resets the simulation).
+func _exit_tree() -> void:
+	Sim.running = false
+	for s: Structure in Sim.structures.values(): s.body = null
+	if Game.world == self: Game.world = null; Game.player = null; Game.ui = null; Game.env = null

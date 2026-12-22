@@ -11,8 +11,8 @@ const SIZE := [0.75, 1.0, 1.25, 1.7]
 ## sRGB albedo. Kept close to the steel and wood they grow on: under the lamp a wreck should read as one furred shape, not confetti.
 static func colours(band: int) -> Dictionary:
 	match band:
-		0: return {"crust": Color(0.47, 0.38, 0.37), "crust2": Color(0.40, 0.39, 0.33), "weed": Color(0.27, 0.28, 0.14), "sponge": Color(0.58, 0.39, 0.19), "soft": Color(0.40, 0.29, 0.36)}
-		1: return {"crust": Color(0.48, 0.47, 0.43), "crust2": Color(0.40, 0.38, 0.33), "sponge": Color(0.62, 0.53, 0.27), "anemone": Color(0.74, 0.68, 0.61), "soft": Color(0.66, 0.46, 0.36)}
+		0: return {"crust": Color(0.36, 0.30, 0.29), "crust2": Color(0.31, 0.31, 0.26), "weed": Color(0.27, 0.28, 0.14), "sponge": Color(0.58, 0.39, 0.19), "soft": Color(0.40, 0.29, 0.36)}
+		1: return {"crust": Color(0.33, 0.33, 0.30), "crust2": Color(0.29, 0.28, 0.24), "sponge": Color(0.62, 0.53, 0.27), "anemone": Color(0.74, 0.68, 0.61), "soft": Color(0.66, 0.46, 0.36)}
 	return {"crust": Color(0.40, 0.39, 0.35), "crust2": Color(0.35, 0.33, 0.29), "sponge": Color(0.70, 0.70, 0.66), "anemone": Color(0.80, 0.78, 0.74), "rusticle": Color(0.40, 0.21, 0.10)}
 
 ## One growth's material: the band colour, a little lighter or darker and a little greyer each time (the colour rides on the
@@ -76,7 +76,7 @@ static func _at(k: MeshKit, f: Transform3D, at: Vector3, draw: Callable, rot := 
 
 static func _crust(k: MeshKit, f: Transform3D, at: Vector3, r: RandomNumberGenerator, sz: float, mat: String) -> void:
 	var rad := r.randf_range(0.06, 0.2) * sz; var h := r.randf_range(0.02, 0.06) * sz
-	_at(k, f, at + Vector3(0, -0.01, 0), func(kk: MeshKit) -> void: kk.lathe(PackedVector2Array([Vector2(rad, 0), Vector2(rad * 0.85, h * 0.6), Vector2(rad * 0.45, h * 0.95), Vector2(0, h)]), Vector3.ZERO, mat, Vector3.ZERO, 7, true), Vector3(0, r.randf() * 60.0, 0))
+	_at(k, f, at + Vector3(0, -0.01, 0), func(kk: MeshKit) -> void: kk.lathe(PackedVector2Array([Vector2(rad, 0), Vector2(rad * 0.85, h * 0.6), Vector2(rad * 0.45, h * 0.95), Vector2(0, h)]), Vector3.ZERO, mat, Vector3.ZERO, 9, true), Vector3(0, r.randf() * 60.0, 0))
 
 ## A sponge or soft coral: a rounded knob, sometimes two side by side.
 static func _lump(k: MeshKit, f: Transform3D, at: Vector3, r: RandomNumberGenerator, sz: float, mat: String) -> void:

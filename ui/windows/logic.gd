@@ -34,7 +34,7 @@ var _ctx: Label
 var _t := 0.0
 
 func _init() -> void:
-	super(); window_title = "Logic controller"; min_size = Vector2(1500, 860)
+	super(); window_title = "Logic controller"; min_size = Vector2(1500, 0); tall = 760.0
 
 func open(args: Dictionary) -> void:
 	_dev = args.get("device") as Device
@@ -107,7 +107,7 @@ func _build_rules() -> void:
 		for q: Array in quick: m.get_popup().add_item(q[0])
 		m.get_popup().index_pressed.connect(func(i: int) -> void: _add_quick(quick[i])); bar.add_child(m)
 	bar.add_child(UITheme.text("Every row is checked ten times a second. When two rows want different things, the lower one wins.", 16, UITheme.INK_DIM))
-	_list = UITheme.vbox(12); v.add_child(UITheme.scroll(_list)); _fill_rules()
+	_list = UITheme.vbox(12); v.add_child(UITheme.fit(_list, 640.0)); _fill_rules()
 func _first(def_id: String) -> Device:
 	for d: Device in _reach: if d.def_id == def_id: return d
 	return null
@@ -218,7 +218,7 @@ func _tick_rules() -> void:
 
 # ------------------------------------------------------------------------------------------------- program
 func _build_code() -> void:
-	var h := UITheme.hbox(18); _page.add_child(h)
+	var h := UITheme.hbox(18); h.custom_minimum_size.y = 690.0; _page.add_child(h)
 	var left := UITheme.vbox(8); Kit.grow(left, true, true, 1.5); h.add_child(left)
 	var bar := UITheme.hbox(10); left.add_child(bar)
 	var ex := MenuButton.new(); ex.text = "Examples"; ex.flat = false; for st in ["normal", "hover", "pressed"]: ex.add_theme_stylebox_override(st, UITheme.theme().get_stylebox(st, "Button"))

@@ -23,6 +23,13 @@ const TABLES := {
 	"cache": [["ration", 0.5, 1, 2], ["flare", 0.5, 1, 2], ["copper_wire", 0.4, 2, 5], ["battery_cell", 0.35, 1, 1], ["data_tape", 0.45, 1, 1], ["electronics", 0.3, 1, 1], ["medkit", 0.2, 1, 1], ["calcite_spar", 0.07, 1, 1], ["rare_earth", 0.07, 1, 1]],
 }
 
+## Ready machine parts, one line each: [item id, chance]. Somebody else's workshop saves the diver a turn at his own. At most one to a
+## crate, and rolled after everything else, so that the rest of a crate is what it was before there were parts.
+const PARTS := {
+	"workshop": [["part_motor", 0.4], ["part_gearbox", 0.4], ["part_pump", 0.5]], "wheelhouse": [["part_gauges", 0.5], ["part_board", 0.35]],
+	"tech": [["part_board", 0.45]], "salvage": [["part_pump", 0.25], ["part_motor", 0.25]], "stores": [["part_propeller", 0.2], ["part_pump", 0.2]], "heavy": [["part_motor", 0.5], ["part_gearbox", 0.6], ["part_cells", 1.0]],
+}
+
 ## Items for one crate: id -> count (or a bottle's slot meta). Never empty when anything in the table exists.
 static func roll(table: String, depth: float, seed_: int) -> Dictionary:
 	var r := RandomNumberGenerator.new(); r.seed = seed_
@@ -40,6 +47,8 @@ static func roll(table: String, depth: float, seed_: int) -> Dictionary:
 		for l: Array in lines:
 			_put(out, str(l[0]), int(l[2]), depth, r, table == "gas")
 			if not out.is_empty(): break
+	for l: Array in PARTS.get(table, []):
+		if r.randf() < float(l[1]): _put(out, str(l[0]), 1, depth, r); break
 	return out
 
 static func _put(out: Dictionary, id: String, n: int, depth: float, r: RandomNumberGenerator, staged := false) -> void:

@@ -41,7 +41,7 @@ var _t := 0.0
 var _sigs := {}
 
 func _init() -> void:
-	super(); window_title = "Station board"; min_size = Vector2(1560, 900)
+	super(); window_title = "Station board"; min_size = Vector2(1560, 0); tall = 760.0
 
 func open(args: Dictionary) -> void:
 	var d := args.get("device") as Device
@@ -93,8 +93,8 @@ func _same(id_: String, sig: String) -> bool:
 # ------------------------------------------------------------------------------------------------- page one
 func _build_first() -> void:
 	var h := UITheme.hbox(26); _body.add_child(h)
-	var a := UITheme.vbox(10); Kit.grow(a, true, true, 1.5); h.add_child(a); a.add_child(Kit.section("Runs out first")); _lines = UITheme.vbox(10); a.add_child(UITheme.scroll(_lines))
-	var b := UITheme.vbox(10); Kit.grow(b, true, true); h.add_child(b); b.add_child(Kit.section("Wants attention")); _faults = UITheme.vbox(6); b.add_child(UITheme.scroll(_faults))
+	var a := UITheme.vbox(10); Kit.grow(a, true, true, 1.5); h.add_child(a); a.add_child(Kit.section("Runs out first")); _lines = UITheme.vbox(10); a.add_child(UITheme.fit(_lines, 640.0))
+	var b := UITheme.vbox(10); Kit.grow(b, true, true); h.add_child(b); b.add_child(Kit.section("Wants attention")); _faults = UITheme.vbox(6); b.add_child(UITheme.fit(_faults, 640.0))
 func _fill_first() -> void:
 	var rows := Forecast.base(_s)
 	if not _same("first", str(rows.map(func(x: Dictionary) -> String: return "%s%s%s" % [x.id, x.label, x.advice]))):
@@ -125,7 +125,7 @@ func _fill_faults() -> void:
 	for f: Dictionary in fs:
 		var d: Device = f.device; var p := UITheme.block(8.0); _faults.add_child(p); var h := UITheme.hbox(12); p.add_child(h); h.add_child(IconView.make("device", d.def_id, 50))
 		var v := UITheme.vbox(0); v.alignment = BoxContainer.ALIGNMENT_CENTER; h.add_child(Kit.grow(v)); v.add_child(UITheme.text(f.name, 18, UITheme.INK, "bold")); v.add_child(UITheme.text(f.text, 18, UITheme.INK_WARN))
-		if root.has_method("open_device"): var b := UITheme.button("Look", func() -> void: root.open("device", {"device": d, "remote": true})); b.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(b)
+		if root.has_method("open_device"): var b := UITheme.button("Work it from here", func() -> void: root.open_device(d)); b.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(b)
 	if fs.is_empty(): _calm(_faults, "Every machine is doing its job.", "")
 
 # ------------------------------------------------------------------------------------------------- page two
@@ -138,7 +138,7 @@ func _build_power() -> void:
 	var cols := UITheme.hbox(16); Kit.grow(cols, true, true); v.add_child(cols)
 	for s: Array in SHELVES:
 		var p := UITheme.block(12.0); Kit.grow(p, true, true); cols.add_child(p); var c := UITheme.vbox(5); p.add_child(c); c.add_child(UITheme.heading(s[0])); c.add_child(UITheme.label(s[1], "body", 18, UITheme.INK_DIM)); c.add_child(UITheme.rule())
-		var list := UITheme.vbox(3); c.add_child(UITheme.scroll(list)); _shelf.append(list)
+		var list := UITheme.vbox(3); c.add_child(UITheme.fit(list, 412.0)); _shelf.append(list)
 func _fill_power() -> void:
 	var p := Forecast.power(_s); var top := PowerGraph.nice(maxf(maxf(p.made, p.used) * 1.15, 400.0)) / 1000.0
 	for g: Array in [[_made, p.made], [_used, p.used]]: g[0].scale_to(0.0, top, []); g[0].put(float(g[1]) / 1000.0)
@@ -146,7 +146,7 @@ func _fill_power() -> void:
 	var steady: bool = is_inf(p.eta) or absf(p.eta) > Forecast.HORIZON
 	var spare: float = p.made - p.used; var w := Fmt.watts(absf(spare)).split(" ")
 	_until.lines([["To spare" if spare >= 0.0 else "Short by", w[0], w[1], 0 if spare >= 0.0 else 1],
-		["Battery", "none", "", 1] if p.stored_max <= 0.0 else (["Battery", "full" if full > 97.0 else "lasts", ""] if steady else (["Full in", Fmt.time(p.eta), ""] if p.eta > 0.0 else ["Flat in", Fmt.time(-p.eta), "", 2 if p.eta > -180.0 else 1]))])
+		["Battery", "none", "", 1] if p.stored_max <= 0.0 else (["Battery", "full" if full > 97.0 else "lasts for days", ""] if steady else (["Full in", Fmt.time(p.eta), ""] if p.eta > 0.0 else ["Flat in", Fmt.time(-p.eta), "", 2 if p.eta > -180.0 else 1]))])
 	if not _same("makers", str(p.makers.map(func(m: Dictionary) -> int: return m.device.uid))):
 		UITheme.clear(_makers)
 		for m: Dictionary in p.makers:
@@ -187,7 +187,7 @@ func _build_rooms() -> void:
 	var v := UITheme.vbox(8); _body.add_child(v); var t := UITheme.hbox(8); v.add_child(t); t.add_child(Kit.pad(28))
 	for c: Array in [["Room", "name"], ["Pressure", "p"], ["O2 kPa", "gas"], ["CO2 kPa", "gas"], ["N2 kPa", "gas"], ["He kPa", "gas"], ["Heat", "t"], ["Water", "water"]]: t.add_child(Kit.cell(c[0], W[c[1]], "body", 18, UITheme.INK_DIM, HORIZONTAL_ALIGNMENT_LEFT if c[1] == "name" else HORIZONTAL_ALIGNMENT_RIGHT))
 	t.add_child(Kit.pad(16)); t.add_child(Kit.grow(UITheme.label("The air says", "body", 18, UITheme.INK_DIM))); v.add_child(UITheme.rule())
-	_rooms = UITheme.vbox(5); v.add_child(UITheme.scroll(_rooms)); v.add_child(UITheme.label("Click a name to change it.", "body", 18, UITheme.INK_DIM))
+	_rooms = UITheme.vbox(5); v.add_child(UITheme.fit(_rooms, 600.0)); v.add_child(UITheme.label("Click a name to change it.", "body", 18, UITheme.INK_DIM))
 func _fill_rooms() -> void:
 	var rooms: Array = _src.call("rooms")
 	if not _same("rooms", str(rooms.map(func(x: Dictionary) -> int: return (x.room as Object).get_instance_id()))):
@@ -220,8 +220,8 @@ static func _gas_color(i: int, v: float) -> Color:
 # ------------------------------------------------------------------------------------------------- tanks and circuits
 func _build_tanks() -> void:
 	var h := UITheme.hbox(28); _body.add_child(h)
-	var a := UITheme.vbox(8); Kit.grow(a, true, true); h.add_child(a); a.add_child(Kit.section("In stock")); _stock = UITheme.vbox(10); a.add_child(_stock); a.add_child(Kit.section("Circuits", 26, 14)); _circuits = UITheme.vbox(8); a.add_child(UITheme.scroll(_circuits))
-	var b := UITheme.vbox(8); Kit.grow(b, true, true); h.add_child(b); b.add_child(Kit.section("Tanks")); _tanks = UITheme.vbox(10); b.add_child(UITheme.scroll(_tanks))
+	var a := UITheme.vbox(8); Kit.grow(a, true, true); h.add_child(a); a.add_child(Kit.section("In stock")); _stock = UITheme.vbox(10); a.add_child(_stock); a.add_child(Kit.section("Circuits", 26, 14)); _circuits = UITheme.vbox(8); a.add_child(UITheme.fit(_circuits, 280.0))
+	var b := UITheme.vbox(8); Kit.grow(b, true, true); h.add_child(b); b.add_child(Kit.section("Tanks")); _tanks = UITheme.vbox(10); b.add_child(UITheme.fit(_tanks, 600.0))
 func _fill_circuits() -> void:
 	var cs: Array = _src.call("circuits"); var w := 190.0
 	if not _same("circuits", str(cs.size())):
@@ -234,7 +234,7 @@ func _fill_circuits() -> void:
 		h.get_child(0).put(2 if short_ else (1 if c.overload else 0))
 		Kit.put(h.get_child(1), c.name); Kit.put(h.get_child(2), "%s of %s" % [Fmt.watts(c.supply), Fmt.watts(c.demand)])
 		var t := ""
-		if c.overload: t = "More current than the cable can take"
+		if c.overload: t = "The cable is at its limit"
 		elif short_: t = "Only %d%% of what is wanted" % int(c.satisfaction * 100.0)
 		elif c.stored_max <= 0.0: t = "No battery" if c.demand > 0.0 else "Idle"
 		else: t = "Battery %d%%" % int(100.0 * c.stored / c.stored_max) + (", empty in %s" % Fmt.time(c.eta) if c.battery > 1.0 else (", full in %s" % Fmt.time(c.eta) if c.battery < -1.0 and c.eta < 36000.0 else ""))

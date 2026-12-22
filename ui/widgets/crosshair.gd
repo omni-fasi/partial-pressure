@@ -3,8 +3,8 @@ extends Control
 var progress := 0.0
 var hot := false                       ## there is something to use
 func _init() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE; custom_minimum_size = Vector2(64, 64); size = custom_minimum_size
-	set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE; custom_minimum_size = Vector2(64, 64)
+	set_anchors_preset(Control.PRESET_CENTER); offset_left = -32.0; offset_top = -32.0; offset_right = 32.0; offset_bottom = 32.0      # no parent yet: the preset would put its corner in the middle
 func put(p: float, hot_: bool) -> void:
 	if absf(p - progress) > 0.004 or hot_ != hot or (p == 0.0) != (progress == 0.0): progress = p; hot = hot_; queue_redraw()
 func _draw() -> void:

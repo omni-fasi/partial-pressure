@@ -172,12 +172,17 @@ func _tick_whale(now: float, day: int) -> void:
 	var here := from + dir * WHALE_SPEED * (now - float(pass_.t0))
 	if whale == null:
 		for c: Variant in fauna.get("creatures"):                     # back from a save
-			if c.creature_id == "drover" and not c.leaving: whale = c
+			if c.creature_id == "drover" and not c.leaving and (c.global_position as Vector3).distance_to(here) < 120.0: whale = c
 		if whale == null and eye.distance_to(here) < SEEN_BY_WHALE: whale = fauna.spawn("drover", here)
 		if whale == null: return
 		whale.set("fwd", dir); whale.set("want_dir", dir)
 	var at := whale.global_position + dir * 20.0
-	whale.set("_line", dir); whale.set("_height", -float(_road.depth) - WorldGen.height(at.x, at.z))
+	var y := -float(_road.depth)
+	for s: Structure in Sim.structures.values():                      # over a base on its road, not through it
+		if s.cell_comp.is_empty(): continue
+		var b: Vector4 = fauna.hull_ball(s)
+		if Vector2(b.x - at.x, b.z - at.z).length() < b.w + 34.0 and b.y + b.w + 7.0 > y and b.y - b.w - 7.0 < y: y = minf(b.y + b.w + 7.0, -7.0)
+	whale.set("_line", dir); whale.set("_height", y - WorldGen.height(at.x, at.z))
 	whale.set("_age", minf(float(whale.get("_age")), 60.0))           # it does not tire of the road while on it
 func _call(from: Vector3, eye: Vector3, i: int) -> void:
 	var to := from - eye

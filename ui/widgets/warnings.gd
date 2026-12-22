@@ -30,6 +30,7 @@ class Row extends PanelContainer:
 	var _bar: Control
 	var _text: Label
 	var _time: Label
+	var _more: Label
 	var _level := 0
 	static var _boxes_ := {}
 	static var _end_rx := RegEx.create_from_string("(?: in)? (\\d+:\\d\\d|\\d+h \\d\\dm)$")
@@ -44,10 +45,10 @@ class Row extends PanelContainer:
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE; size_flags_horizontal = Control.SIZE_SHRINK_CENTER; custom_minimum_size = Vector2(420, 44)
 		var h := UITheme.hbox(12); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(h); _bar = Lamp.make(28.0, 1); _bar.pulse = true; h.add_child(_bar)
-		_text = UITheme.label("", "bold", 20); _text.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; h.add_child(_text); _time = UITheme.label("", "bold", 26); h.add_child(_time)
+		_text = UITheme.label("", "bold", 20); _text.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; h.add_child(_text); _time = UITheme.label("", "bold", 26); h.add_child(_time); _more = UITheme.label("", "bold", 18, UITheme.DIM); _more.visible = false; h.add_child(_more)
 		var e := Control.new(); e.custom_minimum_size.x = 1; e.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(e)
 	func put(w: Dictionary, more: int) -> void:
-		var p: Array = split(w); _text.text = p[0] + ("   and %d more" % more if more > 0 else ""); _time.text = p[1]; _time.visible = p[1] != ""
+		var p: Array = split(w); _text.text = p[0]; _more.text = "+%d more" % more; _more.visible = more > 0; _time.text = p[1]; _time.visible = p[1] != ""
 		if int(w.level) == _level: return
 		_level = w.level; var c := UITheme.level_color(_level); _bar.put(_level); _text.add_theme_color_override("font_color", UITheme.TEXT if _level >= 2 else c.lightened(0.15)); _time.add_theme_color_override("font_color", c.lightened(0.15))
 		if not _boxes_.has(_level):

@@ -6,6 +6,7 @@ const Show := preload("res://ui/widgets/show.gd")
 const Glyph := preload("res://ui/widgets/glyph.gd")
 const Compass := preload("res://ui/widgets/compass.gd")
 const Crosshair := preload("res://ui/widgets/crosshair.gd")
+const Spot := preload("res://ui/widgets/spot.gd")
 const Prompt := preload("res://ui/widgets/prompt.gd")
 const Warnings := preload("res://ui/widgets/warnings.gd")
 const Toasts := preload("res://ui/widgets/toasts.gd")
@@ -59,6 +60,8 @@ var _goal_for := 0.0
 var _mode_label: Label
 var _goal_key: HBoxContainer
 var goal_held := false                 ## the journal key is down: show the goal
+var _spot: Spot
+var _top: VBoxContainer                 ## where the radio is read at a helm: low down it would lie over the instruments
 var _strip: PanelContainer             ## the worst warning, under an open window
 var _strip_row: Control
 var _tape_for := 0.0
@@ -79,12 +82,14 @@ func _ready() -> void:
 	toasts = Toasts.new(); _pin(toasts, Control.PRESET_TOP_RIGHT, Vector2(-EDGE, 24))
 	life = Life.new(); _pin(life, Control.PRESET_BOTTOM_LEFT, Vector2(EDGE, -EDGE + 4)); around = Around.new(); _pin(around, Control.PRESET_BOTTOM_RIGHT, Vector2(-EDGE, -EDGE + 4))
 	_build_goal(); _build_low(); _build_strip()
+	_spot = Spot.new(); add_child(_spot); _top = UITheme.vbox(0); _top.mouse_filter = Control.MOUSE_FILTER_IGNORE; _pin(_top, Control.PRESET_CENTER_TOP, Vector2(0, 20))
 	crosshair = Crosshair.new(); add_child(crosshair)
 	prompt = Prompt.new(); add_child(prompt); prompt.anchor_left = 0.5; prompt.anchor_right = 0.5; prompt.offset_left = 38.0; prompt.offset_right = 38.0
 	_mode_label = UITheme.label("", "head", 24, UITheme.TEXT); _mode_label.add_theme_stylebox_override("normal", UITheme.plate()); _mode_label.visible = false; _mode_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; _low.add_child(_mode_label); _low.move_child(_mode_label, _low.get_child_count() - 4)
 	Events.toast.connect(func(t: String, k: String) -> void: toasts.say(t, k)); Events.item_gained.connect(func(id: String, n: int) -> void: toasts.gained(id, n))
 	Events.radio.connect(_on_radio); Events.alarm.connect(_on_alarm); Events.objective_changed.connect(_on_goal)
 	Events.game_loading.connect(func(_d: Dictionary) -> void: _alarms.clear())
+	Events.game_started.connect(func(is_new: bool) -> void: if is_new: _power._low = true)       # the lander's battery starts low, no news
 
 ## Anchors a block to an edge and lets it grow towards the middle.
 func _pin(c: Control, preset: Control.LayoutPreset, off: Vector2) -> void:
@@ -125,10 +130,12 @@ func _layout() -> void:
 	for c: Control in [warnings, life, around, crosshair, _low]: c.visible = play
 	compass.visible = play and (_tape_wanted or _tape_for > 0.0); hotbar.visible = _hot_for > 0.0 or hint.visible; life.show_depth = true
 	if steering and Game.sys("subs"): compass.visible = false; hotbar.visible = false; around.visible = not Game.sys("subs").get("hud") is Node; life.show_depth = around.visible; crosshair.visible = false      # the helm has instruments of its own
-	_lift.visible = steering
+	_lift.visible = steering; _top.visible = play; warnings.offset_top = 150.0 if steering else 92.0; warnings.offset_bottom = warnings.offset_top
+	var at: Control = _top if steering else _low
+	if _say.get_parent() != at: _say.reparent(at, false); at.move_child(_say, 0)
 	toasts.visible = mode != Mode.HIDDEN; if mode != Mode.WINDOW: _strip.visible = false
 	_goal.visible = play and _goal_sig != "" and (_goal_for > 0.0 or goal_held)
-	if not play: prompt.visible = false
+	if not play: prompt.visible = false; _spot.visible = false
 	_mode_label.visible = play and _mode_label.text != ""
 ## A wrapping label asks for its height at the width it had last, so the card is fitted once more after the layout.
 func _fit_goal() -> void:
@@ -151,6 +158,7 @@ func _process(dt: float) -> void:
 		var foc: Dictionary = player.focus; var tool: Dictionary = player.tool_info; var b := Game.sys("builder"); var bh: Dictionary = b.hint if b and "hint" in b else {}
 		crosshair.put(maxf(maxf(foc.get("progress", 0.0), tool.get("progress", 0.0)), 0.0), not foc.get("actions", []).is_empty())
 		if hint.visible and not bh.is_empty(): hint.put(bh, _have)
+		var story := Game.sys("story"); _spot.put(cam, story.current.get("pos") if _goal_sig != "" and story and "current" in story and player.get("mode") != Player.Mode.HELM else null)
 	_tick -= dt
 	if _tick > 0.0: return
 	_tick = TICK; _tape_for -= TICK; _hot_for -= TICK; _goal_for -= TICK; _refresh(TICK)
@@ -191,6 +199,7 @@ func _refresh_prompt(free: bool) -> void:
 	if not f.is_empty(): prompt.put(f)
 	elif free and str(t.get("title", "")) != "" and (t.get("title") != "Builder" or not t.get("lines", []).is_empty()): prompt.put({"title": t.title, "lines": t.get("lines", [])})
 	else: prompt.put({})
+	prompt.stand_beside(player.camera, f.get("device") as Device)
 func _refresh_held(dt: float) -> void:
 	var s: Dictionary = player.held(); var id: String = s.get("id", "") + str(player.held_slot)
 	if id != _held_id: _held_id = id; _held_for = 2.4; _held_name.text = Registry.item_name(s.id) if s.has("id") else ""
@@ -248,12 +257,13 @@ func _speech(dt: float) -> void:
 	var s: Array = _say_queue.pop_front(); var on := true
 	if ResourceLoader.exists("res://main/settings.gd"): on = load("res://main/settings.gd").value("comfort/subtitles") != false
 	_say_who.text = s[0]; _say_who.visible = s[0] != ""; _say_text.text = s[1]; _say_text.custom_minimum_size.x = clampf(UITheme.font("body").get_string_size(s[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x + 4.0, 120.0, 820.0)
-	_say.visible = on; _say.modulate.a = 1.0; _say_left = clampf(1.8 + (s[1] as String).length() * 0.058, 2.8, 12.0)
+	_say.visible = on; _say.modulate.a = 1.0; _say_left = clampf(1.8 + (s[1] as String).length() * 0.062, 2.8, 16.0)
 func _on_goal(o: Dictionary) -> void:
 	if o.is_empty() or str(o.get("title", "")) == "": _goal_sig = ""; _goal.visible = false; return
 	var sig := str(o.get("id", "")) + str(o.get("title", ""))
 	var step := "%s/%s" % [Show.plain(floorf(float(o.get("progress", 0.0)))), Show.plain(float(o.get("goal", 0.0)))] if float(o.get("goal", 0.0)) <= 20.0 else ""
 	if sig != _goal_sig or step != _goal_step: _goal_sig = sig; _goal_step = step; _goal_for = GOAL_FOR + minf(str(o.get("text", "")).length() * 0.03, 5.0)
-	_goal_title.text = o.title; _goal_text.text = o.get("text", ""); var top := float(o.get("goal", 0.0)); var now := float(o.get("progress", 0.0)); _goal_bar.visible = top > 1.0; _goal_num.visible = top > 1.0
+	_goal_title.text = o.title; _goal_text.text = o.get("brief", o.get("text", ""));      # the journal has the long version
+	var top := float(o.get("goal", 0.0)); var now := float(o.get("progress", 0.0)); _goal_bar.visible = top > 1.0; _goal_num.visible = top > 1.0
 	if top > 1.0: _goal_bar.value = clampf(now / top, 0.0, 1.0); _goal_num.text = "%s/%s" % [Show.plain(now), Show.plain(top)]
 	_goal.visible = mode == Mode.PLAY and (_goal_for > 0.0 or goal_held); _goal_text.visible = _goal_text.text != ""; _fit_goal()

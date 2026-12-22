@@ -80,7 +80,7 @@ func _ready() -> void:
 	if terrain and terrain.has_method("add_collision_focus"): terrain.add_collision_focus(self)
 	if adrift: _set_adrift(); return
 	_make_tether()
-	_hum = Sfx.attach_loop("thruster", self, -60.0)
+	_hum = Sfx.attach_loop("rov_loop", self, -60.0)
 
 func _make_tether() -> void:
 	var from := _start(); _start_n = from.size(); tether = Tether.new(); var kept: Dictionary = dock.state.line
@@ -200,7 +200,7 @@ func _animate(wish: Vector3, dt: float) -> void:
 	_lean = _lean.lerp(Vector2(l.z * 0.035, -l.x * 0.05), 1.0 - exp(-4.0 * dt)); _body.rotation = Vector3(_lean.x, 0, _lean.y)
 	camera.position = EYE + Vector3(0, sin(_t * 1.3) * 0.006, 0); camera.rotation = Vector3(_lean.x * 0.5, 0, _lean.y + sin(_t * 0.9) * 0.004)
 	Model.animate(_body, _spin, 1.0 if _grab else 0.0, dt)
-	if _hum: _hum.volume_db = lerpf(-34.0, -13.0, _spin); _hum.pitch_scale = lerpf(1.2, 1.9, _spin)
+	if _hum: _hum.volume_db = lerpf(-26.0, -10.0, _spin); _hum.pitch_scale = lerpf(0.85, 1.3, _spin)
 	_silt_in -= dt
 	if _silt_in <= 0.0 and drive > 0.3 and altitude() < 0.9:
 		_silt_in = 0.45; var fx := Game.sys("fx")

@@ -90,7 +90,7 @@ func use(dt: float, primary: bool, _secondary: bool, _just: bool, _just2: bool) 
 	if _poll <= 0.0: _poll = 0.2; listen()
 	if strength > 0.02:
 		_click -= dt
-		if _click <= 0.0: _click = lerpf(0.9, 0.05, pow(strength, 1.3)); Sfx.play("ui_click", null, lerpf(-18.0, -6.0, strength), lerpf(0.8, 1.6, strength))
+		if _click <= 0.0: _click = lerpf(0.9, 0.05, pow(strength, 1.3)); Sfx.play("detector_tick", null, lerpf(-14.0, -6.0, strength), lerpf(0.8, 1.6, strength))
 	var d := can_dig()
 	if primary and bool(d.ok):
 		_dig += dt; working = 1.0; effort = 0.5; loud = 0.2; _dust -= dt

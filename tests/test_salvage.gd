@@ -34,6 +34,12 @@ func _world(seed_: int) -> void:
 	T.check(by.size() == 6 and by.keys().all(func(k: String) -> bool: return Registry.items.has(k)), "seed %d: six parts (%d)" % [seed_, by.size()])
 	for item: String in by:
 		T.check(str(P.find(by[item].find_id).kind) == Layout.SALVAGE[item], "seed %d: %s on a %s" % [seed_, item, Layout.SALVAGE[item]])
+	var worst := 0.0; var where := ""
+	for e: Dictionary in P.finds:
+		if float(e.r) >= 10.0 and e.kind != "cable_repeater":
+			var up: float = Layout._spire(e.pos.x, e.pos.z, e.pos.y, e.r) / maxf(4.0, float(e.r) * 0.25)
+			if up > worst: worst = up; where = e.id
+	T.check(worst <= 1.0, "seed %d: no rock needle stands through a find (worst %.2f of what is allowed, %s)" % [seed_, worst, where])
 	T.check(by.part_propeller_brass.find_id != by.part_gearbox_trawler.find_id, "seed %d: the two trawler parts are two trips" % seed_)
 	T.check(by.part_motor_winch.find_id == P.holding("bp_lift_bag"), "seed %d: the winch motor lies with the lift bag drawings" % seed_)
 	for item: String in ["part_gearbox_trawler", "part_cells_lander"]:
@@ -144,7 +150,9 @@ func _take_and_tow() -> void:
 	var from := c.global_position
 	await _ticks(180)
 	T.check(c.global_position.distance_to(from) > 1.0, "and follows the diver (%.1f m)" % c.global_position.distance_to(from))
-	# home: a locker near where it floats
+	# home: a base out here, with a locker near where it floats (a base over 400 m off is not asked)
+	print("  the crate floats %.0f m from the base" % Sim.base.xform.origin.distance_to(c.global_position))
+	Sim.base.xform.origin = c.global_position + Vector3(40, 0, 40)
 	Sim.base.add_device("locker", Transform3D(Basis.IDENTITY, Sim.base.xform.affine_inverse() * (c.global_position + Vector3(2.0, 0, 0))))
 	await _ticks(90)
 	T.check(p.inventory.count("part_propeller_brass") == 1 and HeavyCrate.live(cid) == null, "by a locker it becomes the part, in the pockets")
@@ -159,7 +167,7 @@ func _take_and_tow() -> void:
 	var was: Dictionary = {}
 	for e: Dictionary in (old.pois as Dictionary).plan: was[e.id] = e.pos
 	P.setup(1337, []); P._load(old)
-	T.check(P.finds.size() == was.size() + 2 and P.finds.all(func(e: Dictionary) -> bool: return not was.has(e.id) or e.pos == was[e.id]), "an old save gets the two shallow finds, nothing else moves")
+	T.check(P.finds.size() == was.size() + Layout.SHALLOW.size() + Layout.DEEP.size() and P.finds.all(func(e: Dictionary) -> bool: return not was.has(e.id) or e.pos == was[e.id]), "an old save gets the later finds, nothing else moves")
 	T.check(P.salvage.size() == 6 and P.salvage_state.is_empty(), "and all six parts")
 	Events.salvage_taken.disconnect(on_taken)
 	Game.player = null; p.queue_free(); P.queue_free(); await _ticks(2)

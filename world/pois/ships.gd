@@ -19,10 +19,28 @@ static func station(u: float, B: float, D: float, s0: float, s1: float, fine := 
 	var s := lerpf(s0, s1, pow(u, 2.4))
 	return [Vector2(0.0, -d), Vector2(b * 0.5, -d * 0.95), Vector2(b * 0.88, -d * 0.62), Vector2(b, -d * 0.12), Vector2(b, s * 0.55), Vector2(b * 1.01, s)]
 
+## What years under water do to a hull: every plate its own shade of dirt and growth, heavier low down.
+static func worn(mat: Variant, r: RandomNumberGenerator, low: float) -> Variant:
+	var key := str(mat); var c := Color.WHITE
+	if key.begins_with("t:paint_white:"): c = Color(key.get_slice(":", 2))
+	elif Kit.FAM.has(key) and Kit.FAM[key][0] == "vc:paint": c = Kit.FAM[key][1]
+	else: return mat
+	return Kit.tint("paint_white", (c * r.randf_range(0.72, 0.98)).lerp(Color(0.27, 0.27, 0.20), clampf(low * 0.42 + r.randf_range(-0.05, 0.16), 0.0, 0.6)))
+## Rust that has run down a side from the rail. `at` gives the point of the side at (x along, 0 top .. 1 bottom) and how far out to hold it.
+static func runs(k: Kit, n: int, r: RandomNumberGenerator, at: Callable) -> void:
+	for i in n:
+		var u := r.randf_range(0.03, 0.9); var w := r.randf_range(0.03, 0.15); var len_ := r.randf_range(0.3, 1.0) * r.randf_range(0.5, 1.0); var side := 1.0 if r.randf() < 0.5 else -1.0
+		var c := Color(0.36, 0.17, 0.08).lerp(Color(0.22, 0.12, 0.07), r.randf()); var drift := r.randf_range(-0.05, 0.05)
+		for j in 3:
+			var v0 := j / 3.0; var v1 := (j + 1) / 3.0; var w0 := w * (1.0 - v0 * 0.75); var w1 := w * (1.0 - v1 * 0.75) if j < 2 else 0.004
+			var a: Vector3 = at.call(u, v0 * len_, side); var b: Vector3 = at.call(u, v1 * len_, side); a.x += drift * v0; b.x += drift * v1
+			k._quad(k._surf(Kit.tint("insulation", c)), k.xf, a + Vector3(-w0, 0, 0), a + Vector3(w0, 0, 0), b + Vector3(w1, 0, 0), b + Vector3(-w1, 0, 0), Vector3(0, 0, side))
+
 ## Shell, transom and deck (deck `bul` below the bulwark top). mats: [bottom, boot, topsides, deck]. Collision in four boxes,
 ## growth on the deck. Returns the deck height at u as a Callable.
 static func hull(k: Kit, L: float, B: float, D: float, s0: float, s1: float, mats: Array, bul := 0.85, n := 16, fine := 1.7, transom := 0.85) -> Callable:
 	var X := func(u: float) -> float: return -L * 0.5 + u * L
+	var w := RandomNumberGenerator.new(); w.seed = hash(k.rng.seed); var old := k.age >= 1                      # dice of its own: nothing else on the wreck moves
 	for i in n:
 		var u0 := float(i) / n; var u1 := float(i + 1) / n
 		var a: Array = station(u0, B, D, s0, s1, fine, transom); var b: Array = station(u1, B, D, s0, s1, fine, transom)
@@ -33,12 +51,17 @@ static func hull(k: Kit, L: float, B: float, D: float, s0: float, s1: float, mat
 				var p := [Vector3(X.call(u0), a[j].y, a[j].x * side), Vector3(X.call(u1), b[j].y, b[j].x * side), Vector3(X.call(u1), b[j + 1].y, b[j + 1].x * side), Vector3(X.call(u0), a[j + 1].y, a[j + 1].x * side)]
 				var nrm: Vector3 = ((p[1] - p[0]).cross(p[3] - p[0])).normalized() * side
 				if nrm.dot(Vector3(0, -0.3, side)) < 0.0: nrm = -nrm
-				k._quad(k._surf(mat), k.xf, p[0], p[1], p[2], p[3], nrm)
+				k._quad(k._surf(worn(mat, w, 1.0 - j / 5.0) if old else mat), k.xf, p[0], p[1], p[2], p[3], nrm)
 				if j >= 3: k._quad(k._surf(mats[2]), k.xf, p[0], p[1], p[2], p[3], -nrm)
 	var st: Array = station(0.0, B, D, s0, s1, fine, transom)
 	for j in st.size() - 1:
 		for side: float in [-1.0, 1.0]:
 			k._quad(k._surf(mats[2] if j > 2 else mats[0]), k.xf, Vector3(-L * 0.5, st[j].y, 0.0), Vector3(-L * 0.5, st[j].y, st[j].x * side), Vector3(-L * 0.5, st[j + 1].y, st[j + 1].x * side), Vector3(-L * 0.5, st[j + 1].y, 0.0), Vector3.LEFT)
+	if old: runs(k, int(L * 2.4), w, func(u: float, v: float, side: float) -> Vector3:
+		var p: Array = station(u, B, D, s0, s1, fine, transom); var y := lerpf((p[5] as Vector2).y - 0.05, (p[2] as Vector2).y, v)
+		for j in [4, 3, 2]:
+			if y >= (p[j] as Vector2).y: return Vector3(X.call(u), y, (lerpf((p[j] as Vector2).x, (p[j + 1] as Vector2).x, (y - p[j].y) / maxf(p[j + 1].y - p[j].y, 0.01)) + 0.02) * side)
+		return Vector3(X.call(u), y, (p[2] as Vector2).x * side))
 	var deck := func(u: float) -> float: return lerpf(s0, s1, pow(clampf(u, 0.0, 1.0), 2.4)) - bul
 	var m := 12
 	for i in m:
@@ -237,6 +260,8 @@ static func salvage_barge(k: Kit, e: Dictionary) -> void:
 		k.box(Vector3(L - 5.2, 0.5, 0.06), Vector3(0, -0.4, s * (W * 0.5 + 0.02)), "rust", 0.0)
 		k.label("BREKKE %d" % (7 + int(e.i) * 4), Vector3(-2.0, 0.25, s * (W * 0.5 + 0.06)), Vector3(0, 0 if s > 0.0 else 180, 0), 0.8)
 	var dy := H * 0.5
+	var wr := RandomNumberGenerator.new(); wr.seed = hash(k.rng.seed)
+	runs(k, 60, wr, func(u: float, v: float, side: float) -> Vector3: return Vector3((u - 0.47) * (L - 6.0), H * 0.5 - 0.02 - v * H * 0.95, side * (W * 0.5 + 0.085)))
 	for c: Vector2 in [Vector2(-1, -1), Vector2(-1, 1), Vector2(1, -1), Vector2(1, 1)]:      # anchor winches and bollards
 		var p := Vector3(c.x * (L * 0.5 - 4.2), dy, c.y * (W * 0.5 - 1.0))
 		k.box(Vector3(1.0, 0.5, 0.9), p + Vector3(0, 0.25, 0), "paint_yellow", 0.03)
@@ -295,12 +320,31 @@ static func schooner(k: Kit, e: Dictionary) -> void:
 	k.solid(Vector3(L, 0.5, 0.45), Vector3(0, 0.05, 0), dark, 0.05)                                       # keel and keelson
 	k.cyl(0.25, 3.0, Vector3(L * 0.5 + 0.9, 1.1, 0), dark, Vector3(0, 0, -58), 8, 0.04)                      # stem
 	k.box(Vector3(0.5, 2.6, 0.4), Vector3(-L * 0.5 + 0.1, 1.1, 0), dark, 0.04, Vector3(0, 0, 10))          # sternpost
+	var fr := RandomNumberGenerator.new(); fr.seed = hash(r.seed)                                          # dice of its own for the timbers that were added later
+	var wide := func(x: float) -> float: return B * (1.0 - pow(absf((x + L * 0.5) / L - 0.48) * 2.0, 2.2) * 0.75)
 	for i in 15:
 		var u := (i + 0.5) / 15.0; var x := -L * 0.5 + u * L
 		var b := B * (1.0 - pow(absf(u - 0.48) * 2.0, 2.2) * 0.75)
-		var h := 1.5 + 1.6 * sin(u * PI) * r.randf_range(0.6, 1.0)
-		k.tube(PackedVector3Array([Vector3(x, 0.15, 0.0), Vector3(x, 0.25, b * 0.6), Vector3(x, 0.8, b * 0.98), Vector3(x + r.randf_range(-0.1, 0.1), h, b * 1.02 + r.randf_range(-0.1, 0.25))]), 0.11, wood, 6, 0.5)
-		if i % 3 != 1: k.tube(PackedVector3Array([Vector3(x, 0.15, 0.0), Vector3(x, 0.25, -b * 0.6), Vector3(x, 0.55, -b * 0.85)]), 0.11, wood, 6, 0.3)
+		var h := 1.9 + 1.7 * sin(u * PI) * r.randf_range(0.6, 1.0)
+		k.tube(PackedVector3Array([Vector3(x, 0.15, 0.0), Vector3(x, 0.25, b * 0.6), Vector3(x, 0.8, b * 0.98), Vector3(x + r.randf_range(-0.1, 0.1), h, b * 1.02 + r.randf_range(-0.1, 0.25))]), 0.155, wood, 7, 0.5)
+		if i % 3 != 1:                                                                                    # the low side has stood up longer than it had a right to
+			var lh := fr.randf_range(0.9, 2.3); k.tube(PackedVector3Array([Vector3(x, 0.15, 0.0), Vector3(x, 0.25, -b * 0.6), Vector3(x, 0.8, -b * 0.95), Vector3(x + fr.randf_range(-0.12, 0.12), lh, -b * 1.02)]), 0.145, wood, 7, 0.4)
+		if i < 14 and i % 2 == 0: k.tube(PackedVector3Array([Vector3(x + 0.8, 0.2, 0.0), Vector3(x + 0.8, 0.3, b * 0.6), Vector3(x + 0.8, 0.85, b * 0.97), Vector3(x + 0.8, h * fr.randf_range(0.5, 0.85), b)]), 0.13, dark, 6, 0.4)
+	for j in range(3, 7):                                                                                # planking still on the standing side, holed
+		for s in 5:
+			if fr.randf() < 0.14 + 0.13 * (j - 3): continue
+			var x0 := -L * 0.5 + 2.2 + s * 4.0; var len_ := fr.randf_range(3.2, 4.1); var mid := x0 + len_ * 0.5; var y := 0.3 + j * 0.33
+			if y > 1.75 + 1.1 * sin(clampf((mid + L * 0.5) / L, 0.0, 1.0) * PI): continue
+			k.box(Vector3(len_, 0.29, 0.075), Vector3(mid, y, wide.call(mid) * 1.01 + 0.12), Kit.tint("insulation", WOOD * fr.randf_range(0.75, 1.15)), 0.01, Vector3(fr.randf_range(-3, 3), -rad_to_deg(atan2(wide.call(x0 + len_) - wide.call(x0), len_)), fr.randf_range(-2.5, 2.5)))
+	for x: float in [-6.0, -3.4, 3.6, 6.2]:                                                                 # deck beams across her, one down at an end
+		var w2: float = wide.call(x); k.box(Vector3(0.24, 0.24, w2 * 2.0), Vector3(x, 1.75 if x != 3.6 else 1.35, 0), dark, 0.03, Vector3(0.0 if x != 3.6 else 13.0, 0, 3))
+		k.patch(Vector2(0.24, w2 * 1.7), Vector3(x, 1.88 if x != 3.6 else 1.48, 0), Vector3(0.0 if x != 3.6 else 13.0, 0, 3))
+	k.cyl(0.27, 6.4, Vector3(1.0, 3.1, 0.15), wood, Vector3(-7, 0, 11), 10, 0.05, 0.2)                          # the foremast, still stepped, broken off short
+	for i in 4: k.cyl(0.05, 0.75, Vector3(0.42 + (i - 1.5) * 0.09, 6.42, -0.24 + ((i * 3) % 4 - 1.5) * 0.08), wood, Vector3(-7 + i * 5, 0, 11 - i * 4), 5, 0.0, 0.008)
+	k.ring(0.29, 0.035, Vector3(0.95, 3.4, 0.12), "rust", Vector3(-7, 0, 11), 14, 5); k.block(Vector3(0.5, 6.0, 0.5), Vector3(1.0, 3.0, 0.15), Vector3(-7, 0, 11))
+	for s: float in [-1.0, 1.0]: k.rope(Vector3(0.52, 5.6, -0.16), Vector3(-1.2, 1.6, s * 2.9), 0.022, "rubber", 0.5)
+	for i in 15:
+		var u := (i + 0.5) / 15.0; var x := -L * 0.5 + u * L; var b := B * (1.0 - pow(absf(u - 0.48) * 2.0, 2.2) * 0.75); var h := 1.9
 		k.block(Vector3(0.24, h, 0.24), Vector3(x, h * 0.5, b * 0.9))
 	for j in 3:                                                                                          # strakes of planking, low on the frames
 		var y := 0.3 + j * 0.32

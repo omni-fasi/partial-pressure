@@ -21,6 +21,7 @@ const Loot := preload("res://world/pois/loot.gd")
 const Part := preload("res://world/finds/salvage_part.gd")
 const SEE_PART := 14.0                     ## m: a part this close is noticed
 const Kit := preload("res://world/pois/kit.gd")
+const Wayside := preload("res://world/pois/wayside.gd")
 const LOGS := preload("res://data/logs/pois.gd")
 const BUILD_AT := 250.0                    ## m: model a find when the diver is this close
 const FREE_AT := 285.0                     ## m: free it beyond this (a gap, so it does not flicker at the edge)
@@ -85,6 +86,7 @@ var salvage := {}                          ## item id -> find id (layout.gd salv
 var salvage_state := {}                    ## item id -> "loose" (heavy, unbolted) or "taken"; absent: still on its wreck
 var _parts := {}                           ## item id -> SalvagePart on a built find
 var streaming := true                      ## tests turn this off and build by hand
+var way: Node3D                            ## the small things between the finds (wayside.gd)
 var _crates := {}                          ## crate id -> HeavyCrate (world/finds/heavy_crate.gd), live
 var _crate_q: Array = []                   ## [crate id, poi id, floor point] waiting for the diver to come near
 const HEAVY := "res://world/finds/heavy_crate.gd"
@@ -97,6 +99,7 @@ class Job extends RefCounted:
 	func run() -> void: out = Build.build(e)
 
 func _ready() -> void:
+	way = Wayside.new(); way.pois = self; add_child(way)
 	_logs = LOGS.data()
 	var avoid: Array = []
 	var cave_list: Array = []
@@ -124,7 +127,8 @@ func _lay(old: bool) -> void:
 func _use(plan: Array, buried: Array) -> void:
 	_clear_nodes(); _old = false
 	finds = plan; caches = buried
-	finds.append_array(Layout.extras(_seed, finds, _avoid))       # saves from before the shallow finds get them; no other find moves
+	finds.append_array(Layout.extras(_seed, finds, _avoid + _built()))       # saves from before them get these; no other find moves
+	way.reset()
 	salvage = Layout.salvage(finds); salvage_state.clear()
 	_by_id.clear(); _st.clear()
 	for e: Dictionary in finds:
@@ -137,6 +141,14 @@ func _use(plan: Array, buried: Array) -> void:
 	if caves and caves.has_method("inside"): caches = caches.filter(func(c: Dictionary) -> bool: return not caves.inside(c.pos))
 	for c: Dictionary in caches: c["dug"] = false
 	_read.clear(); _taught.clear(); _dug_any = false
+
+## What the player has built so far, as places to keep clear of: a find that is new to an old save must not land on somebody's base.
+func _built() -> Array:
+	var spots := {}; var note := func(p: Vector3) -> void: spots[Vector2i(roundi(p.x / 8.0), roundi(p.z / 8.0))] = true
+	for s: Structure in Sim.structures.values():
+		for k: Vector4i in s.panels: note.call(s.to_world(Structure.face_center(k)))
+		for d: Device in s.devices.values(): note.call(d.world_pos())
+	return spots.keys().map(func(c: Vector2i) -> Array: return [Vector3(c.x * 8.0, 0, c.y * 8.0), 8.0])
 
 func start(is_new: bool) -> void:
 	prewarm()
@@ -375,7 +387,11 @@ func _hang(item: String, p: Node3D) -> void:
 	var at: Vector3 = p.global_position
 	var c: Node3D = s.call("place", self, at - Vector3(0, 0.31, 0), {item: 1}, cid, Registry.item_name(item))
 	if c == null or c.is_queued_for_deletion(): return
-	if fresh: c.hanging = true; c.global_basis = p.global_basis * Basis(Vector3.BACK, 0.45)       # swung on its last bolt
+	p.loosen()
+	if fresh:                                                  # swung down on its last chain, or tipped off its bed: nobody takes it for a bolted one
+		c.hanging = true; var tipped := item == "part_motor_winch"
+		c.global_transform = Transform3D(p.global_basis * (Basis(Vector3.RIGHT, 0.5) * Basis(Vector3.BACK, 0.9)), at + (p.global_basis.x * 0.55 + Vector3(0, -0.16, 0) if tipped else Vector3(0, -0.27, 0)))
+		if c.has_method("_show"): c._show()
 	_crates[cid] = c
 
 ## Takes a part off its wreck: small ones into the pockets, heavy ones left hanging for a lift bag.
@@ -388,7 +404,7 @@ func unbolt(item: String, by: Node = null) -> bool:
 	if bool(Registry.item(item).get("heavy", false)):
 		salvage_state[item] = "loose"
 		if p and is_instance_valid(p): _hang(item, p)
-		_toast("%s is off its bolts. Too heavy to carry: put a lift bag on it." % Registry.item_name(item), "info")
+		_toast("%s is off its bolts. Too heavy to carry: put a lift bag on it, or bring a boat with a locker beside it." % Registry.item_name(item), "info")
 		return true
 	salvage_state[item] = "taken"
 	var pl: Node = by if by else Game.player
@@ -486,7 +502,7 @@ func _save(data: Dictionary) -> void:
 		if not (s.scrap as Dictionary).is_empty(): scrap[id] = (s.scrap as Dictionary).duplicate()
 	var dug: Array = []
 	for c: Dictionary in caches: if c.dug: dug.append(c.pos)
-	data["pois"] = {"plan": finds.duplicate(true), "caches": caches.duplicate(true), "found": found, "heard": heard, "bp": bp, "loot": loot, "scrap": scrap, "dug": dug, "read": _read.duplicate(), "taught": _taught.keys(), "dug_any": _dug_any, "salvage": salvage_state.duplicate()}
+	data["pois"] = {"plan": finds.duplicate(true), "caches": caches.duplicate(true), "found": found, "heard": heard, "bp": bp, "loot": loot, "scrap": scrap, "dug": dug, "read": _read.duplicate(), "taught": _taught.keys(), "dug_any": _dug_any, "salvage": salvage_state.duplicate(), "way": way.taken.keys()}
 
 ## A save keeps the places its world was laid out with, so a later layout never moves what somebody has already found. Saves from
 ## before that get the first plan again, worked out from the seed. True when the finds changed.
@@ -525,6 +541,7 @@ func _load(data: Dictionary) -> void:
 	for k: String in d.get("taught", []): _taught[k] = true
 	_dug_any = bool(d.get("dug_any", false))
 	salvage_state = (d.get("salvage", {}) as Dictionary).duplicate()
+	way.reset(d.get("way", []))
 
 func _toast(text: String, kind: String) -> void:
 	if Game.ui and Game.ui.has_method("toast"): Game.ui.toast(text, kind)

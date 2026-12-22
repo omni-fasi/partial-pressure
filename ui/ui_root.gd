@@ -7,6 +7,7 @@ signal changed()                          ## a window opened or closed
 const Hud := preload("res://ui/hud.gd")
 const Overlay := preload("res://ui/widgets/overlay.gd")
 const History := preload("res://ui/widgets/history.gd")
+const Hang := preload("res://ui/widgets/hang.gd")
 const ALIAS := {"build_menu": "build", "pda": "handbook", "locker": "container", "fabricator": "crafter"}
 ## Machines with a window of their own, by simulation script. Everything else gets the generated one.
 const FOR_SCRIPT := {"crafter": "crafter", "locker": "container", "bottle_filler": "bottle", "logic": "logic", "console": "console", "airlock": "airlock", "bed": "sleep"}
@@ -33,7 +34,14 @@ func _ready() -> void:
 	Events.player_died.connect(_on_died); Events.player_respawned.connect(func() -> void: if top() and top().id == "death": top().close())
 	Events.game_loading.connect(func(_d: Dictionary) -> void: history.forget())
 	if ResourceLoader.exists("res://ui/widgets/finds_banner.gd"): add_child(load("res://ui/widgets/finds_banner.gd").new())      # blueprint plate and journal records
-func start(_is_new: bool) -> void: _update()
+func start(_is_new: bool) -> void: _update(); _warm()
+## Behind the loading cover: scripts and pictures of the windows, or the first press of each key would hang for a fifth of a second.
+static var _kept: Array = []
+static func _warm() -> void:
+	if not _kept.is_empty() or DisplayServer.get_name() == "headless": return
+	for f: String in ResourceLoader.list_directory("res://ui/windows"): if f.get_extension() in ["gd", "gdc"]: _kept.append(load("res://ui/windows/" + f))
+	load("res://ui/windows/handbook.gd").articles()
+	for e: Array in [["item", Registry.items], ["device", Registry.devices], ["panel", Registry.panels]]: for id: String in e[1]: Icons.get_icon(e[0], id)
 func _exit_tree() -> void:
 	if _paused_by_us and get_tree(): get_tree().paused = false
 
@@ -52,7 +60,7 @@ func open(id: String, args := {}) -> UIWindow:
 	var script: GDScript = load(path_of(id))
 	if script == null or not script.can_instantiate(): push_error("UIRoot: window is broken: " + id); return null
 	var w: UIWindow = script.new(); w.id = id; w.root = self
-	var mid := CenterContainer.new(); mid.name = "W_" + id; mid.mouse_filter = Control.MOUSE_FILTER_IGNORE; mid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var mid := Hang.new(); mid.name = "W_" + id; mid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mid.offset_bottom = -62.0 if w.show_strip else 0.0; add_child(mid)
 	w.setup_frame(); mid.add_child(w); stack.append(w); w.closed.connect(_on_closed.bind(w, mid))
 	if w.id == "device" or args.get("device") is Device: history.watch = args.get("device")
@@ -77,7 +85,7 @@ func open_device(d: Device) -> UIWindow:
 	if d == null: return null
 	var want: String = FOR_SCRIPT.get(String(d.def.get("script", "")).get_file().get_basename(), "device")
 	var remote: bool = top() != null and top().id in ["console", "logic", "map"]
-	return open(want if has_window(want) else "device", {"device": d, "remote": remote})
+	return open(want if has_window(want) and not remote else "device", {"device": d, "remote": remote})      # from afar only what is wired: no trays, no lockers
 
 ## Pause, mouse, HUD: all follow from the stack.
 func _update() -> void:

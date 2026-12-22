@@ -29,7 +29,7 @@ Every machine sets a status when it cannot work. It is the first thing to read. 
 [b]Still stuck.[/b]
 [ol type=1]
 Open the [url=dev_console]console[/url]: it lists every machine with a problem.
-Check the controls. A limit slider set too low stops a pump. "Stop when the pipe reaches 200 kPa" does what it says.
+Check the controls. A limit slider set too low stops a pump. "Stop when the pipe reaches 2.00 bar" does what it says.
 Check the logic controller. A rule re-asserts its outputs once a second, so a machine you switch on by hand is switched off again.
 Check the label: a program that names a machine by type finds the wrong one if you have two.
 Read the pipe pressure on both sides.
@@ -120,7 +120,7 @@ Switch off whatever you do not need. Fabricators, smelters, heaters, miners.
 [ul]
 Slack water. A turbine makes almost nothing for a minute or two. A battery should cover it.
 The battery is empty or too small. See [url=power_budget]power budgeting[/url].
-A cable burned out from overload: look for a gap in the line. Heavy cable carries 50 kW.
+The cable is too thin for what you ask of it. Heavy cable carries 50 kW.
 A breaker tripped: "Tripped. Too much load".
 A generator is broken or in the wake of another.
 No fuel: a reactor out of pellets or a fuel cell out of hydrogen.
@@ -191,7 +191,7 @@ A door left open to an unpressurised room.
 
 [b]Do.[/b]
 [ol type=1]
-Switch the vent to Fill room and set the target a couple of kPa over the sea pressure at the floor.
+Switch the vent to Fill room and set the target a little over the sea pressure at the floor, 0.02 bar is enough.
 If the supply is empty, fill the pipe from a cylinder with a bottle station in Empty into the room mode.
 If the water is already at your feet, get to a higher room or close a door.
 [/ol]

@@ -20,7 +20,31 @@ func _used_ids(dir: String, out: Dictionary) -> void:
 	for sub in DirAccess.get_directories_at(dir):
 		if sub != ".godot" and sub != "tests" and not sub.begins_with("."): _used_ids(dir.path_join(sub), out)
 
+## Marigold's recordings are named after her exact words: a line rewritten in the game without a new recording would go silent.
+func _voices() -> void:
+	var src := ""
+	for f: String in ["main/story.gd", "world/pois/pois.gd", "world/encounters/encounters.gd", "vehicles/sub_body.gd"]: src += FileAccess.get_file_as_string("res://" + f)
+	var re := RegEx.new(); re.compile("_(?:say|moment)\\(\"([a-z_]+)\", \"([^\"]+)\"(?! %)"); var n := 0
+	for m in re.search_all(src): n += 1; T.check(ResourceLoader.exists(Sfx.voice_path("Marigold", m.get_string(2))), "recorded: %s" % m.get_string(1))
+	T.check(n > 15, "found her lines (%d)" % n)
+	T.check(ResourceLoader.exists(Sfx.voice_path("Marigold", "Marigold to lander. You are down and level, seabed at 24 metres, pool open. Your air monitor is on the wall by the locker. Read it before anything else.")), "recorded: hello")
+
+## A sound that is attached goes on until it is freed, so its file must loop.
+func _attached(dir: String, out: Dictionary) -> void:
+	var re := RegEx.new(); re.compile("attach_loop\\(\"([a-z0-9_]+)\"")
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".gd"):
+			for m in re.search_all(FileAccess.get_file_as_string(dir.path_join(f))): out[m.get_string(1)] = true
+	for sub in DirAccess.get_directories_at(dir):
+		if sub not in ["tests", "build_out"] and not sub.begins_with("."): _attached(dir.path_join(sub), out)
+func _loops() -> void:
+	var ids := {}; _attached("res://", ids)
+	for e: Array in Sfx.MACHINE_LOOPS.values(): ids[e[0]] = true
+	T.check(ids.size() > 12, "found the loops (%d)" % ids.size())
+	for id: String in ids: T.check(id in Sfx.LOOP_IDS, "%s loops" % id)
+
 func run() -> void:
+	_voices(); _loops()
 	var used := {}; _used_ids("res://", used)
 	T.check(used.size() > 25, "found the sounds the code uses (%d)" % used.size())
 	for id: String in used:

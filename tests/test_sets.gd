@@ -22,7 +22,7 @@ func run() -> void:
 	_drawn()
 	for sd: int in SEEDS: _seed(sd)
 	WorldGen.setup(1337); Game.seed_ = 1337
-	_lander(); _refusals(); _saved(); _boats()
+	_lander(); _refusals(); _saved(); _boats(); _emptied()
 	await _by_hand()
 	Sets.folder = "user://designs/"; Sim.reset(Vector3.ZERO); Game.player = null; Game.world = null
 
@@ -116,7 +116,7 @@ func _seed(sd: int) -> void:
 		Sim.reset(Vector3(0, WorldGen.height(0, 0) + 1.0, 0)); s = Sim.base; at = _spot_for(id, t)
 		T.check(at.y < 1000 and Sets.survey(s, id, at, t).door == "sea" and Sets.bill(s, id, at, t).hooks.is_empty() and same(Sets.bill(s, id, at, t).cost, Sets.cost(id)), "%s stands alone at the listed price" % what)
 		job = Sets.begin(s, id, at, t); built_in(job, 1); s.rebuild_compartments(); s.rebuild_nets()
-		T.check(s.compartments.size() == 1 and s.compartments[0].cells.size() == Sets.plan(id).cells.size() and s.compartments[0].flooded(), "%s: one closed room full of water" % what)
+		T.check(s.compartments.size() == 1 and s.compartments[0].cells.size() == Sets.plan(id).cells.size() and s.compartments[0].water == 0.0 and absf(s.compartments[0].pressure() - Ocean.pressure(s.to_world(Vector3(at) * Defs.CELL).y)) < 2.0 and absf(s.compartments[0].partial(Defs.Gas.O2) - 35.0) < 1.0, "%s: one closed dry room, good air at the pressure outside" % what)
 		T.check(same(worth(), Sets.cost(id)), "%s alone comes apart for its price" % what); _nets(id, job, what)
 	print("  seed %d: worst survey %d us" % [sd, worst])
 func _spot_for(id: String, t: int) -> Vector3i:
@@ -145,6 +145,7 @@ func _works(id: String, job: Dictionary, h: Dictionary, what: String) -> void:
 	match id:
 		"set_workshop": of(job, "locker").inventory().add("ore_iron", 20); var sm := of(job, "smelter"); for i in 6: sm.inventory(); sm.start(sm.recipes()[0], _full(sm.recipes()[0]), 1)
 		"set_power": T.check(of(job, "battery_a").state.charge == 0.0, "%s: batteries come empty" % what); of(job, "battery_a").state.charge = 1.0e6; bat.state.charge = 0.0
+	if of(job, "vent"): var r := of(job, "vent").room(); r.mix.n[Defs.Gas.O2] *= 15.0 / r.partial(Defs.Gas.O2)      # somebody has been breathing in it
 	run_for(20.0)
 	for n in ["lamp", "vent", "scrubber", "monitor", "electrolyser", "smelter", "fabricator"]:
 		var d := of(job, n)
@@ -253,6 +254,16 @@ func ticks(n := 2) -> void:
 	for i in n: await get_tree().physics_frame
 func aim(from: Vector3, to: Vector3) -> void: b.aim_override = [s.to_world(from), s.xform.basis * (to - from)]
 func go(n := 1, input := {}) -> void: for i in n: b.step(0.05, input.duplicate())
+## A room that was flooded later: a bilge pump and its own vent make it dry, and it can be breathed in.
+func _emptied() -> void:
+	var h := home(); var job := Sets.begin(s, "set_room", Vector3i(0, h.y, -2), 0); built_in(job); s.rebuild_compartments(); var room: Compartment = s.cell_comp[Vector3i(0, h.y, -2)]; T.check(not room.flooded(), "it comes dry"); room.water = room.volume; room.mix = GasMix.new(); T.check(room.flooded(), "under water again")
+	var pump := s.add_device("bilge_pump", Transform3D(Basis.IDENTITY, Vector3(1.5, h.y * 2.5 + 0.07, -4.3))); s.add_line("power", 0, {"dev": pump.uid, "port": 0}, {"dev": h.battery.uid, "port": 0}, PackedVector3Array([s.port_local(pump, 0), s.port_local(h.battery, 0)])); s.rebuild_nets()
+	var t := 0; var lied := false
+	var floor_y: float = h.y * 2.5 + 0.08
+	while room.level() > floor_y and t < 900: run_for(10.0); t += 10; h.battery.state.charge = h.battery.battery_capacity() * 0.5; lied = lied or pump.status.begins_with("Water comes in")
+	run_for(60.0); T.check(room.level() <= floor_y, "no water above the floor after %d s: %.2f m3" % [t, room.water]); T.check(not lied, "the pump does not blame a leak that is not there"); print("  set_room dry in ", t, " s, ", room.pressure(), " kPa, O2 ", room.partial(Defs.Gas.O2))
+	T.check(room.partial(Defs.Gas.O2) > 16.0 and room.partial(Defs.Gas.O2) < 60.0, "and can be breathed in: %.1f kPa" % room.partial(Defs.Gas.O2))
+
 func _by_hand() -> void:
 	var world := FakeWorld.new(); add_child(world); Game.world = world
 	var h := home(); man = load("res://build/structure_manager.gd").new(); world.add_child(man); man.start(true)
@@ -269,9 +280,11 @@ func _by_hand() -> void:
 	go(1, {"rotate": true}); go(6); T.check(b._tool._turn != 2 and b.hint.lines[0].contains("sea"), "one key turns it"); go(1, {"rotate": true}); go(1, {"rotate": true}); go(1, {"rotate": true}); go(6); T.check(b._tool._turn == 2, "four turns and it is back")
 	go(1, {"primary": true, "just": true}); go(6, {"primary": true}); T.check(b.jobs.is_empty() and b.hint.hold > 0.2, "a click is not enough"); go(12, {"primary": true}); T.check(b.jobs.size() == 1, "holding places it")
 	for i: String in cost: T.check(Stores.count(me.inventory, Stores.of(s), i) == int(Registry.panel("hull").cost.get(i, 0)), "%s is paid to the last" % i)      # the plate that made way for the door came back
+	var door := face(Vector3i(0, h.y, 1), Vector3i(0, 0, 1)); T.check(b.jobs[0].swap.has(door) and b.panel_value(s, door).is_empty(), "the plate that gives way is not paid back a second time")
 	go(8); T.check(b.hint.reason.contains("going up here") or b.hint.reason.contains("in the way") or not b.hint.valid, "the spot is taken while it builds: %s" % b.hint.reason)
 	b.cancel(); var n0 := s.panels.size(); var seconds := 0.0
 	while not b.jobs.is_empty() and seconds < 10.0: b._work(0.05); seconds += 0.05
+	T.check((s.panels[door] as Panel3).type == "door" and same(b.panel_value(s, door), Registry.panel("door").cost), "the door in its place is worth a door")
 	T.check(s.panels.size() == n0 + 5 and seconds > 1.0 and seconds < 4.0, "it builds itself in %.1f s, %d plates" % [seconds, s.panels.size() - n0]); await ticks()
 	Game.creative = true; b.select("set", "set_workshop"); b.set_physics_process(false); me.position = s.to_world(Vector3(-20, y, 0)); aim(Vector3(-9.0, y + 1.5, 1.2), Vector3(-2.5, y + 1.2, 1.2)); go(8)
 	T.check(b.hint.valid and b.hint.cost == "", "free in creative: %s" % b.hint.reason); me.position = s.to_world(Vector3(-4, y + 0.6, 1)); go(2); T.check(b.hint.reason == "You are in the way.", "not on top of the diver: %s" % b.hint.reason)

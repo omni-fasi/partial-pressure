@@ -71,7 +71,7 @@ func run_for(sec: float) -> void: for i in int(sec * 10.0): Sim.step(0.1)
 
 func run() -> void:
 	Events.toast.connect(func(t: String, _k: String) -> void: toasts.append(t)); Events.scanned.connect(func(id: String) -> void: scanned.append(id))
-	Game.seed_ = 1337; WorldGen.setup(1337); Sim.running = false; Game.creative = false; Game.difficulty = "standard"
+	Game.seed_ = 1337; WorldGen.setup(1337); Game.state = Game.State.MENU; Sim.running = false; Game.creative = false; Game.difficulty = "standard"
 	Engine.physics_ticks_per_second = 240; Engine.time_scale = 4.0; Engine.max_physics_steps_per_frame = 40
 	_plans(); Game.world = self; _mast()
 	org = flat_spot()

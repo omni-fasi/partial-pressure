@@ -70,7 +70,10 @@ func set_solid(on: bool) -> void:
 ## Turns towards want_dir, keeps off ground, surface, hulls and rocks, and swims.
 func move(dt: float) -> void:
 	_look_t -= dt
-	if _look_t <= 0.0: _look_t = 0.12 + dist * 0.004; _look_around()
+	if _look_t <= 0.0:
+		_look_t = 0.12 + dist * 0.004; _look_around()
+		if not leaving and float(model.len) < 5.0 and (fauna.in_room(global_position) or (float(model.len) > 0.8 and fauna.in_room(global_position + fwd * float(model.len) * 0.4))):
+			leaving = true; fade = minf(fade, 0.3)                             # a room has been built round it: it was never in there
 	var d := want_dir + _push
 	if d.length_squared() < 1e-4: d = fwd
 	d = d.normalized(); d.y = clampf(d.y, -sin(pitch_max), sin(pitch_max)); d = d.normalized()

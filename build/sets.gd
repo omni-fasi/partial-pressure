@@ -13,6 +13,7 @@ const Art := preload("res://build/line_art.gd")
 const PanelArt := preload("res://build/panel_art.gd")
 const Router := preload("res://build/line_router.gd")
 const Tool := preload("res://build/tool_base.gd")
+const Starter := preload("res://main/starter_base.gd")
 const NAMES: Array[String] = ["set_room", "set_power", "set_air", "set_workshop"]
 const TITLES := {"set_room": "Dry room", "set_power": "Power room", "set_air": "Air room", "set_workshop": "Workshop"}
 const ABOUT := {
@@ -331,8 +332,15 @@ static func step(job: Dictionary, n: int) -> bool:
 		var i: int = job.i; job.i += 1
 		if _place(s, job, parts[i] if i < parts.size() else job.hooks[i - parts.size()], i >= parts.size()): n -= 1
 	if job.i < total: return false
-	Events.toast.emit("%s is up. It is full of sea water: pump it out or blow it down." % title(job.id), "good"); Sfx.play("ui_good")
+	_dry(s, job)
+	Events.toast.emit("%s is up. %s" % [title(job.id), "Dry, and the air is good."], "good"); Sfx.play("ui_good")
 	return true
+## A ready-made room is handed over like a boat from the yard: pumped out, with the lander's kind of gas at the pressure outside. Only
+## its own room, and only while it is still full of water: what somebody opened to the base or the sea meanwhile stays as it is.
+static func _dry(s: Structure, job: Dictionary) -> void:
+	s.rebuild_compartments(); var mine: Array = plan(job.id).cells.map(func(c: Vector3i) -> Vector3i: return turned(c, job.at, job.turns)); var c: Compartment = s.cell_comp.get(mine[0])
+	if c == null or not c.flooded() or c.cells.size() != mine.size() or not c.cells.all(func(q: Vector3i) -> bool: return mine.has(q)): return
+	var sea := Ocean.pressure(s.to_world(Vector3(0, c.y_min * Defs.CELL, 0)).y); c.water = 0.0; c.temp = Starter.TEMP; c.mix = GasMix.at_pressure(Starter.mix_for(sea), sea, c.volume, c.temp)
 ## How far a job is, 0..1.
 static func progress(job: Dictionary) -> float: return clampf(float(job.get("i", 0)) / maxf(1.0, plan(job.get("id", "")).parts.size() + job.get("hooks", []).size()), 0.0, 1.0)
 
@@ -343,6 +351,7 @@ static func _place(s: Structure, job: Dictionary, e: Array, hook: bool) -> bool:
 			var k := turned_key(e[1], job.at, job.turns)
 			if job.keep.has(k): return false
 			if s.panels.has(k) and not job.swap.has(k): _give(part_cost(e)); return false
+			(job.swap as Array).erase(k)                              # from here on the plate there is a paid one again
 			s.set_panel(k, e[2]); _show(s, "panel", e[2], Structure.face_center(k), k)
 		"device":
 			var d := _machine(s, e, xf * (e[3] as Transform3D)); job.made[e[1]] = d.uid; _show(s, "device", e[2], xf * ((e[3] as Transform3D) * Assembly.middle(d.def)))

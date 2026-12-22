@@ -234,6 +234,11 @@ func away_from_hulls(p: Vector3, r: float) -> Vector3:
 			var q := (Vector3(c + o) + Vector3.ONE * 0.5) * Defs.CELL; var near := l.clamp(q - Vector3.ONE * 1.25, q + Vector3.ONE * 1.25); var gap := l.distance_to(near)
 			if gap < r: return ((h[0] as Structure).xform.basis * (l - q)).normalized() * (1.6 - gap / r)
 	return Vector3.ZERO
+## Is this point inside a room of a base or a boat?
+func in_room(p: Vector3) -> bool:
+	for h: Array in _hulls:
+		if p.distance_squared_to(h[2]) < float(h[3]) * float(h[3]) and (h[0] as Structure).cell_comp.has(Structure.cell_of((h[1] as Transform3D) * p)): return true
+	return false
 ## World centre and radius of a structure's rooms, as of the last slow look round.
 func hull_ball(s: Structure) -> Vector4:
 	var b: Vector4 = _bounds.get(s.uid, Vector4(0, 0, 0, 4)); var at := s.xform * Vector3(b.x, b.y, b.z); return Vector4(at.x, at.y, at.z, b.w)

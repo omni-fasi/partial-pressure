@@ -141,10 +141,11 @@ func _depth(dt: float) -> void:
 		_still = 0.0; _held = INF; return
 	if _from == INF or absf(y - _from) < 9.0: return
 	_still += dt
-	if _still < HOLD * 0.8 and _held == INF: return       # let the swing die out
+	if _held == INF and (_still < HOLD * 0.8 or _b._diving > 0.0): return       # let the swing die out: a boat on ballast alone takes longer
 	if _held == INF: _held = y; _still = HOLD * 0.8; return
 	if _still < HOLD * 1.8: return
 	var drift := (_held - y) / HOLD
+	if drift > 0.0 and y < 7.0: drift = 0.0               # the swell up here is not her fault
 	_tick_off("depth", "" if absf(drift) < DRIFT else (_light() if drift > 0.0 else _heavy()), "Holds her depth.")
 func _heavy() -> String:
 	if _b.flood_kg > 500.0: return "Heavy. %.1f t of water aboard. Pump it out." % (_b.flood_kg / 1000.0)

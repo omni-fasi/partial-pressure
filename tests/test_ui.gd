@@ -74,7 +74,7 @@ func run() -> void:
 	ui = load("res://ui/ui_root.gd").new(); world.add_child(ui); Game.ui = ui; world.sys["ui"] = ui; world.sys["player"] = p; Game.state = Game.State.PLAYING; ui.start(true)
 	for i in 300: Sim.step(0.1)
 	p.medium = Sim.sample(p.eye_pos()); await frames(3)
-	await _texts(); await _stack(); await _items(); await _device(); await _crafter(); await _keep(); await _container(); await _bottle(); await _inventory(); await _build(); await _hud(); await _kit(); await _board(); await _front(); await _sizes(); await _power()
+	await _texts(); await _stack(); await _items(); await _device(); await _crafter(); await _keep(); await _container(); await _bottle(); await _inventory(); await _build(); await _hud(); await _kit(); await _board(); await _front(); await _sizes(); await _power(); await _afar(); await _fits(); await _quick()
 	ui.close_all(); await frames(); T.check(not get_tree().paused, "tree runs at the end")
 	Game.player = null; Game.ui = null; Game.world = null; Game.state = Game.State.MENU; world.queue_free(); await frames(3); Sim.reset()
 
@@ -270,3 +270,29 @@ func _quiet(h: Control) -> void:
 	var e: InputEvent = InputActions.event_for(InputActions.LIST["journal"][1]); e.pressed = true; get_viewport().push_input(e); await get_tree().create_timer(0.5).timeout; T.check(h._goal.visible and not ui.is_open(), "holding the journal key shows the goal")
 	var u: InputEvent = e.duplicate(); u.pressed = false; get_viewport().push_input(u); await frames(); T.check(not h._goal.visible and not ui.is_open(), "and letting go hides it"); await press("journal"); T.check(ui.top() != null and ui.top().id == "journal", "a tap opens the journal"); ui.close_all()
 	(p.medium.comp as Compartment).mix.add(Defs.Gas.CO2, 2.6 * p.medium.comp.gas_volume() / (Defs.R * 292.0)); await get_tree().create_timer(0.3).timeout; T.check(h.around._tube.visible, "bad air brings the room readout")
+
+## Working a machine from the station board: on purpose, over any distance, and only what is wired.
+func _afar() -> void:
+	p.global_position = o.fab.world_pos() + Vector3(40, 0, 0); var w: UIWindow = ui.open("console", {"page": "first"}); await frames(2)
+	var keys: Array = w._faults.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Work it from here"); T.check(not keys.is_empty(), "every fault on the board has a key to work it"); keys[0].pressed.emit(); await frames(2)
+	T.check(ui.top().id == "device" and ui.top().remote and ui.stack.size() == 2, "it opens over the board"); ui.close_top(); await frames(2); T.check(ui.top() == w, "and closing it is back at the board")
+	for d: Device in [o.fab, o.locker, o.ely, o.vent]:
+		w = ui.open_device(d); await get_tree().create_timer(0.3).timeout; T.check(ui.top() == w and w.id == "device" and w.remote, "%s from afar: only its board" % d.def_id)
+		T.check(w._store == null and not w._ctl.any(func(c: Control) -> bool: return c.spec.type == "action"), "%s: no tray and nothing that takes hands" % d.def_id); T.check(w.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text.begins_with("From the station board")), "and it says so"); ui.close_top(); await frames()
+	w = ui.open_device(o.ely); await frames(3); w._switch.button_pressed = false; T.check(not o.ely.on, "the switch works from here"); w._switch.button_pressed = true; T.check(o.ely.on, "and back"); ui.close_all(); await frames()
+	p.global_position = o.fab.world_pos() + Vector3(0, 0, 1.6); w = ui.open_device(o.fab); await frames(2); T.check(w.id == "crafter" and not w.remote, "standing at it, it is its own window"); ui.close_all(); await frames()
+
+## Windows are as high as what they say, stay on the screen and keep the names as they are written.
+func _fits() -> void:
+	var w: UIWindow = ui.open("console", {"page": "rooms"}); await frames(6); var low := w.size.y; var top := w.global_position.y; w._show("power"); await frames(6); T.check(w.size.y > low + 100.0, "a short page is a small window: %d and %d" % [low, w.size.y]); T.check(get_viewport().get_visible_rect().encloses(w.get_global_rect()), "a long one stays on the screen")
+	w._show("rooms"); await frames(6); T.near(w.global_position.y, top, 1.0, "its top edge does not wander"); ui.close_all(); await frames()
+	w = ui.open_device(o.fab); await frames(6); var sc: ScrollContainer = w._list.get_parent().get_parent(); T.near(fposmod(sc.size.y + 2.0, w.ROW), 0.0, 0.5, "whole recipe rows"); T.check(w._entries.values().all(func(e: Control) -> bool: return not e.visible or absf(e.size.y - w.ROW + 2.0) < 0.5), "all of one height"); T.check(not w._entries.has(w._chosen) or sc.get_global_rect().encloses(w._entries[w._chosen].get_global_rect()), "the chosen one is in sight"); sc.scroll_vertical = 77; await frames(2); T.near(fposmod(sc.scroll_vertical, w.ROW), 0.0, 0.5, "and it scrolls by rows"); ui.close_all(); await frames()
+	for e: Array in [["Motor", "motor"], ["Steel plate", "steel plate"], ["O2 ampoule", "O2 ampoule"], ["ROV dock", "ROV dock"], ["Diving cylinder 12 L", "diving cylinder 12 L"], ["CO2 high", "CO2 high"], ["", ""]]: T.check(Fmt.low(e[0]) == e[1], "in a sentence: %s" % Fmt.low(e[0]))
+	Events.objective_changed.emit({"id": "b", "title": "Long", "text": "One. Two. Three.", "brief": "One.", "progress": 0, "goal": 0}); T.check(ui.hud._goal_text.text == "One.", "the card shows the short text"); await frames()
+
+## Opening a window builds it in one go: it has to fit in a few frames even here.
+func _quick() -> void:
+	for e: Array in [["inventory", {}], ["build", {}], ["console", {"page": "power"}], ["crafter", {"device": o.fab}], ["container", {"device": o.locker}], ["device", {"device": o.ely}], ["journal", {}], ["pause", {}], ["handbook", {}]]:
+		ui.open(e[0], e[1]); ui.close_all(); await frames(2); var best := 1 << 30
+		for i in 3: var t := Time.get_ticks_usec(); ui.open(e[0], e[1]); best = mini(best, Time.get_ticks_usec() - t); await frames(); ui.close_all(); await frames()
+		T.check(best < 50000, "%s opens in %.1f ms" % [e[0], best / 1000.0])

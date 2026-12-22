@@ -10,7 +10,7 @@ const OUT := "user://shots/encounters/"
 const Enc := preload("res://world/encounters/encounters.gd")
 
 func run() -> void:
-	Game.world = self; Game.seed_ = 1337; Game.difficulty = "standard"; WorldGen.setup(1337)
+	Game.world = self; Game.seed_ = int(OS.get_environment("XSEED")) if OS.get_environment("XSEED") != "" else 1337; Game.difficulty = "standard"; WorldGen.setup(Game.seed_)
 	Sim.reset(Vector3(0, WorldGen.height(0, 0) + 1.0, 0)); Sim.time = 300.0; Sim.running = false
 	cam = Camera3D.new(); cam.near = 0.04; cam.far = 700; cam.fov = 70.0; add_child(cam); cam.make_current()
 	lamp = SpotLight3D.new(); lamp.light_energy = 4.0; lamp.spot_range = 30.0; lamp.spot_angle = 34.0; lamp.spot_angle_attenuation = 0.75
@@ -31,7 +31,7 @@ func _frames(n: int) -> void:
 	for i in n: await get_tree().process_frame
 
 func _drifter() -> void:
-	var d := Enc.drifter_plan(1337, 1)
+	var d := Enc.drifter_plan(Game.seed_, 1)
 	Sim.time = float(d.t0) + 220.0; E.tick()
 	var at := E.drifter.global_position as Vector3
 	cam.global_position = at + Vector3(2.6, 0.2, 3.4); cam.look_at(at + Vector3(0, 1.0, 0))
@@ -39,7 +39,7 @@ func _drifter() -> void:
 	# the same crate from far off after dark
 	lamp.visible = false
 	Sim.time = 0.6 * Defs.DAY_LENGTH
-	var night := Enc.drifter_plan(1337, 1); night.t0 = Sim.time - 240.0; E.drifter.set_meta(&"plan", night); E._move_drifter()
+	var night := Enc.drifter_plan(Game.seed_, 1); night.t0 = Sim.time - 240.0; E.drifter.set_meta(&"plan", night); E._move_drifter()
 	at = E.drifter.global_position
 	cam.global_position = at + Vector3(0, -3.0, 42.0); cam.look_at(at + Vector3(0, 0.0, 0))
 	await _frames(120); await T.shot(OUT + "drifter_night.png", 6)
@@ -47,8 +47,8 @@ func _drifter() -> void:
 
 func _bloom() -> void:
 	var day := 1
-	while Enc.bloom_plan(1337, day).is_empty(): day += 1
-	var b := Enc.bloom_plan(1337, day)
+	while Enc.bloom_plan(Game.seed_, day).is_empty(): day += 1
+	var b := Enc.bloom_plan(Game.seed_, day)
 	Sim.time = float(b.t0) + 200.0; E.tick()
 	var c: Vector3 = b.center; var along := Vector3(cos(float(b.yaw)), 0, sin(float(b.yaw))); var across := along.cross(Vector3.UP)
 	lamp.visible = false
@@ -67,10 +67,10 @@ func _bloom() -> void:
 func _whale() -> void:
 	var day := 1
 	while true:                                              # a pass by daylight
-		var q := Enc.whale_pass(1337, day)
+		var q := Enc.whale_pass(Game.seed_, day)
 		if not q.is_empty() and fposmod(float(q.t0) + 90.0, Defs.DAY_LENGTH) > 80.0 and fposmod(float(q.t0) + 90.0, Defs.DAY_LENGTH) < 420.0: break
 		day += 1
-	var p := Enc.whale_pass(1337, day); var road := Enc.whale_road(1337)
+	var p := Enc.whale_pass(Game.seed_, day); var road := Enc.whale_road(Game.seed_)
 	Sim.time = float(p.t0) + 90.0
 	var here: Vector3 = road.from + road.dir * Enc.WHALE_SPEED * 90.0
 	cam.global_position = here + Vector3(6.0, -6.0, -18.0); sys.fauna.eye = cam.global_position

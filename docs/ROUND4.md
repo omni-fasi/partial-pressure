@@ -101,7 +101,7 @@ frame always says what is missing: "Needs motor, propeller."
 | helm | board, gauges |
 Everything else stays one click. Adding a machine later is one line in `Assembly.SPECS`.
 
-**Parts (items, `data/items/parts.gd`).** Eight types, one standard item each, made at the fabricator (tier 0, 6 to 10 s), stack 4:
+**Parts (items, `data/items/parts.gd`).** Eight types, one standard item each, made at the fabricator (tier 0, 4 to 5 s), stack 4:
 | item id | name | type | recipe |
 |---|---|---|---|
 | part_motor | Motor | motor | 4 copper_wire, 1 steel_plate, 1 mechanical_parts |
@@ -273,7 +273,7 @@ The same plan format now serves the base. New build menu page **Ready-made**:
 | set_workshop | Workshop | fabricator, smelter, locker, parts rack, lamp, cabled | 2 |
 Steps: pick a set, a ghost of its cells shows, turn in quarter turns, it must touch nothing or stand face to face with the base. Hold to
 place. The bill (every plate, cable and machine at `full_cost`) is paid from pockets and stores, missing things named in one line. The set
-then builds itself part by part at 9 parts a second with the build sound, machines finished. Rooms come full of sea water like any new room:
+then builds itself part by part at 9 parts a second with the build sound, machines finished. (Changed in the last review: they come dry, with good air at sea pressure. The rest of this sentence is how it was.) Rooms come full of sea water like any new room:
 draining is still yours to do. A set is ordinary plates and machines afterwards: change it, take it apart, refunds in full.
 **Your own boat designs.** At the drydock marker, with a hull in the clamps: "Keep this design" stores the boat (plates, machines with their
 part types, cables, pipes) under its name. It then stands in the yard's design list beside MINNOW and HERRING, with its bill, and can be

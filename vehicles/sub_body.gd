@@ -19,6 +19,7 @@ const ITEM_KG := 2.0
 const MAGNETS := 7.0                          ## m at which collars feel each other
 const RAYS := 72                              ## bearings of one sonar sweep
 const PING_RANGE := 220.0
+const CHARGED := 0.5                          ## share of the batteries the yard wants full before the lamp goes green
 const MACH := preload("res://sim/devices/_machine.gd")
 const Dock := preload("res://sim/devices/dock.gd")
 const Drill := preload("res://sim/devices/drill_arm.gd")
@@ -254,8 +255,8 @@ func launch_check() -> Array:
 	var sealed := "Sealed" if dry and wet == 0 else ("No sealed room yet. Close every face" if structure.compartments.is_empty() else ("%d room%s full of water. Pump %s dry" % [wet, "" if wet == 1 else "s", "it" if wet == 1 else "them"]))
 	out.append({"key": "sealed", "label": "Hull", "ok": dry and wet == 0, "text": sealed})
 	out.append({"key": "helm", "label": "Helm", "ok": not _helms.is_empty(), "text": "Fitted" if not _helms.is_empty() else _unfitted("helm", "No helm aboard")})
-	var e := energy(); var has: bool = e.charge > 0.05 and (_helms.is_empty() or _helms[0].powered > 0.3)
-	out.append({"key": "power", "label": "Power", "ok": has, "text": "%d%% charged" % int(e.charge * 100.0) if has else ("No charged battery" if e.charge <= 0.05 else "The helm has no power")})
+	var e := energy(); var enough: bool = e.charge >= (CHARGED if clamped else 0.05); var has: bool = enough and (_helms.is_empty() or _helms[0].powered > 0.3)
+	out.append({"key": "power", "label": "Power", "ok": has, "text": "%d%% charged" % int(e.charge * 100.0) if has else (("No charged battery" if e.charge <= 0.001 else "Charging, %d%% of %d%%" % [int(e.charge * 100.0), int(CHARGED * 100.0)]) if not enough else "The helm has no power")})
 	var ahead := 0.0; var idle := 0
 	for g in _engines:
 		if g.dev.ready(): ahead += g.dev.rated() * absf(g.push.dot(_fwd))
@@ -398,6 +399,10 @@ func sim_step(dt: float) -> void:
 	if _slower <= 0.0:
 		_slower = 2.0; _weigh_cargo()
 		if _name_board: _name_board.call("sync", self)
+		if pilot and has_power() and not clamped and not _dock:
+			var e := energy(); var far: float = (helm.state.sheet as Dictionary).get("range_m", 0.0) * e.charge
+			if e.charge < 0.05: say("flat", "Battery %d%%. Dead in the water soon. The yard can tow her in." % int(e.charge * 100.0), "bad", 120.0)
+			elif e.charge < 0.25 and e.flow > 0.0: say("low", "Battery %d%%. Turn for home.%s" % [int(e.charge * 100.0), " Good for about %d m." % (roundi(far / 50.0) * 50) if far > 50.0 else ""], "warn", 300.0)
 	if _dock and _dock.partner() == null: _let_go()
 	_run_valves(dt); _guard_pools(dt); _sweep()
 	for d in _drills: d.trigger = drilling and has_power() and not clamped
@@ -454,14 +459,14 @@ func _run_valves(dt: float) -> void:
 	var dead := 0.03 + 0.03 * cap
 	if absf(_dv) > dead: _valving = true
 	elif absf(_dv) < dead * 0.35: _valving = false
-	var lean := Vector2(_com.x - _cob.x, _com.z - _cob.z)
+	var lean := Vector2(_com.x - _cob.x, _com.z - _cob.z); var blown := not _tanks.any(func(t: Ballast) -> bool: return t.can_blow())
 	for t in _tanks:
 		if not _valving: t.valve = 0.0; continue
 		var share := 1.0; var side := Vector2(_mid(t).x - _cob.x, _mid(t).z - _cob.z)
 		if lean.length() > 0.03 and side.length() > 0.3:              # empty the heavy side first, fill the light side first
 			share = clampf(1.0 - lean.normalized().dot(side.normalized()) * signf(_dv) * minf(1.0, lean.length() * 6.0), 0.0, 1.0)
-		t.valve = clampf(-_dv / maxf(0.3 * _tanks.size(), 0.1), -1.0, 1.0) * share * quiet
-	if _dv < -dead * 2.0 and _tanks.all(func(t: Ballast) -> bool: return not t.can_blow()) and not _tanks.is_empty() and (pilot or player_aboard()): say("air", "No air to blow the ballast with.", "warn", 25.0)
+		t.valve = clampf(-_dv / maxf(0.3 * _tanks.size(), 0.1), -0.25 if blown else -1.0, 1.0) * share * quiet        # what the pumps cannot get out again is not let in
+	if _dv < -dead * 2.0 and _tanks.all(func(t: Ballast) -> bool: return not t.can_blow()) and not _tanks.is_empty() and (pilot or player_aboard()): say("air", "Out of ballast air. The pumps lift her, slowly.", "warn", 120.0)
 
 ## Blows every tank by hand. Works without power as long as there is air.
 func emergency_blow() -> void:
@@ -678,7 +683,8 @@ func _drive(dt: float, c: Vector3) -> void:
 		up_cap += e.dev.rated(e.push.y > 0.0); down_cap += e.dev.rated(e.push.y < 0.0)
 	var lift_ask := stick.y * most; var lean := Vector2.ZERO; var side := _fwd.cross(Vector3.UP)
 	if bool(setting("depth_hold", true)):
-		var vy := velocity.y; var rate := HEAVE * (1.5 if boost else (0.5 if quiet else 1.0)); var goal := stick.y * rate
+		var vy := velocity.y; var alone := up_cap + down_cap <= 0.0                     # on ballast alone every shove costs air: go gently
+		var rate := HEAVE * (1.5 if boost else (0.5 if quiet else 1.0)) * (0.65 if alone else 1.0); var goal := stick.y * rate
 		if absf(stick.y) > 0.05: _diving = 7.0
 		_diving -= dt
 		if _diving > 0.0:
@@ -688,7 +694,7 @@ func _drive(dt: float, c: Vector3) -> void:
 		hold_y = minf(hold_y, _com.y - _hi.y + 0.7)
 		if grounded and hold_y < c.y: hold_y = c.y; goal = maxf(goal, 0.0)
 		var mv := mass + 0.8 * _vol * Defs.RHO
-		var pull := mv * clampf((goal - vy) * 0.8, -0.45, 0.45) + 0.5 * Defs.RHO * CD.y * _area.y * goal * absf(goal)
+		var pull := mv * clampf((goal - vy) * 0.8, -0.2 if alone else -0.45, 0.2 if alone else 0.45) + 0.5 * Defs.RHO * CD.y * _area.y * goal * absf(goal)
 		var rest := pull - balance; var cap := up_cap if rest > 0.0 else down_cap
 		lift_ask = clampf(rest / cap, -1.0, 1.0) * maxf(most, 0.5) if cap > 0.0 else 0.0
 		_dv = (balance - (pull - clampf(pull, -0.7 * down_cap, 0.7 * up_cap))) / (Defs.RHO_G * 1000.0)
@@ -869,6 +875,7 @@ func clamp_to(marker: int) -> void:
 func haul(to: Transform3D, marker: int) -> void: _haul_to = to; _haul_from = structure.xform; _haul_t = 0.0; keel = marker; clamped = true; stick = Vector3.ZERO
 func launch() -> void:
 	clamped = false; keel = 0; _dirty = true; survey(); _weigh(); _read_pose(); hold_heading = heading(); _anchor = Vector3.INF
+	if helm: helm.settings.heading = roundf(rad_to_deg(hold_heading)); helm.settings.depth = clampf(roundf(depth()), 1.0, 1000.0)
 	Events.built.emit("sub", structure.name, structure)
 	Sfx.play("creak_2", structure.xform.origin)
 

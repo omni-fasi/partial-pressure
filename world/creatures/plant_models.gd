@@ -305,13 +305,11 @@ static func _glass_reef() -> Dictionary:
 
 ## Plumed anemone: a white column with a crown of fine feathery tentacles in lobes.
 static func _plume() -> Dictionary:
-	var k := Org.new(); var h := 0.42
-	k.vase(PackedVector2Array([Vector2(0.075, -0.04), Vector2(0.060, 0.05), Vector2(0.052, h * 0.6), Vector2(0.060, h * 0.85), Vector2(0.078, h * 0.95), Vector2(0.050, h), Vector2(0.0, h * 0.97)]), Vector3.ZERO, 16,
+	var k := Org.new(); var h := 0.26
+	k.vase(PackedVector2Array([Vector2(0.115, -0.04), Vector2(0.088, 0.04), Vector2(0.068, h * 0.55), Vector2(0.072, h * 0.85), Vector2(0.092, h * 0.95), Vector2(0.050, h), Vector2(0.0, h * 0.97)]), Vector3.ZERO, 16,
 		func(t: float, u: float, _p: Vector3) -> Color: return Color(0.90, 0.86, 0.78).lerp(Color(0.97, 0.94, 0.88), t).darkened(0.06 * sin(u * TAU * 12.0)), {"f1": 0.85})
-	for lobe in 5:
-		var la := TAU * lobe / 5.0; var lo := _v(cos(la), 0, sin(la))
-		for i in 16:
-			var a := la + (i / 15.0 - 0.5) * 1.1; var o := _v(cos(a), 0, sin(a)); var ln := 0.07 + 0.05 * _r.randf(); var p := lo * 0.05 + o * 0.02 + _v(0, h * 0.97, 0); var b0 := k.verts.size()
-			k.tube(PackedVector3Array([p, p + o * ln * 0.5 + _v(0, ln * 0.6, 0), p + o * ln * 1.1 + _v(0, ln * 0.7, 0)]), 0.003, 0.0012, Color(0.96, 0.93, 0.88), Color(1.0, 0.98, 0.94), {"seg": 3, "f0": 0.85, "f1": 1.0})
-			for q in range(b0, k.verts.size()): k.uv2s[q].y = (k.uv2s[q].x - 0.85) * 2.0
+	for i in 84:                                                               # a full round head: in lobes it looked like a hand on an arm
+		var a := i * 2.39996; var f := sqrt((i + 0.5) / 84.0); var o := _v(cos(a), 0, sin(a)); var ln := 0.13 + 0.05 * _r.randf(); var p := o * 0.066 * f + _v(0, h * 0.97, 0); var b0 := k.verts.size()
+		k.tube(PackedVector3Array([p, p + o * ln * 0.55 * f + _v(0, ln * 0.55, 0), p + o * ln * 1.1 * f + _v(0, ln * (1.0 - 0.8 * f * f), 0)]), 0.0052, 0.0026, Color(0.96, 0.93, 0.88), Color(1.0, 0.98, 0.94), {"seg": 3, "f0": 0.85, "f1": 1.0})
+		for q in range(b0, k.verts.size()): k.uv2s[q].y = (k.uv2s[q].x - 0.85) * 2.0
 	return _pack(k, h + 0.1, _mat({"lean": 0.06, "wave": 0.06, "wave_len": 3.0, "stream": 0.08, "tint_a": Color(1.0, 0.97, 0.92), "tint_b": Color(1.0, 0.88, 0.80), "through": 0.6, "rough": 0.5, "shy": 0.10, "mottle": 0.15, "fade_from": 40.0, "fade_to": 52.0}))

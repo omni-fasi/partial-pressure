@@ -59,6 +59,8 @@ static func power_reason(d: Device, st: String) -> String:
 		if d.port_type(i) != Defs.NET_POWER: continue
 		var n := d.net(i)
 		if n == null or n.lines.is_empty(): return "Run a cable from its power socket to your circuit."
+		if n.overload > 1.0: return "The cable carries %s and no more. Run heavy cable, or run fewer machines at once." % Fmt.watts(n.capacity())
+		if n.sparing and d.priority == 2: return "What is left in the battery is kept for the air and the lamps. Make more power, or wait for the tide."
 		if n.supply + maxf(n.battery_flow, 0.0) < 1.0: return "Nothing feeds this circuit right now%s." % (" and its batteries are flat" if n.stored_max > 0.0 else ". It has no battery")
 		return "The circuit wants %s and gets %s. Make more power, or let something else go first." % [Fmt.watts(n.demand), Fmt.watts(n.delivered)]
 	return "" if st != "" else ""

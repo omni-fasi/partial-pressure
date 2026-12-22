@@ -6,6 +6,8 @@ const IconView := preload("res://ui/widgets/icon_view.gd")
 const CostRow := preload("res://ui/widgets/cost_row.gd")
 const CostLine := preload("res://ui/widgets/cost_line.gd")
 const KEEP_FIRST := 2                      ## how many a new line of "Keep in stock" asks for
+const ROW := 62.0                          ## a line of the recipe list with its gap
+const ROWS := 8
 const Grid := preload("res://ui/widgets/slot_grid.gd")
 const ListRow := preload("res://ui/widgets/list_row.gd")
 const Progress := preload("res://data/items/progress.gd")
@@ -30,7 +32,7 @@ var _keep: VBoxContainer                   ## only on fabricators
 var _keep_sig := ""
 var _take: Button
 
-func _init() -> void: super(); min_size = Vector2(1300, 860)
+func _init() -> void: super(); min_size = Vector2(1320, 0); tall = 860.0
 
 func _build() -> void:
 	content.add_child(status_block())
@@ -41,7 +43,7 @@ func _build() -> void:
 	_search.text_submitted.connect(func(_t: String) -> void: _first())
 	_only = CheckBox.new(); _only.text = "Only what I can make now"; _only.add_theme_font_size_override("font_size", 18); _only.toggled.connect(func(_on: bool) -> void: _filter()); a.add_child(_only)
 	var lh := UITheme.hbox(8); a.add_child(lh); var lt := UITheme.label("Recipe", "body", 15, UITheme.INK_DIM); lt.size_flags_horizontal = Control.SIZE_EXPAND_FILL; lh.add_child(lt); lh.add_child(UITheme.label("Can make", "body", 15, UITheme.INK_DIM)); var sp := Control.new(); sp.custom_minimum_size.x = 14; lh.add_child(sp)
-	_list = UITheme.vbox(3); a.add_child(UITheme.scroll(_list)); _none = UITheme.text("Nothing matches.", 16, UITheme.INK_DIM); _list.add_child(_none)
+	_list = UITheme.vbox(2); a.add_child(UITheme.fit(_list, ROW * ROWS, ROW, 2.0)); _none = UITheme.text("Nothing matches.", 16, UITheme.INK_DIM); _list.add_child(_none)
 	for id in _sorted(): _add_entry(id, true)
 	for id in _locked(): _add_entry(id, false)
 	# the chosen one
@@ -50,7 +52,7 @@ func _build() -> void:
 	# queue and tray
 	var c := UITheme.vbox(8); c.custom_minimum_size.x = 340; cols.add_child(c)
 	var qh := UITheme.hbox(8); c.add_child(qh); qh.add_child(UITheme.heading("Queue")); _queue_head = UITheme.label("", "body", 16, UITheme.INK_DIM); _queue_head.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _queue_head.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; qh.add_child(_queue_head)
-	_queue = UITheme.vbox(6); c.add_child(UITheme.scroll(_queue))
+	_queue = UITheme.vbox(6); var qs := UITheme.scroll(_queue); qs.custom_minimum_size.y = 118; c.add_child(qs)
 	if device.has_method("set_keep") and device.station() == "fabricator": c.add_child(UITheme.heading("Keep in stock")); _keep = UITheme.vbox(5); c.add_child(_keep)
 	var th := UITheme.hbox(8); c.add_child(th); var t := UITheme.heading("Tray"); t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; th.add_child(t)
 	_take = UITheme.button("Take all", _take_all); th.add_child(_take)
@@ -99,7 +101,7 @@ func _select(id: String) -> void:
 	var v := UITheme.vbox(4); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v.alignment = BoxContainer.ALIGNMENT_CENTER; h.add_child(v); v.add_child(UITheme.text(it.get("name", main), 28, UITheme.INK, "head"))
 	v.add_child(UITheme.text(it.get("desc", ""), 16, UITheme.INK))
 	var makes := []
-	for o: String in r.out: makes.append(Registry.item_name(o).to_lower() + (" × %d" % int(r.out[o]) if int(r.out[o]) > 1 else ""))
+	for o: String in r.out: makes.append(Fmt.low(Registry.item_name(o)) + (" × %d" % int(r.out[o]) if int(r.out[o]) > 1 else ""))
 	_detail.add_child(UITheme.text("Makes %s in %s at full power." % [" and ".join(PackedStringArray(makes)), _secs(device.duration(id))], 16, UITheme.INK_DIM))
 	_detail.add_child(UITheme.rule())
 	var ch := UITheme.hbox(8); _detail.add_child(ch); ch.add_child(UITheme.label("Needs", "head", 20)); var src := UITheme.label("have / need", "body", 15, UITheme.INK_DIM); ch.add_child(src)
@@ -122,7 +124,7 @@ static func _secs(s: float) -> String: return "%d s" % roundi(s) if s < 90.0 els
 func _better(tier: int) -> String:
 	for id: String in Registry.devices:
 		var d: Dictionary = Registry.devices[id]
-		if d.get("station", "") == device.station() and int(d.get("station_tier", 0)) >= tier: return String(d.name).to_lower()
+		if d.get("station", "") == device.station() and int(d.get("station_tier", 0)) >= tier: return Fmt.low(d.name)
 	return "better machine"
 
 func _refresh_detail() -> void:
@@ -184,7 +186,7 @@ func _show_keep() -> void:
 		for step in [-1, 0, 1]:
 			if step == 0: var l := UITheme.label(str(n), "bold", 22); l.custom_minimum_size.x = 28; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; row.box.add_child(l); continue
 			var b := UITheme.button("-" if step < 0 else "+", func() -> void: device.set_keep(i, id, n + step); Sfx.play("ui_click"); _show_keep.call_deferred(), "normal", ("Stop keeping it" if n == 1 else "Keep one less") if step < 0 else "Keep one more"); b.custom_minimum_size.x = 38; row.box.add_child(b)
-	if can: _keep.add_child(UITheme.button("Keep %s" % Registry.item_name(out_id(_chosen)).to_lower(), func() -> void: device.set_keep(lines.size(), _chosen, KEEP_FIRST); Sfx.play("ui_good"); _show_keep.call_deferred(), "normal", "Makes more by itself, from the lockers, whenever there are fewer than you ask for"))
+	if can: _keep.add_child(UITheme.button("Keep %s" % Fmt.low(Registry.item_name(out_id(_chosen))), func() -> void: device.set_keep(lines.size(), _chosen, KEEP_FIRST); Sfx.play("ui_good"); _show_keep.call_deferred(), "normal", "Makes more by itself, from the lockers, whenever there are fewer than you ask for"))
 	elif lines.is_empty(): _keep.add_child(UITheme.text("Choose a part first.", 18, UITheme.INK_DIM))
 func _keep_have(l: Label, line: Dictionary) -> void:
 	var n := Stores.count(null, stock.stores, out_id(line.id)); l.text = "%d in store" % n; l.add_theme_color_override("font_color", UITheme.INK if n >= int(line.n) else UITheme.INK_WARN)
@@ -215,12 +217,12 @@ class Entry extends PanelContainer:
 	static var _s := {}
 	var _id_ := ""
 	func setup(id: String, item: String, n: int, need: Dictionary, available: bool) -> void:
-		_id_ = id; open_ = available; focus_mode = Control.FOCUS_ALL; var h := UITheme.hbox(11); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(h)
+		_id_ = id; open_ = available; focus_mode = Control.FOCUS_ALL; custom_minimum_size.y = ROW - 2.0; var h := UITheme.hbox(11); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(h)
 		var ic := IconView.make("item", item, 42); ic.fade = 1.0 if available else 0.4; h.add_child(ic)
 		var v := UITheme.vbox(0); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v.alignment = BoxContainer.ALIGNMENT_CENTER; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(v)
 		_name = UITheme.label(Registry.item_name(item) + (" × %d" % n if n > 1 else ""), "body", 17); v.add_child(_name)
 		_need = UITheme.label("", "body", 18, UITheme.INK_DIM); _need.visible = false; v.add_child(_need)
-		_line = CostLine.make(need); _line.fade = ic.fade; v.add_child(_line)
+		_line = CostLine.make(need, 26.0); _line.fade = ic.fade; v.add_child(_line)
 		_count = UITheme.label("", "mono", 16, UITheme.INK_OK); _count.tooltip_text = "How many you can make now"; h.add_child(_count)
 		mouse_entered.connect(func() -> void: _hot = true; _paint()); mouse_exited.connect(func() -> void: _hot = false; _paint()); focus_entered.connect(func() -> void: chosen.emit()); _paint()
 	## Locked by a blueprint: the line says so instead of listing the cost.

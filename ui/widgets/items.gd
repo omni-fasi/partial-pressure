@@ -124,7 +124,7 @@ static func facts(s: Dictionary) -> Array:
 	if d.has("power"): out.append(["Cutting power", "%.1f" % float(d.power), 0])
 	if d.has("part"):
 		var into := []
-		for id: String in Assembly.SPECS: if Assembly.slots(id).has(d.part): into.append(Registry.device(id).name.to_lower())
+		for id: String in Assembly.SPECS: if Assembly.slots(id).has(d.part): into.append(Fmt.low(Registry.device(id).name))
 		out.append(["Goes into", ", ".join(PackedStringArray(into.slice(0, 3))) + (" and more" if into.size() > 3 else ""), 0])
 		for m: String in d.mods: out.append([MODS.get(m, m.capitalize()), "%+d%%" % roundi((float(d.mods[m]) - 1.0) * 100.0), 0])
 		if d.get("heavy", false): out.append(["Weight", "Too heavy to swim with", 1])

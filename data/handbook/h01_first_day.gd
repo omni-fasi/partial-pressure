@@ -1,53 +1,54 @@
 extends RefCounted
-## First day: what to do with the first hour, the keys, and a room built and drained step by step.
+## First day: what to do with the first hour, the keys, and the first room step by step.
 static func data() -> Dictionary:
 	var o := {}
-	o["fd_hour"] = {"title": "The first hour", "cat": "First day", "order": 10, "links": ["fd_lander", "fd_keys", "fd_gas_clock", "fd_first_room", "fd_order", "co2_first"], "body": """You have one cylinder of air, a builder and a few minutes of thinking time. Use them.
+	o["fd_hour"] = {"title": "The first hour", "cat": "First day", "order": 10, "links": ["fd_lander", "fd_keys", "fd_gas_clock", "fd_first_room", "fd_order", "co2_first"], "body": """You wake in a small dry lander with air, a battery that lasts about half an hour, and a locker. The goal in the top left corner always says what to do next. This page is the same story in one piece.
 
-[b]What is going to happen.[/b] You will build a room on the seabed, pump the sea out of it, fill it with air and live in it. Everything that keeps you alive there is a machine, and every machine needs power. Power comes from the tide. The tide stops four times a day.
+[b]What you will do.[/b]
+[ol type=1]
+Read the air monitor, open the oxygen feed, put the helmet on and drop through the pool.
+Cut some iron and copper on the reef and smelt it.
+Put up a [url=dev_turbine_small]current turbine[/url]: a frame, two parts from the locker, a weld. Run a cable to the battery. Now the clock is off.
+Build a room against the lander and blow the water out of it. See [url=fd_first_room]your first room[/url].
+Make oxygen and lime of your own. After that nothing runs out.
+[/ol]
 
-[b]What kills beginners.[/b]
+[b]Take your time.[/b] The room keeps you alive as long as the battery does, and the [url=dev_crank]crank[/url] on the wall works for as long as you turn it. Everything you build can be taken apart again for all it cost, so try things.
+
+[b]What goes wrong for beginners.[/b]
 [ul]
-Carbon dioxide. Not oxygen. See [url=co2_first]CO2 first[/url].
-Swimming too deep on air. See [url=narcosis]narcosis[/url].
-Surfacing too fast after a long time deep. See [url=bends]the bends[/url].
-Building a room and flooding it by taking out the wrong wall.
-Leaving hydrogen in the room. See [url=hydrogen]hydrogen[/url].
+Swimming with the helmet open. {key:helmet} closes it.
+Staying out until the cylinder is empty. The suit says when to turn back. See [url=fd_gas_clock]your gas clock[/url].
+Going up fast after a long time down. See [url=bends]the bends[/url].
+Stale air. CO2 gets you before the oxygen runs out. See [url=co2_first]CO2 first[/url].
+Hydrogen left in a room. See [url=hydrogen]hydrogen[/url].
 [/ul]
 
-[b]What to do now.[/b]
-[ul]
-Read [url=fd_lander]the lander[/url] you wake up in, and [url=fd_gas_clock]your gas clock[/url]. They take a minute each.
-Stay on the shelf, shallower than 20 m, when you dive on air. The lander sits a little deeper, at about 24 m, which is why its room is not air.
-Mine iron, copper, sand and coral lime. Salvage helps.
-Follow [url=fd_order]what to build, in order[/url].
-[/ul]
+The handbook opens with {key:pda}, the journal with {key:journal}. Every machine has a Handbook button in its window."""}
+	o["fd_lander"] = {"title": "The lander", "cat": "First day", "order": 15, "links": ["fd_hour", "moon_pools", "dev_scrubber_lime", "dev_room_vent", "dev_battery_small", "dev_bottle_filler", "fd_order", "saturation", "bends"], "body": """Three cells on legs, open to the sea through a [url=moon_pools]moon pool[/url]. The seabed is at 24 m and the pool a little above it, so the room is at about 307 kPa, the same as the sea there. Dials write it as 3.07 bar: one bar is 100 kPa, about the air at the surface.
 
-The handbook opens with {key:pda}. Every machine you look at has a Handbook button in its window."""}
-	o["fd_lander"] = {"title": "The lander", "cat": "First day", "order": 15, "links": ["fd_hour", "moon_pools", "dev_scrubber_lime", "dev_room_vent", "dev_battery_small", "dev_bottle_filler", "fd_order", "saturation", "bends"], "body": """You start in the lander: three cells on legs, open to the sea through a [url=moon_pools]moon pool[/url], at the sea's pressure. At 24 m that is 343 kPa. Your air monitor is on the long wall above the battery. Read it first.
-
-[b]The room gas is not air.[/b] Air at 343 kPa would hold 72 kPa of oxygen and 271 of nitrogen. The lander holds 35 kPa of oxygen, 180 of nitrogen and the rest helium: about 10% oxygen, 53% nitrogen and 37% helium. That is fine to breathe at this depth, and it is not breathable at the surface.
+[b]The room gas is not air.[/b] Air at 307 kPa would hold 65 kPa of oxygen, and above 50 the lungs slowly burn. The lander holds 35 kPa of oxygen, 180 of nitrogen and helium for the rest, a little under a third. It is fine down here. It is not enough oxygen for the surface.
 
 [b]What is aboard.[/b]
 [ul]
-A [url=dev_scrubber_lime]lime scrubber[/url] with three cartridges: one in use, two spare. About 270 mol of CO2, about eight hours for one person at rest.
-A tank of pure oxygen on a [url=dev_gas_regulator]regulator[/url], and an [url=dev_room_vent]active vent[/url] in Hold oxygen mode that keeps the room at 35 kPa of oxygen.
-A small [url=dev_battery_small]battery[/url]: about 35 minutes of the lander idling at normal difficulty, less while the smelter works. It is the clock. A [url=dev_crank]crank[/url] on the wall makes 250 W when everything else is off.
-A lamp, a [url=dev_fabricator]fabricator[/url], an [url=dev_smelter]arc smelter[/url] and a locker.
-A [url=dev_bottle_filler]bottle station[/url] that fills cylinders from the room itself, so what you carry out is the same gas you breathe in: a mix that is good from about 5 m to about 125 m, clear headed to about 50 m.
+An air monitor on the long wall. Read it first.
+A tank of pure oxygen on a [url=dev_gas_regulator]regulator[/url]. An [url=dev_room_vent]active vent[/url] by the pool feeds it into the room and holds 35 kPa.
+A [url=dev_scrubber_lime]lime scrubber[/url] against CO2, with spare cartridges.
+A small [url=dev_battery_small]battery[/url]: about half an hour of lamp and scrubber, less while the smelter works. A [url=dev_crank]crank[/url] for when it is empty.
+A [url=dev_fabricator]fabricator[/url] and an [url=dev_smelter]arc smelter[/url].
+A [url=dev_bottle_filler]bottle station[/url]. It fills cylinders from the room, so you dive on the gas you live in: good from about 5 m down, and clear headed to about 50 m.
+Locker 04, with metal, wire, pipe, a rotor and a motor for the first turbine, food, water, a medkit and flares.
 [/ul]
 
-The locker holds steel plate, copper wire, pipe, a few parts, soda lime, rations, water, a medkit and flares: enough for a turbine and a cable to it. After that you mine.
+[b]The locker pays.[/b] The builder and the machines take what they need from lockers within 25 m, so there is no need to carry metal about. {key:alt_interact} on a locker puts away everything that is not on the hotbar.
 
-[b]First steps.[/b] Put the helmet on before you drop through the pool. Cut ore on the reef, smelt it, build a [url=dev_turbine_small]turbine[/url] and cable it to the battery. Then a room of your own: see [url=fd_order]what to build, in order[/url].
-
-[b]Staying long.[/b] The lander is at ambient pressure, so after a few days your body is full of its gas. Swimming up from here is a decompression. See [url=saturation]living at depth[/url] and [url=bends]the bends[/url]."""}
+[b]Staying long.[/b] After a few days at this pressure your body is full of the gas, and swimming up becomes a decompression. See [url=saturation]living at depth[/url] and [url=bends]the bends[/url]."""}
 	o["fd_keys"] = {"title": "Keys and tools", "cat": "First day", "order": 20, "links": ["fd_hour", "fd_gas_clock", "building_rules"], "body": """Move with {key:move_forward}, {key:move_left}, {key:move_back}, {key:move_right}. {key:jump} swims up, {key:crouch} swims down, {key:sprint} swims harder and uses more gas.
 
 [table=2]
 [cell][b]Key[/b]   [/cell][cell][b]What it does[/b][/cell]
 [cell]{key:interact}   [/cell][cell]Use the thing you are looking at. Open a door, work a crank, open a window.[/cell]
-[cell]{key:alt_interact}   [/cell][cell]The other use. Usually details, or load fuel.[/cell]
+[cell]{key:alt_interact}   [/cell][cell]The other use. Load fuel, put pockets away in a locker. With hull plate in the builder: a whole room at once.[/cell]
 [cell]{key:build_menu}   [/cell][cell]Build menu.[/cell]
 [cell]{key:rotate}   [/cell][cell]Rotate the part you are placing.[/cell]
 [cell]{key:inventory}   [/cell][cell]Inventory. Slots 1 to 8 are the hotbar.[/cell]
@@ -56,6 +57,7 @@ The locker holds steel plate, copper wire, pipe, a few parts, soda lime, rations
 [cell]{key:flashlight}   [/cell][cell]Lamp.[/cell]
 [cell]{key:map}   [/cell][cell]Sonar map, once you have a sonar station.[/cell]
 [cell]{key:overlay}   [/cell][cell]Systems overlay: pipes, cables and gas at a glance.[/cell]
+[cell]{key:journal}   [/cell][cell]Journal: the goal, places, plans and logs.[/cell]
 [cell]{key:pda}   [/cell][cell]This handbook.[/cell]
 [cell]{key:quicksave}   [/cell][cell]Quick save.[/cell]
 [/table]
@@ -79,27 +81,27 @@ Gas is used at ambient pressure. Ten metres down you breathe twice as much gas p
 The suit warns when the gas is getting short and says how many minutes are left. Believe it. Turn back at two thirds of what you started with, not at empty. Swimming back up against a current takes more than swimming down did.
 
 A bottle station refills a cylinder from a pipe. A spare cylinder in the second slot costs nothing to carry."""}
-	o["fd_first_room"] = {"title": "Seal and drain your first room", "cat": "First day", "order": 40, "links": ["fd_order", "dev_bilge_pump", "dev_room_vent", "dev_wall_monitor", "dev_snorkel_buoy", "moon_pools", "panel_hull", "panel_door", "em_flooding"], "body": """Build a sealed room, pump it dry, fill it with air. Eight steps. Do them in order.
+	o["fd_first_room"] = {"title": "Seal and drain your first room", "cat": "First day", "order": 40, "links": ["fd_order", "dev_bilge_pump", "dev_room_vent", "dev_wall_monitor", "dev_snorkel_buoy", "moon_pools", "panel_hull", "panel_door", "em_flooding"], "body": """Build a box against the lander, give the water a way out, and blow air in. The goal takes you through it one piece at a time. This is the whole of it.
 
-[b]1. Pick the spot.[/b] Flat seabed in 10 to 40 m. A room is made of 2.5 m cells. Start with two cells side by side, 5 m by 2.5 m by 2.5 m, about 31 m3 of air.
+[b]1. The box.[/b] Pick steel hull plate in the build menu and press {key:alt_interact} for a whole room. Drag two cells out from the window at the lander's pool end. The room seals by itself when the last face is closed, and it is full of sea water. That is right.
 
-[b]2. Close every face.[/b] Hull plates on the floor, the ceiling and all sides. Put one [url=panel_door]pressure door[/url] where you will walk in. Keep it shut. The room seals by itself the moment the last face is closed.
+[b]2. The door.[/b] Put a [url=panel_door]pressure door[/url] where the window was. Keep it shut until the room is dry: opening it now floods the lander. If that happens, go on with the steps below. The same air pushes the water out of both.
 
-[b]3. The room is now full of sea water.[/b] That is correct. A newly sealed room starts flooded. It is a sealed bottle of water at the pressure of the sea.
+[b]3. A way out for the water.[/b] Swap one floor plate for a [url=panel_hatch]hatch[/url] and open it. Air rises, water leaves through the floor. It is a [url=moon_pools]moon pool[/url] with a lid.
 
-[b]4. Power.[/b] Put a [url=dev_turbine_small]current turbine[/url] in open water and a [url=dev_battery_small]battery[/url] anywhere. Run power cable to the room. Machines inside the room cannot work while their own spot is under water.
+[b]4. The vent.[/b] Swim in through the hatch and hang an [url=dev_room_vent]active vent[/url] high on a wall. Run a power cable to it. Hung in a flooded room it is already set to Fill room, a little above the pressure of the sea.
 
-[b]5. Air.[/b] Gas has to come from somewhere. Put a [url=dev_snorkel_buoy]surface buoy[/url] outside (it gives real air down to 45 m), or fill a [url=dev_tank_gas]gas tank[/url] from your cylinders. Run a gas pipe into the room to a [url=dev_room_vent]active vent[/url] on the wall. Set its mode to Fill room and its target to 101 kPa.
+[b]5. The air.[/b] Stand a [url=dev_snorkel_buoy]surface buoy[/url] on the seabed outside, no deeper than 45 m. Run a gas pipe from it to the vent, and a power cable to it as well.
 
-[b]6. Pump.[/b] A [url=dev_bilge_pump]bilge pump[/url] on the floor throws the water overboard. It only reaches water above its foot, so stand it on the floor. Draining a room full of water pulls its pressure down towards nothing. The vent has to put air in as fast as the pump takes water out. Watch the monitor.
+[b]6. Wait.[/b] Two cells are dry in about four minutes at 20 m. A buoy gives nothing in a storm.
 
-[b]7. Check.[/b] Hang an [url=dev_wall_monitor]air monitor[/url]. It says Breathable when the oxygen is 16 to 50 kPa, CO2 under 1 kPa and the floor is dry. Wait for that word.
+[b]7. Make it breathable.[/b] This deep, plain air holds too much oxygen. Switch the vent off, then open the door to the lander. The two airs mix, and the lander's scrubber and oxygen feed look after both rooms.
 
-[b]8. Walk in.[/b] The inside is at 101 kPa and the sea outside is at 200 to 500. The door will hold 900 kPa of difference, about 89 m. If you went deeper than 55 m the steel hull plates will not, so read [url=hull_ratings]hull ratings[/url] first.
+[b]Quicker.[/b] The build menu has a Dry room under Ready-made. It costs the same materials and comes with a door, a lamp and a vent, already cabled. It comes dry, with good air in it, and joins the base by its own door.
 
-[b]If something is wrong.[/b] Water coming in as fast as it goes out means a leak: look for a plate that creaks. Pressure that will not rise means the vent is starved. Read [url=em_not_working]why is my machine not working[/url].
+[b]One atmosphere instead.[/b] A room can also be held at the 101 kPa of the surface: no bends, plain air is right, but the hull carries the whole sea. Leave the hatch shut and use a [url=dev_bilge_pump]bilge pump[/url] on the floor, with the vent on Fill room to 1.01 bar. Steel plate does that down to 55 m. Read [url=one_atm_vs_ambient]one atmosphere or ambient[/url] and [url=hull_ratings]hull ratings[/url] first.
 
-[b]The other way.[/b] A moon pool lets you leave the floor open and skips the pump. See [url=moon_pools]moon pools[/url]. It costs you your choice of pressure."""}
+[b]If it stays wet.[/b] Look at the vent: its window says what it is missing. See [url=em_not_working]why is my machine not working[/url]."""}
 	o["fd_day"] = {"title": "Days, tides and sleeping", "cat": "First day", "order": 50, "links": ["tides", "dev_bed", "power_budget"], "body": """One day is 24 minutes. Sunrise to sunrise.
 
 [b]The tide turns every 350 seconds.[/b] Flood, slack, ebb, slack. That is about four slack waters a day. At slack the current falls to a third and a turbine makes almost nothing for a minute or two. A battery carries you through. See [url=tides]tides and slack water[/url].
@@ -109,35 +111,30 @@ A bottle station refills a cylinder from a pipe. A spare cylinder in the second 
 [b]Storms.[/b] They are forecast minutes ahead. Below 45 m the swell is not felt. A surface buoy gives no air in a storm.
 
 [b]Light.[/b] Light halves every 38 m. Below 100 m it is dark. Light mats give nothing below about 70 m."""}
-	o["fd_order"] = {"title": "What to build, in order", "cat": "First day", "order": 60, "links": ["fd_first_room", "dev_electrolyzer", "dev_scrubber_lime", "dev_wall_monitor", "dev_alarm", "dev_crank", "power_budget"], "body": """An order that works. Do not skip the boring parts.
+	o["fd_order"] = {"title": "What to build, in order", "cat": "First day", "order": 60, "links": ["fd_first_room", "dev_electrolyzer", "dev_scrubber_lime", "dev_wall_monitor", "dev_alarm", "dev_crank", "power_budget"], "body": """An order that works, and what the goals follow.
 
-[b]Ahead of anything.[/b]
+[b]First hour.[/b]
 [ul]
-A [url=dev_crank]crank[/url]. It is cheap. It is the thing you reach for when everything else is off.
-A [url=dev_wall_monitor]monitor[/url] and an [url=dev_alarm]alarm[/url] in every room you sleep in.
+A [url=dev_turbine_small]turbine[/url] on the lander's battery.
+A two-cell room. See [url=fd_first_room]your first room[/url].
+An [url=dev_electrolyzer]electrolyser[/url] with both outlets piped, so the hydrogen never meets the room.
+A [url=dev_chem_bench]chemistry bench[/url] for lime cartridges.
 [/ul]
 
-[b]Day one.[/b]
+[b]Then, in comfort.[/b]
 [ul]
-A two-cell room. See [url=fd_first_room]seal and drain your first room[/url].
-A [url=dev_turbine_small]turbine[/url] and a [url=dev_battery_small]battery[/url].
-A [url=dev_scrubber_lime]lime scrubber[/url] and spare cartridges. CO2 is the first thing to kill you.
-A [url=dev_electrolyzer]electrolyser[/url] with its outlets piped, so the hydrogen never meets the room.
+A [url=dev_wall_monitor]monitor[/url] and an [url=dev_alarm]alarm[/url] in the room you sleep in, and a [url=dev_bed]bunk[/url].
+A [url=dev_desalinator]desalinator[/url] and a water tank. The lander's bottles do not last.
+A [url=dev_galley]galley[/url] and a second [url=dev_locker]locker[/url].
+A second [url=dev_battery_small]battery[/url]. The tide stops four times a day.
 [/ul]
 
-[b]Day two.[/b]
+[b]Before going deep.[/b]
 [ul]
-A [url=dev_fabricator]fabricator[/url], a [url=dev_smelter]smelter[/url] and a [url=dev_chem_bench]chemistry bench[/url].
-A [url=dev_desalinator]desalinator[/url] and a water tank. You need water as much as air.
-A [url=dev_galley]galley[/url] and a [url=dev_locker]locker[/url].
-[/ul]
-
-[b]Week one.[/b]
-[ul]
-A [url=dev_bottle_filler]bottle station[/url] and a gas mixer. Trimix gets you past 60 m. See [url=trimix]trimix[/url].
+A gas mixer. Trimix gets you past 60 m. See [url=trimix]trimix[/url].
 A [url=dev_logic_chip]logic controller[/url] that runs the scrubbers only when the air is stale.
 A second power source that does not depend on the tide.
 [/ul]
 
-Then go deeper. Titanium starts on the slope, at about 60 m."""}
+Titanium starts on the slope, at about 60 m."""}
 	return o

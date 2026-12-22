@@ -95,12 +95,12 @@ func _offer(s: Structure, spot: Dictionary, r: Array, input: Dictionary, dt: flo
 	if state == OK and not b.can_pay(frame): state = BAD; why = b.missing(frame)
 	elif state == OK and quick and not can_all: state = WARN; why = b.missing(all.pay) + " to build it whole."
 	if r[2] != "": lines.append(r[2])
-	var own: Array = (all.parts as Array).filter(func(p: String) -> bool: return p != Assembly.standard(Assembly.part_type(p)))
+	var own: String = b.treasure(id)
 	if quick: lines.append_array([key("primary", "Build it whole"), key("primary", "Hold: just the frame")])
 	else:
 		lines.append("Parts: %s." % _parts_text())
 		lines.append(key("primary", "Place the frame")); lines.append(key("primary", "Hold: build it whole") if can_all else "Whole: %s." % b.missing(all.pay).to_lower())
-	if not own.is_empty() and can_all: lines.append("Built whole it takes your %s." % Registry.item_name(own[0]).to_lower())
+	if own != "": lines.append("Your %s stays out of it. Fit it by hand, or swap it in later." % Registry.item_name(own).to_lower())
 	lines.append_array([key("rotate", "Turn"), key("secondary", "Put away")])
 	var act := 0                                                                     # 1 a click, 2 a hold
 	if _press < 0.0:
@@ -161,9 +161,9 @@ func _snap(v: float) -> float: return snappedf(v, SNAP)
 static func _facing(look: Vector3) -> int: return posmod(roundi(atan2(-look.x, -look.z) / (PI * 0.5)), 4)
 
 func _on_floor(s: Structure, p: Vector3, n: Vector3, cell: Vector3i, look: Vector3) -> Dictionary:
-	var q := _facing(look)
+	var q := _facing(look); var against := -1
 	if absf(n.y) < 0.5:                                         # looking at a wall: stand against it
-		q = posmod(roundi(atan2(n.x, n.z) / (PI * 0.5)), 4); p += n * (_size.z * 0.5 + 0.1)
+		q = posmod(roundi(atan2(n.x, n.z) / (PI * 0.5)), 4); p += n * (_size.z * 0.5 + 0.1); against = 0 if absf(n.x) > 0.5 else 2
 	elif n.y < 0.0: return {"why": "Goes on the floor."}
 	while not _floor_at(s, cell) and cell.y > -64:               # drop down to the next deck, three storeys at most
 		cell.y -= 1
@@ -177,6 +177,7 @@ func _on_floor(s: Structure, p: Vector3, n: Vector3, cell: Vector3i, look: Vecto
 		var r := _room_along(s, c + Vector3(0, minf(_size.y * 0.5, 1.2), 0), ax, ext, back[ax])
 		if r.y - r.x < ext[ax] - 0.005: return {"why": "Too big for this corner."}
 		c[ax] = clampf(c[ax], r.x + ext[ax] * 0.5, r.y - ext[ax] * 0.5)
+		if ax == against: c[ax] = r.x + ext[ax] * 0.5 if n[ax] > 0.0 else r.y - ext[ax] * 0.5      # flush, not a hand off it
 	return {"xf": Transform3D(yaw, c)}
 static func _floor_at(s: Structure, c: Vector3i) -> bool: return s.panels.has(Vector4i(c.x, c.y - 1, c.z, 1))
 
@@ -292,7 +293,9 @@ func _hits_player(xf: Transform3D) -> bool:
 func _support(s: Structure, spot: Dictionary) -> String:
 	if spot.has("terrain"): return ""
 	var xf: Transform3D = spot.xf; var dock := String(_def.get("script", "")).ends_with("/dock.gd")
-	for u: float in [-0.5, 0.0, 0.5]: for v: float in [-0.5, 0.0, 0.5]:
+	var edge: Array[float] = [-0.5, 0.0, 0.5]
+	if _mount == "wall" and maxf(_size.x, _size.y) < 0.45: edge = [0.0]                  # a lamp hangs on one bolt: the rim of a window will do
+	for u in edge: for v in edge:
 		var o := Vector3(u * _size.x, v * _size.y, 0) * 0.94 if _mount == "wall" else Vector3(u * _size.x, 0, v * _size.z) * 0.94
 		var into := Vector3(0, 0, -1) if _mount == "wall" else (Vector3.UP if _mount == "ceiling" else Vector3.DOWN)
 		var p := xf * (o - into * 0.1); var k := Structure.face_key(Structure.cell_of(p), Vector3i((xf.basis * into).round())); var pan: Panel3 = s.panels.get(k)

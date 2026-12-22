@@ -7,6 +7,7 @@ const SIDE := 24.0
 const ENAMEL := preload("res://ui/shaders/enamel.gdshader")
 var window_title := "Window"
 var min_size := Vector2(720, 520)
+var tall := 0.0                    ## windows with pages: height of the longest one, so that all hang from the same line
 var pauses := false                 ## stop the game while open (menus only; machine windows keep time running)
 var esc_closes := true              ## false: Esc does nothing here (death screen, a running wait)
 var show_strip := true              ## leave room for the warning line at the bottom of the screen while this is open

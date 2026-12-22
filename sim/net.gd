@@ -17,7 +17,10 @@ var battery_flow := 0.0              ## + discharging, - charging
 var stored := 0.0                    ## J in batteries
 var stored_max := 0.0
 var satisfaction := 1.0
-var overload := 0.0                  ## seconds above cable capacity
+var overload := 0.0                  ## seconds the thinnest cable has held the circuit back, fades when it no longer does
+var sparing := false                 ## the batteries are down to KEEP and hold it for everything but First to go
+
+const KEEP := 0.05                   ## share of a base's batteries the workshop never gets: it is for the air and the lamps
 
 func pressure() -> float: return mix.pressure(volume)
 func partial(gas: int) -> float: return mix.partial(gas, volume)
@@ -29,7 +32,7 @@ func capacity() -> float:
 	return c
 
 func step_power(dt: float) -> void:
-	supply = 0.0; demand = 0.0; stored = 0.0; stored_max = 0.0
+	supply = 0.0; demand = 0.0; stored = 0.0; stored_max = 0.0; delivered = 0.0
 	var bats: Array[Device] = []
 	var groups: Array = [[], [], []]
 	for p in ports:
@@ -46,19 +49,24 @@ func step_power(dt: float) -> void:
 	for b in bats:
 		b_out += b.battery_max_out(dt); b_in += b.battery_max_in(dt)
 		stored += b.battery_stored(); stored_max += b.battery_capacity()
-	var avail := supply + b_out
+	# A cable carries what it can and no more: nothing burns, what goes first waits.
+	var most := capacity(); var avail := supply + b_out; var tight := avail > most and demand > most
+	avail = minf(avail, most); sparing = false
 	var left := avail
-	for g in groups:                 # priority 0 is served first
+	for k in 3:                      # priority 0 is served first
+		var g: Array = groups[k]
+		if g.is_empty(): continue
+		if k == 2 and b_out > 0.0 and stored <= stored_max * KEEP + b_out * dt and bats[0].structure.kind != "sub":
+			left = clampf(supply + maxf(0.0, stored - stored_max * KEEP) / dt - (avail - left), 0.0, left); sparing = true
 		var need := 0.0
 		for e in g: need += e[1]
 		var f := 1.0 if need <= left else (left / need if need > 0.0 else 1.0)
 		for e in g: e[0].set_powered(e[2], f)
-		left = maxf(0.0, left - need)
-	delivered = minf(demand, avail)
-	satisfaction = 1.0 if demand <= 0.0 else clampf(avail / demand, 0.0, 1.0)
+		delivered += minf(need, left); left = maxf(0.0, left - need)
+	satisfaction = 1.0 if demand <= 0.0 else clampf(delivered / demand, 0.0, 1.0)
 	var from_gen := minf(supply, delivered)
 	var from_bat := delivered - from_gen
-	var charge := minf(supply - from_gen, b_in)
+	var charge := minf(minf(supply - from_gen, b_in), most - delivered)
 	battery_flow = from_bat - charge
 	for b in bats:
 		if from_bat > 0.0 and b_out > 0.0: b.battery_apply(-from_bat * dt * b.battery_max_out(dt) / b_out)
@@ -66,4 +74,4 @@ func step_power(dt: float) -> void:
 	var used := from_gen + charge
 	var share := used / supply if supply > 0.0 else 0.0
 	for p in ports: if p[0].stage != 0: p[0].on_supply_used(p[1], share)
-	overload = overload + dt if from_gen + charge + from_bat > capacity() * 1.001 else maxf(0.0, overload - dt)
+	overload = minf(overload + dt, 5.0) if tight else maxf(0.0, overload - dt)

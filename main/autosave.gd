@@ -20,6 +20,9 @@ var _thumb_at := -100000
 func _init() -> void: process_mode = Node.PROCESS_MODE_PAUSABLE
 func _enter_tree() -> void: it = self
 func _exit_tree() -> void: if it == self: it = null
+## Closing the window is not a way to lose an hour.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and it == self and Game.state in [Game.State.PLAYING, Game.State.PAUSED] and is_instance_valid(Game.player) and Game.player.get("dead") != true: save("exit")
 func _ready() -> void:
 	Events.game_saving.connect(_on_saving)
 	Events.game_started.connect(_on_started)

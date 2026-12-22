@@ -1,0 +1,126 @@
+{
+"voices": {
+"radio": {
+"id": "Xb7hH8MSUJpSbSDYk0k2",
+"stability": 0.6,
+"similarity": 0.75,
+"style": 0.05,
+"speed": 0.95,
+"seed": 24
+}
+},
+"items": [
+{
+"id": "245f03487bc0",
+"text": "Marigold to lander. You are down and level, seabed at twenty-four metres, pool open. Your air monitor is on the wall by the locker. Read it before anything else."
+},
+{
+"id": "f968a8c081cb",
+"text": "Thirty-five kilopascals of oxygen and a third helium. Do not take that mix to the surface. The battery is small: half an hour of lamp and scrubber. Get a turbine in."
+},
+{
+"id": "9391fc0ac19e",
+"text": "That tank is all the oxygen you have until you make your own. Weeks of breathing if nothing leaks."
+},
+{
+"id": "26eae227b867",
+"text": "Ore is on the reef you can see from the window. The smelter eats power, so smelt in batches."
+},
+{
+"id": "4138b6e44a8f",
+"text": "There it goes. That is the first machine down here you built yourself. Now run a cable to the battery."
+},
+{
+"id": "834e961eab7a",
+"text": "Power on the turbine. It stops at slack water, four times a day. Keep some battery for those."
+},
+{
+"id": "ac39291b55da",
+"text": "Oxygen of your own. That is the lander paid for."
+},
+{
+"id": "4bcb913d627b",
+"text": "Bigger than the lander already."
+},
+{
+"id": "50f041b739bd",
+"text": "One more thing, for later. There is a blue hole on the shelf: the Sink. A cave team dived it in seventy-five. One of them went in on the last dive and never came up. Their line is still in it. It is on your map now."
+},
+{
+"id": "5953fa48e855",
+"text": "Marigold to lander. There is a blue hole on the shelf: the Sink. A cave team dived it in seventy-five. One of them went in on the last dive and never came up. Their line is still in it. It is on your map now."
+},
+{
+"id": "6956f0eeeaf8",
+"text": "Trapped gas. Old pockets go stale: read the oxygen and C O two before the helmet comes off."
+},
+{
+"id": "268bba48e083",
+"text": "No daylight in there and no straight up. Turn back when a third of your gas is gone."
+},
+{
+"id": "24e7c89a3649",
+"text": "Haldane has lights again, for the first time since nineteen seventy-six."
+},
+{
+"id": "d1dd9bdedb7c",
+"text": "Northline's old mining town is down on the plain at the foot of the slope. Shut since seventy-six. Your Kestrel people used it for spares."
+},
+{
+"id": "f6adf546b4bd",
+"text": "A part you could not have made. Hold it up to a finished machine that takes one, and swap it in."
+},
+{
+"id": "c1966fe8a68a",
+"text": "All of Haldane, lit. You can see it from the slope now, if you ever need the way back."
+},
+{
+"id": "a9bc25256e52",
+"text": "A dry floor at the bottom of the slope. Put a bed and a bottle station in it and the deep is a short swim."
+},
+{
+"id": "ace52595875b",
+"text": "Drawings keep for years in a sleeve. Whatever they show can be made at home now, given the parts."
+},
+{
+"id": "95ab8bd70aed",
+"text": "She runs. Take her out slowly."
+},
+{
+"id": "782149b4d0b3",
+"text": "That is a whale. It takes the same road along the slope every few days. Leave it be and it will leave you be."
+},
+{
+"id": "b3ff77fcaea7",
+"text": "We have that on our hydrophone too, every evening at six. The office says it is machinery on the old Kestrel cable."
+},
+{
+"id": "229bf07df55d",
+"text": "Northline wants us back in port ahead of the weather. They say a boat will come out for you next week. Keep the lander charged."
+},
+{
+"id": "239b78a381e9",
+"text": "Weather is coming early. We are leaving station now. The buoy will warn you before it reaches you. Marigold out."
+},
+{
+"id": "b963939fe6b4",
+"text": "That gearbox is better than anything you can make. Unbolt it."
+},
+{
+"id": "de0c33b8a6c3",
+"text": "That cell pack is better than anything you can make. Unbolt it."
+},
+{
+"id": "5a64bb1f3857",
+"text": "That pump is better than anything you can make. Unbolt it."
+},
+{
+"id": "133e34a13593",
+"text": "That propeller is better than anything you can make. Unbolt it."
+},
+{
+"id": "cbd7d4adaa02",
+"text": "That motor is better than anything you can make. Unbolt it."
+}
+]
+}

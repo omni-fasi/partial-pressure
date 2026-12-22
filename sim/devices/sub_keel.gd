@@ -1,7 +1,8 @@
 extends "res://sim/devices/_machine.gd"
 ## Drydock marker. Holds a new hull in clamps above itself while it is being built, puts together one of the yard's own designs if
-## asked, and cuts the boat loose once the check list is satisfied. A cable and an air pipe on the marker reach the boat through
-## the clamps: its batteries charge, its air tanks fill, and its rooms can be pumped dry before it has any power of its own.
+## asked, and cuts the boat loose once the check list is satisfied. It has cells and bottles of its own: a hull with every face closed
+## is pumped dry by itself, its batteries get enough for a good trip and its tanks fill with air. A cable on the marker reaches the boat
+## through the clamps and charges her right up; an air pipe gives her the base's own gas.
 const Plans := preload("res://vehicles/templates.gd")
 const Start := preload("res://vehicles/boat_start.gd")
 const OWN := "Own design"
@@ -9,7 +10,13 @@ const CLEAR := 1.9                             ## m between the marker and the l
 const PARTS_PER_S := 9.0
 const SHORE_WATTS := 3000.0
 const STANDBY := 6.0
-const PUMP := 0.16                             ## m3/s of water out of the rooms
+const PUMP := 0.4                              ## m3/s of water out of the rooms
+const OWN_WATTS := 2400.0                      ## the marker's own cells, without a cable: for the pumps
+const OWN_CHARGE := 0.7                        ## share of the boat's batteries they fill, in OWN_TIME whatever their size
+const OWN_TIME := 240.0
+const DEAD := 0.03                             ## a boat with less than this in its batteries gets towed in from anywhere
+const OWN_KPA := 5200.0                        ## what the marker's own bottles fill the boat's tanks to
+const AUTO := 2.5                              ## s a closed hull waits before the pumps start by themselves
 const PORTS := [
 	{"type": "power", "name": "shore power", "pos": Vector3(0.22, 0.32, -0.42), "dir": Vector3(0, 0, -1)},
 	{"type": "gas", "name": "shore air", "pos": Vector3(-0.02, 0.32, -0.42), "dir": Vector3(0, 0, -1)}]
@@ -19,6 +26,8 @@ var _want := 0.0
 var _check_t := 0.0
 var _list: Array = []
 var _parts := 0.0
+var _auto := 0.0
+var _told := -1                                ## rooms aboard when somebody stopped the pumps: they stay off until the hull changes
 
 func _setup() -> void:
 	settings = {"design": OWN, "shore": true}
@@ -81,7 +90,7 @@ func tick(dt: float) -> void:
 	if _empty(s): status = "Hull marked out above. Build on it"; return
 	_check_t -= dt
 	if _check_t <= 0.0 and b: _check_t = 0.5; _list = b.launch_check()
-	_shore(s, dt)
+	_pumps_by_themselves(s, b, dt); _shore(s, dt)
 	if state.drain: return
 	for e: Dictionary in _list: if not e.ok: status = e.text; return
 	status = "Ready to launch"
@@ -97,33 +106,51 @@ func _assemble(s: Structure, dt: float) -> void:
 	Plans.fit_out(s, state.job); state.job = ""; state.made = {}; _check_t = 0.0
 	Events.toast.emit("%s is ready. Launch it from the marker." % s.name, "good"); Sfx.play("ui_good", world_pos())
 
-## Shore power into the batteries aboard, shore air into the tanks, pumps on flooded rooms.
+func _pumps_by_themselves(s: Structure, b: SubBody, dt: float) -> void:
+	if state.drain or not settings.shore or _told == s.compartments.size() or not s.compartments.any(func(c: Compartment) -> bool: return not _dry(c, b)): _auto = 0.0; return
+	_auto += dt
+	if _auto >= AUTO: _auto = 0.0; state.drain = true
+## A moon pool always keeps a puddle.
+static func _dry(c: Compartment, b: SubBody) -> bool: return (c.water <= 0.02 or b != null and c.water_depth() < 0.09 and b._has_pool(c)) and c.pressure() > 60.0
+
+## Power into the batteries aboard, air into the tanks, pumps on flooded rooms. What the cable and the pipe do not bring comes from the
+## marker's own cells and bottles, up to a point.
 func _shore(s: Structure, dt: float) -> void:
 	if not settings.shore: return
-	var space := 0.0; var bats: Array[Device] = []
-	for d: Device in s.devices.values(): if d.is_battery(0) and d.battery_max_in(dt) > 1.0: bats.append(d); space += d.battery_max_in(dt)
-	var got := maxf(0.0, _asked_watts * powered); var spare := got * dt
-	if state.drain: spare = _drain(s, dt, spare)
-	if space > 0.0: for d in bats: d.battery_apply(minf(spare, space * dt) * d.battery_max_in(dt) / space)
+	var space := 0.0; var bats: Array[Device] = []; _flowing = 0.0
+	for d: Device in s.devices.values():
+		if not d.is_battery(0): continue
+		var room := d.battery_max_in(dt)
+		if room > 1.0: bats.append(d); space += room
+	var got := maxf(0.0, _asked_watts * powered) * dt
+	if state.drain: got = maxf(0.0, _drain(s, dt, OWN_WATTS * dt + got) - OWN_WATTS * dt)
+	for d in bats:
+		var room := d.battery_max_in(dt); d.battery_apply(minf(got, space * dt) * room / space)
+		if float(d.state.charge) < d.battery_capacity() * OWN_CHARGE: var j := d.battery_capacity() * OWN_CHARGE / OWN_TIME * dt; d.battery_apply(j); _flowing += j / dt
 	_want = minf(SHORE_WATTS, space) if not state.drain else SHORE_WATTS
-	_asked_watts = _want; active = got > 20.0
-	if not connected(1): return
+	_flowing += minf(got, space * dt) / dt; _asked_watts = _want; active = _flowing > 20.0
 	for n in s.nets:
-		if n.type == Defs.NET_GAS and n.volume > 0.5: flow = pump(net(1), n, 600.0 * powered, 0.4, 60.0, dt, 5400.0, 50.0) / dt; break
+		if n.type != Defs.NET_GAS or n.volume <= 0.5: continue
+		if connected(1) and net(1): flow = pump(net(1), n, 600.0 * powered, 0.4, 60.0, dt, 5400.0, 50.0) / dt
+		if n.pressure() < OWN_KPA: n.mix.merge(_air(n.pressure(), n.volume, dt))
+		break
 var _asked_watts := 0.0
+var _flowing := 0.0                            ## W going aboard now
+
+## A gulp from the marker's bottles for a tank at this pressure.
+static func _air(p: float, volume: float, dt: float) -> GasMix: return GasMix.air(minf(40.0 * dt * Defs.R * 285.0 / volume, OWN_KPA - p), volume, 285.0)
 
 func _drain(s: Structure, dt: float, joules: float) -> float:
-	var left := false; var had := joules
+	var left := false; var had := joules; var b := boat()
 	for c in s.compartments:
-		if c.water <= 0.02 and c.pressure() > 60.0: continue
+		if _dry(c, b): continue
 		var sea := s.sea_pressure_local(Vector3(0, c.y_min * Defs.CELL, 0)); left = true
-		if powered < 0.05: status = "Pumps have no shore power"; continue
 		var air: Net = net(1) if connected(1) else null
-		if air == null or air.pressure() < sea + 20.0: status = "Shore air is below the sea pressure. Raise it to %s" % Fmt.bar(sea + 50.0) if air else "Pipe breathing gas to the marker first"; continue
 		var q := minf(minf(PUMP * dt, had / (sea * 1000.0 / 60.0)), c.water)                       # pumps here run on a sixtieth of the real work
-		had -= q * sea * 1000.0 / 60.0; c.water -= q; status = "Pumping %s dry" % c.name
-		var room := c.gas_volume(); var need := maxf(0.0, sea - c.mix.pressure(room)) * room / (Defs.R * c.temp)
-		c.add_gas(air.mix.take(minf(need, 60.0 * dt)))
+		had -= q * sea * 1000.0 / 60.0; c.water -= q; status = "Pumping %s dry, %d%%" % [c.name, int(100.0 * (1.0 - c.water / c.volume))]
+		var room := c.gas_volume(); var mol := minf(maxf(0.0, sea - c.mix.pressure(room)) * room / (Defs.R * c.temp), 90.0 * dt)
+		if air and air.pressure() > sea + 20.0: c.add_gas(air.mix.take(mol))
+		else: var o2 := clampf(30.0 / sea, 0.05, 0.3); c.add_gas(GasMix.at_pressure([o2, 1.0 - o2], mol * Defs.R * 290.0, 1.0, 290.0))      # breathable down here, as in the yard's own boats
 		break
 	if not left: state.drain = false; Events.toast.emit("%s is dry." % s.name, "good")
 	return maxf(0.0, had)
@@ -135,7 +162,8 @@ func set_control(key: String, value: Variant) -> void:
 		"launch": _launch()
 		"lay": _toast(_new_hull(_fresh_name("Boat"), Vector3.ZERO, Vector3.ONE * Defs.CELL))
 		"haul": _toast(_haul())
-		"drain": state.drain = not state.drain
+		"drain":
+			state.drain = not state.drain; var s := hull(); _told = -1 if state.drain or s == null else s.compartments.size()
 		"design": settings.design = pick(_designs(), value, settings.design); Plans.forget(settings.design)
 		"keep": _keep()
 		"forget": _forget()
@@ -161,13 +189,26 @@ func _order(id: String) -> void:
 	if busy() or not Plans.exists(id): return
 	Plans.forget(id)
 	if s and not _empty(s): _toast("There is a hull in the clamps already"); return
-	var bill := Plans.cost(id); var short := _short(bill)
+	var bill := _bill(id); var short := _short(bill)
 	if short != "": _toast(short); return
 	var p := Plans.plan(id); var why := _new_hull(_fresh_name(id), p.lo, p.hi)
 	if why != "": _toast(why); return
 	_pay(bill); state.job = id; state.step = 0; state.made = {}; _parts = 0.0
 	Events.toast.emit("The yard starts on %s." % hull().name, "info")
 
+## What a design takes from here: machine parts that lie finished in the pockets or lockers go in as they are, the rest is paid in
+## materials. Only ordinary parts: a salvage part goes where its owner puts it.
+func _bill(id: String) -> Dictionary:
+	var bill := Plans.cost(id).duplicate()
+	if Game.creative: return bill
+	var want := {}; var stores := Stores.of(structure)
+	for e: Array in Plans.plan(id).parts: if e[0] == "device": for t: String in Assembly.slots(e[2]): want[t] = int(want.get(t, 0)) + 1
+	for t: String in want:
+		var part := Assembly.standard(t); var n := mini(want[t], Stores.count(_pockets(), stores, part)); var saves := Assembly.inputs(t)
+		if n <= 0: continue
+		bill[part] = n
+		for i: String in saves: bill[i] = int(bill.get(i, 0)) - n * int(saves[i]); if bill[i] <= 0: bill.erase(i)
+	return bill
 ## Pockets first, then every locker of the base this marker belongs to.
 func _pockets() -> Inventory: return Game.player.inventory if Game.player and is_instance_valid(Game.player) and Game.player.get("inventory") is Inventory else null
 func _short(bill: Dictionary) -> String:
@@ -183,7 +224,7 @@ func _launch() -> void:
 	_list = b.launch_check()
 	var bad: Array = _list.filter(func(e: Dictionary) -> bool: return not e.ok)
 	if not bad.is_empty() and Sim.time - _asked > 10.0:
-		_asked = Sim.time; _toast("%s: %s. Launch again to cut it loose anyway" % [bad[0].label, String(bad[0].text).to_lower().trim_suffix(".")]); return
+		_asked = Sim.time; _toast("%s. Launch again to cut it loose anyway" % String(bad[0].text).trim_suffix(".")); return
 	_release()
 	if bad.is_empty(): Events.toast.emit("%s is loose. Go aboard and start her." % b.structure.name, "good")
 
@@ -200,14 +241,32 @@ func _haul() -> String:
 		if b == null or b.clamped or b.is_docked() or s.panels.is_empty(): continue
 		var d := (s.xform * ((b._lo + b._hi) * 0.5)).distance_to(world_pos())
 		if d < bd: bd = d; best = b
-	if best == null: return "No boat within 22 m"
-	if best.velocity.length() > 1.5: return "%s is moving too fast" % best.structure.name
+	if best == null: return _tow_in()
+	if best.velocity.length() > 4.0: return "%s is moving too fast" % best.structure.name
 	var lo := best._lo - Vector3(0.6, 0, 0.6); lo.y = best._low; var hi := best._hi + Vector3(0.6, 0.6, 0.6); var xf := _berth(lo, hi)
 	var why := _blocked(xf, lo, hi, best.structure)
 	if why != "": return why
 	if hull(): Sim.remove_structure(hull())
 	if best.helm and best.helm.state.started: best.helm.state.ran = true          # she has sailed: launching her again asks for nothing
 	best.haul(xf, uid); state.sub = best.structure.uid; _check_t = 0.0
+	return ""
+
+## The nearest boat that cannot come home by itself, with nobody aboard: a night's tow later she hangs over the berth. Her cargo and
+## damage come along; what it cost is the swim back.
+func _tow_in() -> String:
+	var best: SubBody = null; var bd := INF
+	for s: Structure in Sim.structures.values():
+		var b := SubBody.of(s)
+		if b == null or b.clamped or b.is_docked() or s.panels.is_empty() or b.player_aboard() or b.energy().charge > DEAD and b.lead >= 0.0 and b.flood_kg < 0.4 * b.volume() * Defs.RHO: continue
+		var d := s.xform.origin.distance_to(world_pos())
+		if d < bd: bd = d; best = b
+	if best == null: return "No boat within 22 m. One that is dead or sunk is towed in from anywhere"
+	var lo := best._lo - Vector3(0.6, 0, 0.6); lo.y = best._low; var hi := best._hi + Vector3(0.6, 0.6, 0.6); var xf := _berth(lo, hi); var why := _blocked(xf, lo, hi, best.structure)
+	if why != "": return why
+	if hull(): Sim.remove_structure(hull())
+	if best.helm and best.helm.state.started: best.helm.state.ran = true
+	best.structure.xform = xf.translated(Vector3(0, 2.5, 0)); best.global_place(); best.haul(xf, uid); state.sub = best.structure.uid; _check_t = 0.0
+	Events.toast.emit("%s is towed in on a line." % best.structure.name, "good")
 	return ""
 
 func on_removed() -> void:
@@ -240,8 +299,10 @@ func readouts() -> Array:
 	if s and not _empty(s): for e: Dictionary in _list: out.append(row(e.key, e.label, e.text, "", "text", {"warn": not e.ok}))
 	elif Plans.exists(settings.design):
 		out.append(row("about", settings.design, Plans.ABOUT.get(settings.design, "Your own design."), "", "text"))
-		out.append(row("cost", "Cost", Fmt.cost(Plans.cost(settings.design)), "", "text", {"warn": _short(Plans.cost(settings.design)) != ""}))
-	if s and not _empty(s): out.append(row("shore", "Shore power", _asked_watts * powered, "W"))
+		out.append(row("cost", "Cost", Fmt.cost(_bill(settings.design)), "", "text", {"warn": _short(_bill(settings.design)) != ""}))
+	if s and not _empty(s): 
+		out.append(row("shore", "Power going aboard", _flowing, "W"))
+		if not connected(0): out.append(row("own", "Supply", "The yard's own cells and bottles. A cable to the marker charges her right up.", "", "text"))
 	return out
 func controls() -> Array:
 	var s := hull(); var out: Array = []

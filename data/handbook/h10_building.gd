@@ -15,7 +15,7 @@ static func data() -> Dictionary:
 [b]Lines.[/b] Cables and pipes join ports on machines. They route themselves around obstacles. Pick a port, then another. A branch is a tee on an existing line.
 [table=3]
 [cell][b]Line[/b]   [/cell][cell][b]Carries[/b]   [/cell][cell][b]Limit[/b][/cell]
-[cell]Power cable   [/cell][cell]5 kW   [/cell][cell]over it four seconds and the weakest one burns[/cell]
+[cell]Power cable   [/cell][cell]5 kW   [/cell][cell]over it the workshop waits[/cell]
 [cell]Heavy cable   [/cell][cell]50 kW   [/cell][cell][/cell]
 [cell]Gas pipe   [/cell][cell]gas   [/cell][cell]bursts at 6000 kPa[/cell]
 [cell]High-pressure pipe   [/cell][cell]gas   [/cell][cell]30000 kPa[/cell]

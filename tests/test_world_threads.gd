@@ -23,3 +23,15 @@ func run() -> void:
 		if raw.any(func(a: Variant) -> bool: return not (a is Array) or (a as Array).size() != Mesh.ARRAY_MAX): T.check(false, "a shape came back empty"); return
 	print("  %d rounds of every shape and 24 tiles on all cores" % rounds)
 	T.check(rounds > 3, "threaded shape building survives %d rounds" % rounds)
+	_cold()
+
+## The first run of a line is the risky one: an operator on an untyped value sets itself up then, and two threads doing that at
+## once took the game down while it loaded. A fresh copy of the script has not run yet, so each round is a first start.
+func _cold() -> void:
+	var code := FileAccess.get_file_as_string("res://world/terrain.gd").replace("class_name ", "# "); var t0 := Time.get_ticks_msec(); var rounds := 0; var whole := true
+	while Time.get_ticks_msec() - t0 < 6000 and rounds < 60:
+		var s := GDScript.new(); s.source_code = code
+		if s.reload() != OK: T.check(false, "terrain.gd compiles from its text"); return
+		s.call("_make_shapes"); rounds += 1; whole = whole and (s.get("_shapes") as Dictionary).size() == WorldGen.Form.size() + 1
+	print("  %d first starts" % rounds)
+	T.check(rounds > 2 and whole, "building the rocks survives being the first thing the script does")

@@ -22,11 +22,13 @@ func tick(aim: Dictionary, input: Dictionary, dt: float) -> void:
 				why = flood_risk(s, t.key)
 				if why != "": state = WARN; lines.push_front("An open frame stays behind.")
 		"device":
-			var d: Device = t.device; what = d.display_name(); back = Assembly.refund(d); slow = not Game.creative and d.fit.any(func(p: String) -> bool: return p != "")
+			var d: Device = t.device; what = d.display_name(); back = Assembly.refund(d); slow = not Assembly.quick() and d.fit.any(func(p: String) -> bool: return p != "")
 			var inv := d.inventory()
 			if inv and not inv.is_empty():
 				if Game.creative: pass
 				else: state = BAD; why = "Empty it first."
+			for job: Dictionary in d.state.get("queue", []):                       # what a fabricator was paid for and has not made yet
+				for i: String in job.get("paid", {}): b.merge(back, {i: int(job.paid[i]) * int(job.n)})
 			for l: Line in _hanging(s, d.uid): b.merge(back, LineArt.cost(l.type, l.tier, l.length))
 			if state == OK:
 				for i in d.ports().size():

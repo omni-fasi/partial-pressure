@@ -3,6 +3,7 @@ extends UIWindow
 ## Counts the pockets and every locker of the base the diver stands in. Machines that are put together by hand list their frame and parts.
 ## Parts whose blueprint has not been found stay on the list, greyed and marked, with a line on where such plans are found.
 const Show := preload("res://ui/widgets/show.gd")
+const Kit := preload("res://ui/widgets/kit.gd")
 const IconView := preload("res://ui/widgets/icon_view.gd")
 const Glyph := preload("res://ui/widgets/glyph.gd")
 const CostRow := preload("res://ui/widgets/cost_row.gd")
@@ -30,7 +31,7 @@ var _acts: HBoxContainer
 var _fits: Array = []                      ## [label, part type, how many] for the parts rows
 var _tick := 0.0
 
-func _init() -> void: super(); window_title = "Build"; min_size = Vector2(1600, 900); toggle_action = "build_menu"
+func _init() -> void: super(); window_title = "Build"; min_size = Vector2(1600, 0); tall = 910.0; toggle_action = "build_menu"
 
 func open(args: Dictionary) -> void:
 	Progress.ensure_locks(); _count(); _collect()
@@ -42,9 +43,9 @@ func open(args: Dictionary) -> void:
 	for t: Array in TABS:
 		var b := Tab.new(); b.setup(t[1], t[2]); b.pressed.connect(func() -> void: _go(t[0]); Sfx.play("ui_click")); side.add_child(b); _tabs[t[0]] = b
 	var mid := UITheme.vbox(10); mid.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cols.add_child(mid)
-	_head = UITheme.heading(""); mid.add_child(_head); _grid = HFlowContainer.new(); _grid.add_theme_constant_override("h_separation", 10); _grid.add_theme_constant_override("v_separation", 10); mid.add_child(UITheme.scroll(_grid))
+	_head = UITheme.heading(""); mid.add_child(_head); _grid = HFlowContainer.new(); _grid.add_theme_constant_override("h_separation", 10); _grid.add_theme_constant_override("v_separation", 10); mid.add_child(UITheme.fit(_grid, 786.0))
 	var block := UITheme.block(18.0); block.custom_minimum_size.x = 396; cols.add_child(block); var bv := UITheme.vbox(8); block.add_child(bv)
-	_detail = UITheme.vbox(10); _detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bv.add_child(UITheme.scroll(_detail)); _acts = UITheme.hbox(8); bv.add_child(_acts)
+	_detail = UITheme.vbox(10); _detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL; bv.add_child(UITheme.fit(_detail, 730.0)); bv.add_child(Kit.grow(Kit.pad(1), false, true)); _acts = UITheme.hbox(8); bv.add_child(_acts)
 	_go(_tab)
 
 func _collect() -> void:
@@ -250,10 +251,16 @@ class PartCard extends Control:
 	var _line: Control
 	func setup(p: Dictionary, fav_: bool) -> void:
 		part = p; fav = fav_; if p.kind == "set": _pic = 252.0
-		custom_minimum_size = Vector2(204, 214) if p.kind != "set" else Vector2(418, 356); focus_mode = Control.FOCUS_ALL; mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		custom_minimum_size = Vector2(204, 214) if p.kind != "set" else Vector2(418, 384); focus_mode = Control.FOCUS_ALL; mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var l := UITheme.label(p.name, "body", 18); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; l.add_theme_constant_override("line_spacing", -2)
 		l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); l.offset_top = _pic + 10.0; l.offset_left = 6; l.offset_right = -6; l.offset_bottom = -36; l.mouse_filter = Control.MOUSE_FILTER_IGNORE; l.name = "Name"; add_child(l)
-		_line = CostLine.make(p.cost if not Game.creative else {}, 24.0); add_child(_line); _line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); _line.offset_top = -34; _line.offset_bottom = -6; _line.offset_left = 10; _line.offset_right = -6; _line.middle = true
+		var bill := {}; var n := 0
+		for i: String in p.cost if not Game.creative else {}:            # parts are one word: seven little pictures say nothing
+			if Assembly.part_type(i) == "": bill[i] = p.cost[i]
+			else: n += int(p.cost[i])
+		var set_: bool = p.kind == "set"; _line = CostLine.make(bill, 32.0 if set_ else (28.0 if bill.size() < 4 else 25.0)); _line.more = "" if n == 0 else ("1 part" if n == 1 else "%d parts" % n); _line.rows = 2 if set_ else 1
+		if set_: l.offset_bottom = -82.0
+		add_child(_line); _line.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); _line.offset_top = -82.0 if set_ else -36.0; _line.offset_bottom = -6; _line.offset_left = 8; _line.offset_right = -8; _line.middle = true
 		mouse_entered.connect(func() -> void: _hot = true; looked.emit(); queue_redraw()); mouse_exited.connect(func() -> void: _hot = false; queue_redraw()); focus_entered.connect(func() -> void: looked.emit(); queue_redraw()); focus_exited.connect(queue_redraw)
 	func set_ready(on: bool, short := {}) -> void:
 		_line.put(short)

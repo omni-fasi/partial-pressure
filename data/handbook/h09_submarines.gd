@@ -24,7 +24,7 @@ static func data() -> Dictionary:
 [cell]600 m   [/cell][cell]6134 kPa   [/cell][cell]0.5[/cell]
 [/table]
 That is from one 2 m3 gas tank at 100 bar, on high-pressure pipe. A 12 m3 tank gives six times as many. Plain pipe holds only 60 bar.
-The helm shows "Full blows left". When it says 1, go up. Put a big air tank on the boat.
+The helm shows "Full blows left". When it says 1, go up. Put a big air tank on the boat. With no air left the tanks pump themselves out on the battery: slow, but she comes home.
 
 [b]Emergency blow.[/b] The helm's Emergency blow control blows every tank at once for 14 seconds. It works with no power as long as there is air.
 
@@ -33,10 +33,10 @@ The helm shows "Full blows left". When it says 1, go up. Put a big air tank on t
 [b]Contact.[/b] Hitting the seabed or another boat above 1.1 m/s bends plates on both sides. Go slowly near things."""}
 	o["sub_build"] = {"title": "Building a boat", "cat": "Submarines", "order": 20, "links": ["dev_sub_keel", "dev_helm", "dev_thruster", "dev_ballast_tank", "sub_float", "sub_dock"], "body": """A submarine is a small base with a motor. You build it in a drydock, on the seabed, with the same tools.
 
-[b]1. Place a [url=dev_sub_keel]drydock marker[/url].[/b] It holds the hull in clamps 1.9 m above itself. A cable and an air pipe on the marker reach the boat through the clamps, so the boat's batteries charge and its tanks fill while it is still on the ways.
+[b]1. Place a [url=dev_sub_keel]drydock marker[/url].[/b] It holds the hull in clamps 1.9 m above itself. The yard has its own cells and bottles: the boat's batteries charge to 70% and its tanks fill while it is still on the ways. A cable on the marker charges it right up.
 [b]2. Build.[/b] Hull plates, a door, a window. Close every face. It is just a room.
 [b]3. Fit.[/b] A [url=dev_helm]helm[/url], a [url=dev_thruster]thruster[/url] on the outside pointing fore and aft, a [url=dev_ballast_tank]ballast tank[/url] with an air pipe, and a battery. A [url=dev_sub_lamp]lamp[/url]. A gas tank for air.
-[b]4. Pump out.[/b] The marker pumps every room dry from shore power. Fill them with air.
+[b]4. Pump out.[/b] Close the hull and the marker pumps every room dry by itself and fills it with air.
 [b]5. Check.[/b] The marker shows the list: Hull sealed, Helm, Power, Thrust, Ballast, Weight. Launch when every line is green. Launching early works if you ask twice.
 
 [b]Or pick a design.[/b] Set the marker to MINNOW or HERRING and it assembles a proven boat from your lockers: one part at a time, and it tells you what is short.
@@ -74,17 +74,18 @@ Put the thrusters outside the hull.
 [b]What it does.[/b]
 [ul]
 Holds the hull in clamps while you build.
-Gives it shore power (up to 3 kW) and shore air through the clamps.
-Pumps flooded rooms dry at 0.16 m3 a second, if the shore air is above the sea pressure.
+Charges its batteries to 70% and fills its tanks, from its own cells and bottles. With a cable, up to 3 kW of shore power on top.
+Tows in a boat that is dead or sunk, from anywhere. Press Haul in the nearest boat.
+Pumps flooded rooms dry by itself, a few seconds after the hull is closed.
 Builds one of the yard's own designs from your lockers.
 Cuts the boat loose when the check list is clear.
 [/ul]
 
 [b]The list.[/b] Hull (sealed and dry), Helm, Power (a charged battery), Thrust (a thruster pushing fore and aft), Ballast (tanks with air), Weight (lead for the keel; too heavy means more sealed volume).
 
-[b]Status.[/b] "No hull here". "Hull marked out above. Build on it". "Assembling, 40%". "Ready to launch". "Pumping Room 2 dry". "Shore air is below the sea pressure. Raise it to 4.1 bar". "Pumps have no shore power".
+[b]Status.[/b] "No hull here". "Hull marked out above. Build on it". "Assembling, 40%". "Ready to launch". "Pumping Room 2 dry, 40%".
 
-It can pull the nearest boat back into the clamps for repair."""}
+It can pull a boat within 22 m back into the clamps for repair."""}
 	o["dev_helm"] = {"title": "Helm", "cat": "Submarines", "order": 101, "device": "helm", "links": ["sub_float", "dev_thruster", "dev_ballast_tank", "dev_sonar_station", "dev_drill_arm", "em_sub_trouble"], "body": """Drive from here. Sit with {key:interact}; the same key stands you up again. The boat only moves while someone sits.
 
 [table=2]
@@ -135,7 +136,7 @@ Five times the thrust of the small thruster for under five times the power. Two 
 
 [b]Blowing[/b] needs air 30 kPa above the sea. Otherwise: "Air is at 3.2 bar, the sea at 4.0 bar".
 
-[b]Status.[/b] "Flooding". "Blowing". "Blown dry". "Full". "No air pipe". "Holed. Weld it". "Valves shut".
+[b]Status.[/b] "Flooding". "Blowing". "Blown dry". "Full". "Pumping, out of air". "Holed. Weld it". "Valves shut".
 
 Readouts: water in it, air pipe, sea, full blows left, air used. 120 W.
 

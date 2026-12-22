@@ -717,8 +717,8 @@ func _smoke(points: PackedVector3Array, amount: int, power: float, id: String) -
 	var g := Gradient.new(); g.offsets = PackedFloat32Array([0.0, 0.05, 0.40, 1.0])
 	g.colors = PackedColorArray([Color(0.012, 0.018, 0.020, 0.0), Color(0.040, 0.044, 0.044, 0.36), Color(0.085, 0.092, 0.090, 0.50), Color(0.11, 0.12, 0.118, 0.0)])
 	var gt := GradientTexture1D.new(); gt.gradient = g; m.color_ramp = gt
-	m.turbulence_enabled = true; m.turbulence_noise_strength = 0.6; m.turbulence_noise_scale = 2.2; m.turbulence_influence_min = 0.03; m.turbulence_influence_max = 0.09
-	var p := GPUParticles3D.new(); p.name = id; p.amount = amount; p.lifetime = 6.5; p.preprocess = 6.0; p.process_material = m; p.local_coords = false
+	m.turbulence_enabled = true; m.turbulence_noise_strength = 0.6; m.turbulence_noise_scale = 2.2; m.turbulence_influence_min = 0.004; m.turbulence_influence_max = 0.016        # a share per tick: more stops the smoke over the mouth, in balls
+	var p := GPUParticles3D.new(); p.name = id; p.amount = amount; p.lifetime = 6.5; p.preprocess = 6.0; p.fixed_fps = 30; p.process_material = m; p.local_coords = false
 	p.layers = SMOKE_LAYER; p.visibility_aabb = AABB(Vector3(-18, -2, -18), Vector3(36, 34, 36)); p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var q := QuadMesh.new(); q.size = Vector2.ONE * 0.9; q.material = _smoke_material(); p.draw_pass_1 = q
 	return p
@@ -873,8 +873,11 @@ static func _form_tools(kind: int, lod: int) -> Array:
 	var ns := FastNoiseLite.new(); ns.seed = 70 + kind; ns.frequency = 1.1; ns.fractal_octaves = 4 if lod < 2 else 2
 	return [rng, ns]
 
+## Runs on several threads at once. Untyped operators are a trap there: the engine writes the resolved operator into the script the first time
+## a line runs, without a lock for readers, and a second thread on the same line jumps into nothing. So F is a constant, not a variable.
+const F := WorldGen.Form
 static func _form_arrays(kind: int, lod: int, tools: Array) -> Array:     # lod 0 fine, 1 middle, 2 coarse and also the collider
-	var hi := lod < 2; var F := WorldGen.Form; var rng: RandomNumberGenerator = tools[0]; var ns: FastNoiseLite = tools[1]
+	var hi := lod < 2; var rng: RandomNumberGenerator = tools[0]; var ns: FastNoiseLite = tools[1]
 	match kind:
 		F.COLUMNS: return _columns(rng, hi)
 		F.PILLOW: return _pillows(rng, ns, lod)

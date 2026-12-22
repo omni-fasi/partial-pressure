@@ -7,10 +7,10 @@ const Recorder := preload("res://main/recorder.gd")
 var _saved: Label
 
 func _init() -> void:
-	super(); window_title = "Paused"; min_size = Vector2(1080, 640); pauses = true; show_strip = false
+	super(); window_title = "Paused"; min_size = Vector2(1000, 0); pauses = true; show_strip = false
 
 func open(_args: Dictionary) -> void:
-	if Autosave.it: Autosave.it.snapshot()               # the frame before this window appeared
+	if Autosave.it: Autosave.it.snapshot()               # for the next save: the frame before this window appeared
 	var h := UITheme.hbox(26); Kit.grow(h, true, true); content.add_child(h)
 	var left := UITheme.vbox(8); left.custom_minimum_size.x = 290; h.add_child(left)
 	var go := UITheme.button("Resume", close, "primary"); left.add_child(go)
@@ -27,12 +27,8 @@ func open(_args: Dictionary) -> void:
 func _state() -> Control:
 	var p := UITheme.block(20.0); var v := UITheme.vbox(12); p.add_child(v)
 	var t := Game.day_phase() * 24.0
-	var top := UITheme.hbox(20); v.add_child(top); var tv := UITheme.vbox(4); tv.alignment = BoxContainer.ALIGNMENT_CENTER; top.add_child(Kit.grow(tv))
+	var tv := UITheme.vbox(4); v.add_child(tv)
 	tv.add_child(UITheme.label("Day %d, %02d:%02d" % [Game.day(), int(t), int(fposmod(t, 1.0) * 60.0)], "head", 40))
-	var shot := Image.new()                                  # the view you left, through a porthole
-	if Autosave.it and not Autosave.it._thumb.is_empty() and shot.load_jpg_from_buffer(Autosave.it._thumb) == OK:
-		var well := PanelContainer.new(); well.add_theme_stylebox_override("panel", UITheme.well_box(UITheme.BG, 4.0, 4.0)); top.add_child(well)
-		var pic := TextureRect.new(); pic.texture = ImageTexture.create_from_image(shot); pic.custom_minimum_size = Vector2(288, 162); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED; well.add_child(pic)
 	tv.add_child(UITheme.label(("Creative" if Game.creative else String(Game.difficulty).capitalize()) + ", seed %d" % Game.seed_, "body", 16, UITheme.INK_DIM))
 	var story := Game.sys("story"); var goal: Dictionary = story.get("current") if story and story.get("current") is Dictionary else {}
 	if goal.get("title", "") != "":
@@ -62,7 +58,7 @@ static func ago(s: float) -> String: return "%d s" % int(s) if s < 90.0 else ("%
 func _tell_saved() -> void:
 	var s: float = Autosave.it.since() if Autosave.it else -1.0
 	var t := "Not saved yet." if s < 0.0 else "Last saved %s ago." % ago(s)
-	if Autosave.it and Autosave.it.held_back != "": t += " Autosave is waiting: %s." % String(Autosave.it.held_back).to_lower()
+	if Autosave.it and Autosave.it.held_back != "": t += " Autosave is waiting: %s." % Fmt.low(Autosave.it.held_back)
 	_saved.text = t
 
 func _quit(all: bool) -> void:

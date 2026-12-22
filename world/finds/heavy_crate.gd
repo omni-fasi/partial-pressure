@@ -21,6 +21,7 @@ const TOW_SPEED := 1.5                        ## the fastest a swimmer can drag 
 const TOW_SPEED_SCOOTER := 2.6
 const SPARE := 1.15                           ## gas over neutral when the bag is filled, so it lifts off
 const BASE_REACH := 9.0                       ## a moon pool or a locker this close counts as home
+const BOAT_REACH := 14.0                      ## a boat cannot always get right down beside a wreck
 const WAKE_RANGE := 70.0                      ## further from the diver a crate at rest is left alone
 const FLOOR_MASK := Defs.L_TERRAIN | Defs.L_STRUCTURE
 
@@ -297,15 +298,16 @@ func base_near() -> Dictionary:
 	for s: Structure in Sim.structures.values():
 		if s.panels.is_empty() and s.devices.is_empty(): continue
 		if s.xform.origin.distance_to(me) > 400.0: continue
+		var reach := BASE_REACH if s.kind != "sub" else BOAT_REACH
 		for d: Device in s.devices.values():
 			var sc := String(d.def.get("script", ""))
 			if not (sc.contains("locker") or (part != "" and (sc.ends_with("parts_rack.gd") or sc.ends_with("sub_keel.gd")))): continue
-			if d.world_pos().distance_to(me) < BASE_REACH:
+			if d.world_pos().distance_to(me) < reach:
 				out.ok = true
 				if out.locker == null and sc.contains("locker"): out.locker = d.inventory()
 		if out.ok: return out
 		for k: Vector4i in s.panels:
-			if (s.panels[k] as Panel3).type == "moonpool" and s.to_world(Structure.face_center(k)).distance_to(me) < BASE_REACH: out.ok = true; return out
+			if (s.panels[k] as Panel3).type == "moonpool" and s.to_world(Structure.face_center(k)).distance_to(me) < reach: out.ok = true; return out
 	return out
 
 ## [[id, count, meta], ...] from whatever form the loot came in.
@@ -376,6 +378,7 @@ func interact_info(by: Node) -> Dictionary:
 		if pl and pl.inventory.count("lift_bag") > 0: first = {"text": "Fit a lift bag", "hold": 1.2, "do": "lift"}
 		else:
 			lines.append("A lift bag would raise it.")
+			if part != "" and not base_near().ok: lines.append("Or stop a boat with a locker close beside it.")
 			if part != "" and not Game.known.has("bp_lift_bag"): lines.append("The salvage barge has the drawings.")
 	else:
 		lines.append("On a lift bag.")

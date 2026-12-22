@@ -33,7 +33,7 @@ func _near() -> void:
 	fresh(); var a := locker(Vector3.ZERO); var other := Sim.add_structure("base", "Outpost", Transform3D(Basis.IDENTITY, Vector3(30, -40, 0)))
 	var b := other.add_device("locker", Transform3D.IDENTITY)
 	T.check(Stores.near(a.world_pos() + Vector3(5, 0, 0)) == [a.inventory()] and Stores.near(b.world_pos() - Vector3(5, 0, 0)) == [b.inventory()], "the nearest locker decides")
-	T.check(Stores.near(a.world_pos() + Vector3(15, 0, 0)).is_empty() and Stores.near(a.world_pos() + Vector3(14.9, 0, 0), 15.05).size() == 1, "within reach only")
+	T.check(Stores.near(a.world_pos() - Vector3(Stores.NEAR + 1.0, 0, 0)).is_empty() and Stores.near(a.world_pos() + Vector3(14.9, 0, 0), 15.05).size() == 1, "within reach only")
 	for d in Structure.DIRS: other.set_panel(Structure.face_key(Vector3i(6, 0, 0), d), "hull")
 	Sim.step(0.1); var inside := other.to_world(Structure.cell_center(Vector3i(6, 0, 0)))
 	T.check(Sim.sample(inside).structure == other and Stores.near(inside, 1.0) == [b.inventory()], "inside a hull all of its lockers count")

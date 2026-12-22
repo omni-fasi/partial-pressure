@@ -15,8 +15,10 @@ const MUFFLE_DB := 14.0      ## level a loop loses when fully muffled (sea <-> r
 ## so the buses add nothing: what the loudness table says is what the player hears. Master keeps the limiter.
 const BUS_VOLUME := {"Master": 0.0, "World": 0.0, "Machines": 0.0, "UI": 0.0, "Ambience": 0.0, "Voice": 0.0, "Music": 0.0}
 const LOOP_IDS: Array[String] = ["cutter_loop", "weld_loop", "water_rush", "hum_power", "hum_pump", "hum_fan", "hum_turbine", "hum_reactor",
-	"electrolysis", "smelter_loop", "bubbles", "thruster", "ambience_shallow", "ambience_deep", "ambience_trench", "ambience_room", "ambience_works", "storm"]
-const MACHINE_IDS: Array[String] = ["cutter_loop", "weld_loop", "electrolysis", "smelter_loop", "bubbles", "thruster", "valve", "relay", "water_rush"]
+	"electrolysis", "smelter_loop", "bubbles", "thruster", "ambience_shallow", "ambience_deep", "ambience_trench", "ambience_room", "ambience_works", "storm",
+	"unbolt", "scooter_loop", "rov_loop", "tape_loop", "mast_loop", "fab_loop", "lift_fill"]
+const MACHINE_IDS: Array[String] = ["cutter_loop", "weld_loop", "electrolysis", "smelter_loop", "bubbles", "thruster", "valve", "relay", "water_rush",
+	"unbolt", "scooter_loop", "rov_loop", "tape_loop", "mast_loop", "fab_loop", "lift_fill"]
 const VOICE_IDS: Array[String] = ["breath_in", "breath_out", "breath_fast", "heartbeat", "hurt", "gasp", "radio_open", "sonar_ping"]
 const BED_IDS := {"shallow": "ambience_shallow", "deep": "ambience_deep", "trench": "ambience_trench", "room": "ambience_room", "works": "ambience_works", "storm": "storm"}
 ## An empty hull is nearly silent. What fills it is what the player built: a hum at each running machine, and "works", the rumble
@@ -28,13 +30,13 @@ const SMALL_IDS: Array[String] = ["step_metal", "step_sand", "pickup", "drip", "
 const MACHINE_LOOPS := {
 	"battery_small": ["hum_power", -4.0, 1.0], "battery_bank": ["hum_power", -2.0, 0.85], "transformer": ["hum_power", -2.0, 0.8],
 	"light_wall": ["hum_power", -9.0, 1.6], "light_ceiling": ["hum_power", -9.0, 1.6], "light_flood": ["hum_power", -6.0, 1.4], "sub_lamp": ["hum_power", -9.0, 1.6],
-	"console": ["hum_fan", -8.0, 1.0], "sonar_station": ["hum_fan", -7.0, 0.9], "sonar_mast": ["hum_turbine", -10.0, 0.7], "research_bench": ["hum_fan", -8.0, 1.25], "wall_monitor": ["hum_fan", -12.0, 1.2],
+	"console": ["hum_fan", -8.0, 1.0], "sonar_station": ["hum_fan", -7.0, 0.9], "sonar_mast": ["mast_loop", -4.0, 1.0], "research_bench": ["tape_loop", -3.0, 1.0], "wall_monitor": ["hum_fan", -12.0, 1.2],
 	"turbine_small": ["hum_turbine", 0.0, 1.2], "turbine_large": ["hum_turbine", 0.0, 0.9], "thermo_vent": ["hum_turbine", -3.0, 1.0],
 	"fuel_cell": ["hum_pump", -3.0, 1.2], "reactor": ["hum_reactor", 0.0, 1.0], "electrolyzer": ["electrolysis", 0.0, 1.0],
 	"scrubber_lime": ["hum_fan", 0.0, 1.0], "scrubber_amine": ["hum_fan", 0.0, 0.9], "room_vent": ["hum_fan", -4.0, 1.15],
 	"gas_pump": ["hum_pump", 0.0, 1.0], "bilge_pump": ["hum_pump", 0.0, 1.1], "desalinator": ["hum_pump", 0.0, 0.9], "bottle_filler": ["hum_pump", -3.0, 1.1],
 	"gas_filter": ["hum_pump", -4.0, 1.3], "gas_mixer": ["hum_pump", -4.0, 1.2], "chiller": ["hum_pump", -2.0, 0.9], "heater": ["hum_power", -4.0, 0.7],
-	"algae_tank": ["bubbles", -4.0, 1.0], "fabricator": ["hum_power", 0.0, 1.3], "fabricator_mk2": ["hum_power", 0.0, 1.5], "galley": ["hum_power", -3.0, 1.1],
+	"algae_tank": ["bubbles", -4.0, 1.0], "fabricator": ["fab_loop", 0.0, 1.0], "fabricator_mk2": ["fab_loop", 0.0, 1.15], "galley": ["hum_power", -3.0, 1.1],
 	"chem_bench": ["hum_pump", -3.0, 1.35], "smelter": ["smelter_loop", 0.0, 1.0], "auto_miner": ["hum_turbine", 0.0, 1.5], "drill_arm": ["hum_turbine", 0.0, 1.7],
 	"sub_keel": ["hum_pump", -2.0, 1.4], "rov_dock": ["hum_power", -5.0, 1.1], "recompression_chamber": ["hum_pump", -4.0, 0.85]}
 const MACHINE_ON_M := 35.0        ## machines start to hum inside this distance from the listener ...
@@ -429,7 +431,7 @@ func _update_machines() -> void:
 		if _mach.has(d) or _loops.size() >= MAX_LOOPS: continue
 		var body: Node3D = d.structure.body if d.structure != null else null
 		var node: Node3D = body.call("device_node", d.uid) if body != null and body.has_method("device_node") else null
-		if node == null: continue
+		if node == null or not node.is_inside_tree(): continue
 		var spec: Array = MACHINE_LOOPS[d.def_id]
 		var l := attach_loop(spec[0], node, spec[1])
 		if l == null: continue

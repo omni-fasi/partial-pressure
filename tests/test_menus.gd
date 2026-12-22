@@ -83,7 +83,7 @@ func _autosave(p: Player) -> void:
 	var f := FileAccess.open(Game.save_path("auto_1"), FileAccess.READ_WRITE); f.seek_end(); f.close()
 	T.check(Autosave.next_slot() in Autosave.SLOTS, "with all three full it reuses the oldest")
 	Sim.running = false
-	for s in Autosave.SLOTS: DirAccess.remove_absolute(Game.save_path(s))
+	for s in Autosave.SLOTS: Game.delete_save(s)
 
 func _saves() -> void:
 	var slot := "test_menus_slot"
@@ -96,7 +96,7 @@ func _saves() -> void:
 	T.check(Saves.when("2025-03-04 09:10:11") == "4 Mar 2025, 09:10", "old dates are written out: %s" % Saves.when("2025-03-04 09:10:11"))
 	T.check(Saves.when(Time.get_date_string_from_system() + " 14:05:00") == "Today, 14:05", "today is today")
 	T.check(not FileAccess.file_exists(Game.save_path(Saves.free_slot())), "a free slot is free")
-	DirAccess.remove_absolute(Game.save_path(slot))
+	Game.delete_save(slot)
 
 func _recorder(p: Player) -> void:
 	var r: Node = Recorder.it; r.reset()

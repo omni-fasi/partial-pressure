@@ -38,7 +38,7 @@ Far below: the room floods.
 [ul]
 Seal the room, with a moon pool plate in the floor and hull everywhere else.
 Pipe in a gas that suits the depth. See [url=trimix]trimix[/url].
-Put an [url=dev_room_vent]active vent[/url] in the wall, mode Fill room, target a little over the sea pressure at the floor (2 kPa).
+Put an [url=dev_room_vent]active vent[/url] in the wall, mode Fill room, target a little over the sea pressure at the floor (0.02 bar).
 Hang an [url=dev_wall_monitor]air monitor[/url]. Read Sea at floor level, set the vent to match.
 [/ul]
 

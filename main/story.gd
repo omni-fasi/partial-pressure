@@ -92,7 +92,7 @@ func start(is_new: bool) -> void:
 		done.clear(); facts.clear(); _said.clear(); _queue.clear(); _notes.clear(); _hinted.clear(); _placed.clear()
 		ending = ""; tutorial_skipped = false; _since = 0.0; chapter = 1; _chapter_told = 1
 		if Game.creative or Game.flags.get("skip_tutorial", false): skip_tutorial(false)
-		else: _say("hello", "Marigold to lander. You are down and level at %d metres, pool open. Your air monitor is on the wall by the locker. Read it before anything else." % roundi(-WorldGen.height(0.0, 0.0)), 5.0)
+		else: _say("hello", "Marigold to lander. You are down and level, seabed at %d metres, pool open. Your air monitor is on the wall by the locker. Read it before anything else." % roundi(-WorldGen.height(0.0, 0.0)), 5.0)
 	_make_checklist()
 	_t = 0.0
 
@@ -101,6 +101,7 @@ func chapter_title() -> String: return CHAPTERS[clampi(chapter, 1, CHAPTERS.size
 # ---- the list -----------------------------------------------------------------------------------------------------------
 ## Each step: id, title, text (String or Callable -> String), check (Callable -> bool); `ch` (chapter) is added here.
 ## Optional: lesson (skippable), when (Callable -> bool, skipped while false: a missing system, a choice not made),
+## brief (String or Callable: the text for the card on the HUD, one or two short sentences; without it the text),
 ## count (Callable -> [now, goal]), pos (Callable -> Vector3), hear ([system, id]: put on the map when the step comes up),
 ## drawings (blueprints whose wrecks are put on the map when the step comes up), lifts (once done, the unfinished steps of earlier chapters are left behind, lessons excepted), hint, after (seconds before the hint).
 func _table() -> Array:
@@ -113,51 +114,53 @@ func _table() -> Array:
 func _survive() -> Array:
 	var k := func(a: String) -> String: return InputActions.key_name(a)
 	return [
-		{"id": "gauge", "lesson": true, "title": "Read the air", "text": "The air monitor is the small screen on the long wall, above the battery. Look at it, or open it with %s. Done this before? The checklist by the pool skips the lessons." % k.call("interact"),
+		{"id": "gauge", "brief": "Look at the air monitor, the small screen above the battery, or open it with %s." % k.call("interact"), "lesson": true, "pos": _home_if_out, "title": "Read the air", "text": "The air monitor is the small screen on the long wall, above the battery. Look at it, or open it with %s. Done this before? The checklist by the pool skips the lessons." % k.call("interact"),
 			"hint": "Oxygen, carbon dioxide and pressure are the three numbers that matter in here.", "after": 45.0, "check": func() -> bool: return facts.has("gauge")},
-		{"id": "air", "lesson": true, "title": "Keep the air", "text": func() -> String: return "Plain air at this depth would hold %d kPa of oxygen, and above 50 the lungs slowly burn. The oxygen feed by the pool keeps the room at %d kPa from the tank in the workshop. Open the feed with %s and look at how it is set." % [roundi(_lander_kpa() * 0.21), roundi(Starter.PP_O2), k.call("interact")],
+		{"id": "air", "brief": "Open the oxygen feed by the pool with %s. It keeps the air in here fit to breathe." % k.call("interact"), "lesson": true, "pos": _home_if_out, "title": "Keep the air", "text": func() -> String: return "Plain air at this depth would hold %d kPa of oxygen, and above 50 the lungs slowly burn. The oxygen feed by the pool keeps the room at %d kPa from the tank in the workshop. Open the feed with %s and look at how it is set." % [roundi(_lander_kpa() * 0.21), roundi(Starter.PP_O2), k.call("interact")],
 			"hint": "The feed is on Hold oxygen at 35 kPa: it only adds oxygen, the scrubber takes the CO2. The tank must stay above the room's pressure, so watch its gauge.", "after": 60.0,
 			"check": func() -> bool: return facts.has("feed")},
 		{"id": "helmet", "lesson": true, "title": "Helmet on", "text": "The pool is open to the sea. Put the helmet on before you go in: %s." % k.call("helmet"),
 			"check": func() -> bool: return facts.has("helmet")},
 		{"id": "dive", "lesson": true, "title": "Into the water", "text": "Drop through the moon pool and swim out under the lander.",
 			"hint": "The pool is the square of water at the window end. Walk into it.", "after": 60.0, "check": func() -> bool: return facts.has("dived")},
-		{"id": "ore", "lesson": true, "title": "Cut ore", "text": "Iron and copper ore crop out of the reef near the lander. The scanner points to the nearest; the cutter takes it out.",
-			"hint": "Hold the scanner and use its ping. Ore glints on the rock faces.", "check": func() -> bool: return facts.has("ore")},
-		{"id": "smelt", "lesson": true, "title": "Smelt it", "text": "The arc smelter turns ore into steel plate and copper wire. It draws 2.4 kW while it works, and the battery is small.",
+		{"id": "ore", "lesson": true, "title": "Cut ore", "pos": func() -> Vector3: return _ore_pos(["ore_iron", "ore_copper"], 70.0),
+			"text": "Take the cutter in hand and hold %s on the marked rock. Iron makes steel, copper makes wire. Bring as much as you like, the pockets are deep." % k.call("primary"),
+			"hint": "The mark on the compass is the nearest iron or copper. The scanner finds the next one: press %s with it in hand." % k.call("secondary"), "after": 90.0, "check": func() -> bool: return facts.has("ore")},
+		{"id": "smelt", "brief": "Turn ore into steel plate or copper wire at the arc smelter.", "lesson": true, "title": "Smelt it", "pos": _home_if_out,
+			"text": "Back up through the pool. The arc smelter at the far end turns ore into steel plate and copper wire: open it with %s. A few pieces are enough for now, the battery is small." % k.call("interact"),
 			"check": func() -> bool: return facts.has("crafted_steel_plate") or facts.has("crafted_copper_wire") or facts.has("crafted_glass") or facts.has("crafted_titanium_plate")},
-		{"id": "stow", "lesson": true, "title": "Put it away", "text": "Look at locker 04, by the air monitor, and press %s. Everything off the hotbar goes away at once." % k.call("alt_interact"),
+		{"id": "stow", "brief": "Look at locker 04 and press %s. Everything off the hotbar goes in." % k.call("alt_interact"), "lesson": true, "title": "Put it away", "pos": _home_if_out, "text": "Look at locker 04, by the air monitor, and press %s. Everything off the hotbar goes away at once." % k.call("alt_interact"),
 			"hint": "The hotbar and what you wear stay with you. The builder and the fabricator take what they need from the lockers.", "after": 60.0,
 			"check": func() -> bool: return facts.has("stowed")},
-		{"id": "frame", "lesson": true, "title": "A turbine frame", "text": "The battery lasts about half an hour. Open the build menu with %s, pick the current turbine and put its frame on the seabed close to the lander." % k.call("build_menu"),
+		{"id": "frame", "brief": "Open the build menu with %s and put a current turbine on the seabed by the lander." % k.call("build_menu"), "lesson": true, "title": "A turbine frame", "text": "The battery lasts about half an hour. Open the build menu with %s, pick the current turbine and put its frame on the seabed close to the lander." % k.call("build_menu"),
 			"hint": func() -> String: return "The frame takes %s. Close to the lander it comes straight from locker 04. Pick flat ground clear of the reef." % _cost_words(Assembly.frame_cost("turbine_small")),
 			"check": func() -> bool: return _turbine() != null},
-		{"id": "fit", "lesson": true, "title": "Fit the turbine", "text": _fit_text, "count": _fit_count,
+		{"id": "fit", "lesson": true, "title": "Fit the turbine", "text": _fit_text, "count": _fit_count, "pos": _turbine_pos,
 			"hint": "The amber shapes in the frame are the parts it wants. Any order. A part never gets lost.", "after": 90.0,
 			"check": func() -> bool: var t := _turbine(); return t != null and Assembly.missing(t).is_empty()},
-		{"id": "spin", "lesson": true, "title": "Weld it shut", "text": "Both parts are in. With the welder in hand, look at the frame and hold the button until the casing closes.",
+		{"id": "spin", "brief": "Hold the welder on the frame until the casing closes.", "lesson": true, "title": "Weld it shut", "pos": _turbine_pos, "text": "Both parts are in. With the welder in hand, look at the frame and hold the button until the casing closes.",
 			"check": func() -> bool: return _any_device(TURBINES) != null},
-		{"id": "wire", "lesson": true, "title": "Wire it in", "text": "Run a cable from the turbine to the lander's battery. It charges whenever the tide runs.",
-			"hint": "Cables cost copper wire per metre. Start the cable at the turbine's port and end it at the battery.", "check": func() -> bool: return facts.has("wired")},
-		{"id": "room", "lesson": true, "title": "A room of your own", "text": "Build a room against the lander: plates on every side and a door through. A closed room fills with sea water while you build it.",
-			"hint": "Hull plates seal a cell face. Replace one lander wall with a pressure door to join the rooms.", "check": func() -> bool: return not _own_rooms().is_empty()},
-		{"id": "drain", "lesson": true, "title": "Drain it", "text": "Push the water out. A room vent filling the room from a gas pipe drives it out through a hatch or pool below; a bilge pump does it without a hole.",
-			"hint": "A pump alone leaves a near vacuum: the room needs gas to take the water's place. A surface buoy on the vent's pipe gives plain air. It needs polymer: there is some in the supply boat's stores at the shelf edge, or cook kelp at a chemistry bench.",
+		{"id": "wire", "lesson": true, "title": "Wire it in", "pos": _turbine_pos, "text": "Run a cable from the turbine to the lander's battery: build menu, %s, power cable. Click the turbine's socket, swim in, click the battery." % k.call("build_menu"),
+			"hint": "Cable costs a wire per metre. If the wire runs out, smelt copper ore. The turbine rests at slack water, so give it a minute.", "after": 120.0, "check": func() -> bool: return facts.has("wired")},
+		{"id": "room", "lesson": true, "title": "A room of your own", "text": _room_text, "count": _room_count, "pos": _room_pos,
+			"hint": "Quicker still: the build menu's Ready-made page has a Dry room: two cells with door, lamp and vent, already dry, with good air.", "check": func() -> bool: return not _own_rooms().is_empty()},
+		{"id": "drain", "lesson": true, "title": "Drain it", "text": func() -> String: return _drain().text, "count": func() -> Array: return [_drain().done, 5], "pos": func() -> Vector3: return _drain().pos,
 			"check": func() -> bool: return facts.has("drained")},
-		{"id": "breathe", "lesson": true, "title": "Make it breathable", "text": "Bring the new room's oxygen to 16 kPa or more and its carbon dioxide under 1 kPa.",
+		{"id": "breathe", "lesson": true, "pos": _room_if_out, "title": "Make it breathable", "text": _breathe_text,
 			"check": func() -> bool: return facts.has("breathable")},
-		{"id": "pressure", "lesson": true, "title": "Choose a pressure", "text": "Left at sea pressure the hull carries nothing, but you breathe deep gas. Brought down to one atmosphere there is no narcosis and no bends, but every plate carries the whole sea. A room vent on Empty room does it, with an overboard vent on its pipe to take the gas.",
+		{"id": "pressure", "brief": "Sea pressure suits most rooms: do nothing and it counts in a minute. The journal tells what one atmosphere takes.", "lesson": true, "title": "Choose a pressure", "text": "The room is at sea pressure now: the hull carries nothing, and you breathe deep gas. If that suits you, do nothing, it counts in a minute. For one atmosphere, with no bends but the whole sea on the plates, close the doors, set the vent to Empty room and put an overboard vent on its pipe.",
 			"check": func() -> bool: return facts.has("choice")},
-		{"id": "bends", "lesson": true, "title": "Coming up slowly", "when": func() -> bool: return facts.get("choice", "") == "one",
+		{"id": "bends", "brief": "Wait out the ceiling before the inner door opens. An airlock controller does it for you.", "lesson": true, "title": "Coming up slowly", "when": func() -> bool: return facts.get("choice", "") == "one",
 			"text": "Going from the sea into one atmosphere is a decompression. Watch the ceiling on the HUD and wait it out before the inner door opens. An airlock controller does the waiting for you.",
 			"check": func() -> bool: return facts.has("decompressed")},
 		{"id": "airlock", "lesson": true, "title": "An airlock", "when": func() -> bool: return facts.get("choice", "") == "one",
 			"text": "A small room with two doors and an airlock controller passes you between sea pressure and one atmosphere without flooding anything.",
 			"check": func() -> bool: return _any_device(["airlock_panel"]) != null},
-		{"id": "electrolyser", "lesson": true, "title": "Make oxygen", "text": "An electrolyser splits water into oxygen and hydrogen. The lander has no floor to spare, so it goes in your room. Pipe the oxygen into the lander's tank and the hydrogen overboard. Hydrogen kept indoors burns.",
-			"hint": "Oxygen port to the tank pipe, hydrogen port to an overboard vent on the outside wall.", "check": func() -> bool: return facts.has("electrolysis")},
-		{"id": "lime", "lesson": true, "title": "Soda lime", "text": "Every breath and every smelt adds CO2. The scrubber uses a cartridge per 90 mol. Bake coral lime into more at a chemistry bench.",
-			"hint": "Drinking water runs out as well. A desalinator makes it from the sea.",
+		{"id": "electrolyser", "brief": "Build an electrolyser in your room. Oxygen to the tank, hydrogen overboard.", "lesson": true, "pos": _room_if_out, "title": "Make oxygen", "text": "An electrolyser splits water into oxygen and hydrogen. The lander has no floor to spare, so it goes in your room. Pipe the oxygen into the lander's tank and the hydrogen overboard. Hydrogen kept indoors burns.",
+			"hint": "Oxygen outlet to the lander's oxygen tank, hydrogen outlet to an overboard vent on an outside wall. It needs power as well.", "after": 120.0, "check": func() -> bool: return facts.has("electrolysis")},
+		{"id": "lime", "brief": "Bake coral lime into scrubber cartridges at a chemistry bench.", "lesson": true, "title": "Soda lime", "text": "The scrubber eats a cartridge every two hours or so. Bake your own: two coral lime make one at a chemistry bench, and the bench goes in your room.",
+			"pos": func() -> Vector3: return Vector3.INF if _stock("coral_lime") >= 2 else _ore_pos(["coral_lime"], 90.0),
+			"hint": "The bench takes glass, smelted from quartz sand. Drinking water runs out as well: a desalinator makes it from the sea.", "after": 120.0,
 			"check": func() -> bool: return facts.has("crafted_soda_lime")},
 	]
 
@@ -165,23 +168,23 @@ func _look_around() -> Array:
 	var k := func(a: String) -> String: return InputActions.key_name(a)
 	var sink := func() -> Vector3: return _cave_pos("sink")
 	return [
-		{"id": "journal", "lesson": true, "title": "The journal", "when": func() -> bool: return _ui_has("journal"),
+		{"id": "journal", "brief": "Open it with %s. Goals, places, plans and logs are kept there." % k.call("journal"), "lesson": true, "title": "The journal", "when": func() -> bool: return _ui_has("journal"),
 			"text": func() -> String: return "Open the journal with %s. It keeps the goal, the places you have heard of, the plans you have found and the logs you have read.%s" % [k.call("journal"), " The Sink is on its Places page." if _has_cave("sink") else ""],
 			"check": func() -> bool: return facts.has("journal")},
-		{"id": "sink", "title": "The Sink", "when": func() -> bool: return _has_cave("sink"), "pos": sink, "hear": ["caves", "sink"],
+		{"id": "sink", "brief": func() -> String: return "Dive to the blue hole on the shelf, %s, %d\u00a0m down." % [_where(_cave_pos("sink")), _depth_of(_cave_pos("sink"))], "title": "The Sink", "when": func() -> bool: return _has_cave("sink"), "pos": sink, "hear": ["caves", "sink"],
 			"text": func() -> String: return "A blue hole on the shelf, %s, %d\u00a0m down. A cave team dived it in 1975 and one of them never came up. Their line still runs down from the rim." % [_where(_cave_pos("sink")), _depth_of(_cave_pos("sink"))],
 			"hint": "The rim is a ring of pale sand round a dark hole. The compass shows the way.", "check": func() -> bool: return _cave_found("sink")},
-		{"id": "diver", "title": "The diver", "when": func() -> bool: return _has_cave("sink"), "pos": sink,
+		{"id": "diver", "brief": "Find the diver's remains by the line at the rim, and the case on the belt.", "title": "The diver", "when": func() -> bool: return _has_cave("sink"), "pos": _sink_spot.bind("remains"),
 			"text": "The diver's remains lie by the line at the rim. Cave divers carried their drawings with them, in a case on the belt.",
 			"hint": "Search along the fixed line where it goes over the edge.", "check": func() -> bool: return _has_bp("bp_scooter")},
-		{"id": "reel", "lesson": true, "title": "A line home", "when": func() -> bool: return _has_cave("sink") and Registry.items.has("reel"), "pos": sink,
+		{"id": "reel", "brief": "Tie a guide reel to the rock outside the cave and run the line in with you.", "lesson": true, "title": "A line home", "when": func() -> bool: return _has_cave("sink") and Registry.items.has("reel"), "pos": _sink_spot.bind("stake"),
 			"text": "Inside a cave there is no straight up, and kicked silt hides the way back. Tie a guide reel off on the rock outside and run it in with you. Reels are made at the fabricator.",
 			"hint": "Use the reel on rock to tie off. Its option key winds the line in and pulls you home along it.", "check": func() -> bool: return facts.has("reel")},
 		{"id": "salvage", "title": "A better part", "when": _salvage_exists, "pos": _salvage_pos,
 			"text": func() -> String: return _salvage_text(k.call("interact")),
 			"hint": "A small part goes in your pockets. A heavy one needs a lift bag.",
 			"check": _salvage_home},
-		{"id": "bench", "title": "A research bench", "when": func() -> bool: return Registry.devices.has("research_bench"),
+		{"id": "bench", "brief": "Build a research bench. It reads damaged data tapes into plans.", "pos": _home_if_out, "title": "A research bench", "when": func() -> bool: return Registry.devices.has("research_bench"),
 			"text": "Damaged data tapes turn up in crates, wrecks and caves. A research bench at home reads them into plans. Build one: build menu, %s." % k.call("build_menu"), "drawings": NEAR_PLANS,
 			"check": func() -> bool: return _any_device(["research_bench"]) != null},
 		{"id": "tape", "title": "Read a tape", "when": func() -> bool: return Registry.devices.has("research_bench"),
@@ -193,28 +196,28 @@ func _look_around() -> Array:
 func _deeper() -> Array:
 	var sink := func() -> Vector3: return _cave_pos("sink")
 	return [
-		{"id": "trimix", "lesson": true, "title": "Deep gas", "text": "Past 50 m nitrogen makes you slow and stupid; past 60 m the oxygen in air starts to poison. Fill a bottle with a helium mix and go below 60 m on it.",
+		{"id": "trimix", "brief": "Fill a bottle with a helium mix and go below 60 m on it.", "lesson": true, "title": "Deep gas", "text": "Past 50 m nitrogen makes you slow and stupid; past 60 m the oxygen in air starts to poison. Fill a bottle with a helium mix and go below 60 m on it.",
 			"hint": "The lander's bottle station fills from the room, and the room gas is a third helium: enough for the Sink, not for the vents. Cave divers left leaner bottles in boxes near the caves. A bottle's card says how deep it is good for.", "check": func() -> bool: return facts.has("trimix")},
-		{"id": "deep_room", "title": "The deep room", "when": func() -> bool: return _has_cave("sink"), "pos": sink,
+		{"id": "deep_room", "brief": func() -> String: return "Fetch the rebreather from the deepest gallery of the Sink, about %d\u00a0m down." % _depth_of(_sink_cache()), "title": "The deep room", "when": func() -> bool: return _has_cave("sink"), "pos": sink,
 			"text": func() -> String: return "The Sink team left a rebreather in the deepest gallery, about %d m down, with its drawings in the lid. Take deep gas, a light and a line." % _depth_of(_sink_cache()),
 			"check": func() -> bool: return _has_bp("bp_rebreather")},
-		{"id": "titanium", "lesson": true, "title": "Titanium", "text": "Ilmenite is the heavy black sand on the slope. It needs a cutter. Smelted, it makes hull plate good for 260 m at one atmosphere.",
+		{"id": "titanium", "brief": "Cut ilmenite, the heavy black sand on the slope, and smelt it.", "lesson": true, "title": "Titanium", "pos": _titanium_pos, "text": "Ilmenite is the heavy black sand on the slope south of the lander, from about 60 m down. It needs a cutter. Smelted, it makes hull plate good for 260 m at one atmosphere.",
 			"check": func() -> bool: return facts.has("crafted_titanium_plate") or _has_item("titanium_plate")},
-		{"id": "hull", "lesson": true, "title": "A hull in the yard", "text": "The vents are too deep and too cold to swim to in a plain suit. Go in a boat: put down the drydock marker, then let the yard assemble a design or close a hull round it yourself.",
+		{"id": "hull", "brief": "Put down the drydock marker and have a boat assembled there, or close a hull yourself.", "lesson": true, "title": "A hull in the yard", "text": "The vents are too deep and too cold to swim to in a plain suit. Go in a boat: put down the drydock marker, then let the yard assemble a design or close a hull round it yourself.",
 			"hint": "Give it a small lock with an airlock controller. It lets the pressure off as fast as your blood allows and shows the time. A cabin at the pressure you dived to needs no wait until you leave it.",
 			"check": _has_hull},
-		{"id": "drive", "lesson": true, "title": "Build the drive", "text": "A boat is pushed by thrusters. Put one on the stern, fit its motor, gearbox and propeller, then weld it shut.", "count": _drive_count,
+		{"id": "drive", "brief": "Put a thruster on the stern, fit its parts and weld it shut.", "lesson": true, "title": "Build the drive", "text": "A boat is pushed by thrusters. Put one on the stern, fit its motor, gearbox and propeller, then weld it shut.", "count": _drive_count, "pos": _boat_pos,
 			"hint": "Parts are made at the fabricator. Or hold the button when placing, and it is built whole.", "after": 90.0,
 			"check": func() -> bool: return _boat_device("thruster") != null},
-		{"id": "start", "lesson": true, "title": "First start", "text": _start_text,
+		{"id": "start", "lesson": true, "title": "First start", "text": _start_text, "pos": _boat_pos,
 			"hint": "The board on the drydock marker shows a lamp for each thing the boat needs. All green, then launch.",
 			"check": func() -> bool: return facts.has("started")},
 		{"id": "trial", "lesson": true, "title": "Sea trial", "text": "Drive her: full ahead, half a turn, ten metres down, then stop. The helm says what is wrong, if anything.",
 			"hint": "The helm's window has Run a sea trial if you want it again.",
 			"check": func() -> bool: return facts.has("trial") or facts.has("vents")},
-		{"id": "vents", "lesson": true, "title": "The vent field", "text": "Hot water and gas come out of the plain below 200 m: heat for a vent generator, helium for deep gas. Take the boat: the water there drains a plain suit in minutes.",
+		{"id": "vents", "brief": "Take the boat to the vent field below 200 m. The water there is too cold to swim.", "lesson": true, "title": "The vent field", "text": "Hot water and gas come out of the plain below 200 m: heat for a vent generator, helium for deep gas. Take the boat: the water there drains a plain suit in minutes.",
 			"pos": func() -> Vector3: return _nearest_vent(), "check": func() -> bool: return facts.has("vents")},
-		{"id": "tubes", "title": "The lava tubes", "when": func() -> bool: return _has_cave("tubes"), "pos": func() -> Vector3: return _cave_pos("tubes"), "hear": ["caves", "tubes"],
+		{"id": "tubes", "brief": func() -> String: return "Fetch the heated suit drawings from the lava tube, %s, %d\u00a0m down. Keep the helmet on." % [_where(_cave_pos("tubes")), _depth_of(_cave_pos("tubes"))], "title": "The lava tubes", "when": func() -> bool: return _has_cave("tubes"), "pos": func() -> Vector3: return _cave_pos("tubes"), "hear": ["caves", "tubes"],
 			"text": func() -> String: return "A lava tube runs into the rock under the vent field, %s, %d\u00a0m down. Haldane's power house crew surveyed it in 1973 and left the heated suit drawings in a warm room off a side branch. The high chamber holds vent gas: keep the helmet on. Park at the mouth, breathe lean gas on the rebreather, and be back aboard before the cold sets in. The water by the glowing seeps is warm: recover there." % [_where(_cave_pos("tubes")), _depth_of(_cave_pos("tubes"))],
 			"check": func() -> bool: return _has_bp("bp_thermal")},
 	]
@@ -223,30 +226,30 @@ func _haldane() -> Array:
 	var town := func() -> Vector3: return _site_pos("city")
 	var is_town := func() -> bool: return _site("city") != null
 	return [
-		{"id": "haldane", "title": "Haldane", "when": is_town, "pos": town, "hear": ["sites", "city"], "lifts": true,
+		{"id": "haldane", "brief": func() -> String: return "Go to the mining town at the foot of the slope, %s, %d\u00a0m down." % [_where(_site_pos("city")), _site_depth("city")], "title": "Haldane", "when": is_town, "pos": town, "hear": ["sites", "city"], "lifts": true,
 			"text": func() -> String: return "Northline's mining town lies on the plain at the foot of the slope, %s, %d\u00a0m down. It was shut after a gas blowout in 1976. KESTREL's crew used it for spares." % [_where(_site_pos("city")), _site_depth("city")],
 			"check": func() -> bool: return _site_get("city", "found") == true},
 		{"id": "power", "title": "Power for Haldane", "when": is_town, "pos": town, "count": func() -> Array: return [_town_steps(), 4],
 			"text": func() -> String: return _town_power_text(),
 			"check": func() -> bool: return facts.has("haldane_power") or _town_running()},
-		{"id": "plans", "title": "The town's drawings", "when": is_town, "pos": town, "count": func() -> Array: return [_town_plans(), TOWN_PLANS.size()],
+		{"id": "plans", "brief": "Open three plan chests: power house, workshop and materials lab.", "title": "The town's drawings", "when": is_town, "pos": town, "count": func() -> Array: return [_town_plans(), TOWN_PLANS.size()],
 			"text": "Three plan chests: the seabed reactor in the power house, the remote vehicle in the workshop, syntactic composite in the materials lab. The lab door is held by its actuator until the lab has power.",
 			"hint": "Each building has a breaker beside its way in. If a closed breaker stays dead, the main cable is cut somewhere.", "check": func() -> bool: return _town_plans() >= TOWN_PLANS.size()},
 	]
 
 func _kestrel() -> Array:
 	return [
-		{"id": "logs", "title": "What happened here", "text": "There are wrecks along the canyon, and papers in them. Read what they left.",
+		{"id": "logs", "title": "What happened here", "text": "There are wrecks along the canyon, and papers in them. Read what they left.", "pos": _trail_pos,
 			"count": func() -> Array: return [_trail_read(), 6], "check": func() -> bool: return _trail_read() >= 6 or _log("wren_letter") or _log("post_tape")},
-		{"id": "junction", "title": "The shore cable", "text": func() -> String: return "The power cable to KESTREL was isolated at a junction %d m down the canyon. Close the breaker." % _site_depth("junction"),
+		{"id": "junction", "brief": func() -> String: return "Close the breaker at the cable junction, %d\u00a0m down the canyon." % _site_depth("junction"), "title": "The shore cable", "text": func() -> String: return "The power cable to KESTREL was isolated at a junction %d m down the canyon. Close the breaker." % _site_depth("junction"),
 			"pos": func() -> Vector3: return _site_pos("junction"), "check": func() -> bool: return _site_get("junction", "closed") == true},
-		{"id": "reach", "title": "KESTREL", "lifts": true, "text": func() -> String: return "The station is at the bottom of the trench, %d m down. A diver needs heliox and a slow way up. A one-atmosphere boat with a docking collar does not, but only composite hull holds a dry room that deep. Its strobe still flashes." % _site_depth("kestrel"),
+		{"id": "reach", "brief": func() -> String: return "Reach the station at the bottom of the trench, %d\u00a0m down. A one-atmosphere boat is the easy way." % _site_depth("kestrel"), "title": "KESTREL", "lifts": true, "text": func() -> String: return "The station is at the bottom of the trench, %d m down. A diver needs heliox and a slow way up. A one-atmosphere boat with a docking collar does not, but only composite hull holds a dry room that deep. Its strobe still flashes." % _site_depth("kestrel"),
 			"pos": func() -> Vector3: return _site_pos("kestrel"), "check": func() -> bool: return _site_get("kestrel", "reached") == true},
-		{"id": "restore", "title": "Power and air", "text": "With power, KESTREL's scrubber and oxygen feed clean the hall by themselves. The shore cable, a docked boat or anything you build will do it.",
+		{"id": "restore", "brief": "Bring power to KESTREL: the shore cable, a docked boat or a machine of your own.", "title": "Power and air", "text": "With power, KESTREL's scrubber and oxygen feed clean the hall by themselves. The shore cable, a docked boat or anything you build will do it.",
 			"pos": func() -> Vector3: return _site_pos("kestrel"), "check": func() -> bool: return facts.has("restored")},
-		{"id": "choose", "title": "Your call", "text": "Call the shore on the handset in the radio room, or knock three times on the pot and let them out.",
+		{"id": "choose", "brief": "Call the shore from the radio room, or knock three times on the pot and let them out.", "title": "Your call", "text": "Call the shore on the handset in the radio room, or knock three times on the pot and let them out.",
 			"pos": func() -> Vector3: return _site_pos("kestrel"), "check": func() -> bool: return ending != ""},
-		{"id": "after", "title": "Still out there", "when": func() -> bool: return ending != "", "text": "The hall is safe and the sea is still there. Some drawings have not been found: the journal's Blueprints page says where people last had them.",
+		{"id": "after", "brief": "Some drawings are still out there. The journal's Blueprints page says where.", "title": "Still out there", "when": func() -> bool: return ending != "", "text": "The hall is safe and the sea is still there. Some drawings have not been found: the journal's Blueprints page says where people last had them.",
 			"count": func() -> Array: return _plans_known(), "check": func() -> bool: var n := _plans_known(); return int(n[0]) >= int(n[1])},
 	]
 
@@ -381,6 +384,7 @@ func _set_current(o: Dictionary) -> void:
 		if o.has("drawings"): _mark_wrecks(o.drawings)
 		var text: String = (o.text as Callable).call() if o.text is Callable else o.text
 		c = {"id": id, "title": o.title, "text": text, "progress": 0.0, "goal": 0.0, "chapter": chapter, "chapter_title": chapter_title()}
+		if o.has("brief"): c["brief"] = (o.brief as Callable).call() if o.brief is Callable else o.brief
 		if o.has("count"): var n: Array = (o.count as Callable).call(); c.progress = float(n[0]); c.goal = float(n[1])
 		if o.has("pos"):
 			var at: Vector3 = (o.pos as Callable).call()
@@ -388,6 +392,7 @@ func _set_current(o: Dictionary) -> void:
 		if o.has("hint") and _since > float(o.get("after", HINT_AFTER)):
 			var hint: String = (o.hint as Callable).call() if o.hint is Callable else o.hint
 			c.text = text + " " + hint
+			if c.has("brief"): c.brief += " " + hint
 			if not _hinted.has(id) and _safe(): _hinted[id] = true; _toast(hint, "info")
 	current = c
 	if chapter > _chapter_told: _begin_chapter(chapter)
@@ -445,7 +450,7 @@ func _moment(id: String, text: String, radio_only := false) -> void:
 func _tell_sink() -> void:
 	if _said.has("sink") or not radio_up() or not _has_cave("sink"): return
 	var opener := "One more thing, for later." if _said.has("hello") else "Marigold to lander."
-	_say("sink", "%s There is a blue hole on the shelf, %s: the Sink. A cave team dived it in seventy-five. One of them went in on the last dive and never came up. Their line is still in it." % [opener, _where(_cave_pos("sink"))], 3.0)
+	_say("sink", "%s There is a blue hole on the shelf: the Sink. A cave team dived it in seventy-five. One of them went in on the last dive and never came up. Their line is still in it. It is on your map now." % opener, 3.0)
 
 func _radio() -> void:
 	var t := Sim.time
@@ -498,7 +503,8 @@ func _on_ui_changed() -> void:
 	var ui := Game.ui
 	if ui == null or not ui.has_method("top"): return
 	var w: Variant = ui.call("top")
-	if w is Object and is_instance_valid(w) and str((w as Object).get("id")) == "journal": facts["journal"] = true
+	if w is Object and is_instance_valid(w): if str((w as Object).get("id")) == "journal": facts["journal"] = true
+	elif w == null: _objectives = _table()             # the keys named in the texts may have been changed in the settings
 
 func _on_item(id: String, _n: int) -> void:
 	if id.begins_with("ore_") or id in ["quartz_sand", "coral_lime", "sulfide_chunk"]: facts["ore"] = true
@@ -564,6 +570,154 @@ func _pockets_bare() -> bool:
 	for i in range(Stores.FIRST_SLOT, inv.slots.size()): if not inv.slots[i].is_empty(): return false
 	return true
 
+# ---- the first room -----------------------------------------------------------------------------------------------------
+## What two cells against the lander take, with the door and the way out for the water.
+const ROOM_STEEL := 23
+const ROOM_PARTS := 2
+const BUOY := "snorkel_buoy"
+
+func _stock(id: String) -> int:
+	var p := Game.player
+	return Stores.count(p.get("inventory") if p and is_instance_valid(p) else null, Stores.of(Sim.base), id)
+## What lies in the trays of the base's machines, finished or still being made.
+func _in_trays(id: String) -> int:
+	var n := 0
+	for d: Device in Sim.base.devices.values() if Sim.base else []:
+		if not d.state.get("queue") is Array: continue
+		var tray := d.inventory(); if tray: n += tray.count(id)
+		for job: Dictionary in d.state.queue: n += int((Registry.recipes.get(job.id, {}) as Dictionary).get("out", {}).get(id, 0)) * int(job.n)
+	return n
+func _room_short() -> int: return maxi(0, ROOM_STEEL - _stock("steel_plate"))
+func _room_text() -> String:
+	if facts.has("room_ready"): return "Go outside to the lander's pool end. Pick steel hull plate, press %s for a whole room and drag two cells out from the window. Then put a pressure door where the window is." % InputActions.key_name("alt_interact")
+	var short := _room_short(); var tray := _in_trays("steel_plate"); var ore := maxi(0, short - tray - _stock("ore_iron"))
+	if ore > 0: return "Two cells of hull with a door and a hatch take %d steel plate. You are %d short: cut %d more iron ore." % [ROOM_STEEL, short, ore]
+	if short > 0 and short <= tray: return "The steel for the room is in the smelter. Take it out of the tray."
+	if short > 0: return "Enough iron for a room of two cells. Smelt it to steel plate, %d more, a few at a time so the battery keeps up." % (short - tray)
+	if _stock("mechanical_parts") < ROOM_PARTS: return "Steel enough. The door and the hatch take %d mechanical parts: make them at the fabricator from steel and wire." % ROOM_PARTS
+	facts["room_ready"] = true                         # from here on the builder says what is missing: every plate laid is one less in the pockets
+	return _room_text()
+## Iron, steel, parts, and then the room itself.
+func _room_count() -> Array:
+	if facts.has("room_ready"): return [3, 4]
+	var short := _room_short()
+	return [0 if short > _stock("ore_iron") + _in_trays("steel_plate") else 1 if short > 0 else 2, 4]
+func _room_pos() -> Vector3:
+	return Vector3.INF if facts.has("room_ready") or _room_short() == 0 else _ore_pos(["ore_iron"], 90.0) if _room_short() > _stock("ore_iron") + _in_trays("steel_plate") else _home_if_out()
+
+## The player's room that is still wet, and what draining it wants next: {done: 0..5, text, pos}.
+func _drain() -> Dictionary:
+	var r: Compartment = null
+	for c: Compartment in _own_rooms(): if c.water >= c.volume * 0.05: r = c; break
+	if r == null: return {"done": 0, "text": "Close the room again: hull plate on every open face.", "pos": Vector3.INF}
+	var s := Sim.base; var at := s.to_world(Structure.cell_center(r.cells[0])); var use := InputActions.key_name("interact")
+	var vent: Device = null; var buoy: Device = null; var pump := false
+	for d: Device in s.devices.values():
+		if not d.finished(): continue
+		if d.def_id == "room_vent" and d.room() == r and (vent == null or _on_net(vent, 1, BUOY) == null): vent = d
+		elif d.def_id == BUOY: buoy = d
+		elif d.def_id == "bilge_pump" and d.room() == r: pump = true
+	var way := _way_out(r)                             # 0 none, 1 shut, 2 open
+	if pump: way = 2
+	var wired := vent != null and _on_net(vent, 0, "battery") != null; var piped := vent != null and buoy != null and _on_net(vent, 1, BUOY) == buoy
+	var aired := piped and _on_net(buoy, 0, "battery") != null
+	var out := {"done": int(way > 0) + int(wired) + int(buoy != null) + int(piped) + int(aired), "text": "", "pos": at if _out_of(at) else Vector3.INF}
+	var sea := ceili(Ocean.pressure(s.to_world(Vector3(0, r.y_min * Defs.CELL, 0)).y)) + 4
+	if way == 0: out.text = "A new room is full of sea water, and the water needs a way out. Swap a floor plate for a floor hatch."
+	elif vent == null: out.text = "Next, something to blow the water out with. Open the hatch from below with %s, swim in and hang an active vent on a wall." % use if way == 1 else "Hang an active vent on a wall in there. It blows air in and the water out."
+	elif not wired: out.text = "Run a power cable from the vent to the lander's battery, or to any machine in there that has power."
+	elif buoy == null:
+		var need := 3 - _stock("polymer"); var crate := _polymer_crate()
+		if need > 0 and crate: out.pos = crate.global_position; out.text = "The air comes from a surface buoy, and that takes 3 polymer. The supply boat has some in a crate on deck, %s, %d\u00a0m down." % [_where(out.pos), _depth_of(out.pos)]
+		elif need > 0: out.text = "The air comes from a surface buoy. It takes %d more polymer: cook kelp at a chemistry bench." % need
+		else: out.text = "Put a surface buoy on the seabed beside the room. It sends down plain air."
+	elif not piped: out.text = "Run a gas pipe from the buoy's air outlet to the vent." if _on_net(vent, 1, "tank_gas") == null else "The vent is on the lander's oxygen, and that is too little to fill a room. Give it a pipe from the buoy instead."
+	elif not aired: out.text = "The buoy has a compressor. Run a power cable from it to the vent."
+	elif way == 1: out.text = "All joined up. Open the floor hatch, that is where the water leaves."
+	elif vent.settings.mode != "Fill room" or float(vent.settings.target) < sea - 6: out.text = "Open the vent's window: Fill room, up to %.2f bar. That is a little more than the sea." % (sea / 100.0)
+	elif not buoy.on or not vent.on or vent.powered < 0.3: out.text = "Everything is joined up, but there is no power. Look at the battery and the turbine. A crank helps at slack water."
+	elif buoy.status.begins_with("Storm"): out.text = "The buoy is under in the storm. It goes on by itself when the weather is over."
+	else: out.text = "Air goes in, water goes out: %d%% dry. It takes a few minutes. Good time to cut some quartz sand and coral lime." % (roundi((1.0 - r.water / r.volume) * 10.0) * 10)
+	return out
+## The first machine on `d`'s port `port` net whose id begins with `prefix`, or null.
+static func _on_net(d: Device, port: int, prefix: String) -> Device:
+	var n := d.net(port)
+	if n: for e: Array in n.ports: if (e[0] as Device).def_id.begins_with(prefix): return e[0]
+	return null
+## Can water leave this room downwards? 0 no, 1 through a hatch that is shut, 2 now. An open door to the lander counts: its pool is a way out.
+func _way_out(r: Compartment) -> int:
+	var best := 0; var s := Sim.base
+	for c: Vector3i in r.cells:
+		for d: Vector3i in Structure.DIRS:
+			var p: Panel3 = s.panels.get(Structure.face_key(c, d)); var other: Compartment = s.cell_comp.get(c + d)
+			if p == null or other == r: continue
+			if d == Vector3i.DOWN and other == null and (p.def.get("operable", false) or p.def.get("always_open", false)): best = maxi(best, 2 if p.open_area() > 0.1 else 1)
+			elif other and p.open_area() > 0.1 and other.cells.has(Starter.CELLS[0]): best = 2
+	return best
+## The supply boat's crate that still holds polymer, or null.
+func _polymer_crate() -> Node3D:
+	var boat := _site("supply_boat")
+	if boat and boat.get("loot") is Dictionary:
+		for box: Variant in (boat.loot as Dictionary).values():
+			if box is Node3D and is_instance_valid(box) and box.get("inv") is Inventory and (box.inv as Inventory).count("polymer") > 0: return box
+	return null
+## The new room is dry; why the monitor does not call it breathable yet.
+func _breathe_text() -> String:
+	var door := "Open the door to the lander and the two airs mix."
+	for c: Compartment in _own_rooms():
+		if c.water >= c.volume * 0.2: continue
+		var o2 := c.partial(Defs.Gas.O2)
+		if o2 > 60.0: return "Dry. But plain air is too rich this deep: %d kPa of oxygen, and 60 is the most. Switch the vent off. %s" % [roundi(o2), door]
+		if o2 < 16.0: return "Dry, but there are only %d kPa of oxygen in there, and you need 16. %s" % [roundi(o2), door]
+		if c.partial(Defs.Gas.CO2) >= 1.0: return "The air in there is stale: %.1f kPa of CO2, and 1 is the most. %s The scrubber does the rest." % [c.partial(Defs.Gas.CO2), door]
+	return "The room needs 16 to 60 kPa of oxygen and under 1 kPa of CO2. %s" % door
+
+# ---- marks ---------------------------------------------------------------------------------------------------------------
+var _ore_at := {}                                 ## asked-for ores -> [Sim.time, pos]: the field is searched every few seconds, not twice a second
+func _ore_pos(ids: Array, radius: float) -> Vector3:
+	var key := str(ids); var last: Array = _ore_at.get(key, [])
+	if not last.is_empty() and absf(Sim.time - float(last[0])) < 3.0: return last[1]
+	var field := Game.sys("resources"); var p := Game.player as Node3D; var best := Vector3.INF
+	if field and field.has_method("nearest") and p and is_instance_valid(p):
+		for id: String in ids:
+			var e: Dictionary = field.nearest(p.global_position, radius, id)
+			if not e.is_empty() and p.global_position.distance_to(e.pos) < p.global_position.distance_to(best): best = e.pos
+	_ore_at[key] = [Sim.time, best]
+	return best
+## Is the diver far enough from `at` for a mark to be of use?
+func _out_of(at: Vector3, near := 8.0) -> bool:
+	var p := Game.player as Node3D
+	return p != null and is_instance_valid(p) and p.global_position.distance_to(at) > near
+func _home_if_out() -> Vector3: return _home() if _out_of(_home(), 10.0) else Vector3.INF
+## The room the player built, for goals that are done in it.
+func _room_if_out() -> Vector3:
+	var own := _own_rooms()
+	if own.is_empty(): return _home_if_out()
+	var at := Sim.base.to_world(Structure.cell_center((own[0] as Compartment).cells[0]))
+	return at if _out_of(at) else Vector3.INF
+func _turbine_pos() -> Vector3: var t := _turbine(); return t.world_pos() if t and _out_of(t.world_pos(), 6.0) else Vector3.INF
+func _boat_pos() -> Vector3:
+	for s: Structure in _boats(): if _out_of(s.xform.origin, 10.0): return s.xform.origin
+	return Vector3.INF
+## The nearest ilmenite once the diver is on the slope, else the place where the slope reaches 65 m.
+func _titanium_pos() -> Vector3:
+	var near := _ore_pos(["ore_titanium"], 60.0)
+	if near != Vector3.INF: return near
+	if not _ore_at.has("slope"):
+		var at := _home()
+		for i in 80:
+			at.z += 10.0; at.y = WorldGen.height(at.x, at.z)
+			if at.y < -65.0: break
+		_ore_at["slope"] = at
+	return _ore_at.slope
+## The nearest canyon wreck not visited yet.
+func _trail_pos() -> Vector3:
+	var best := Vector3.INF; var home := _home()
+	for id: String in TRAIL:
+		if id == "kestrel" or _site(id) == null or _site_get(id, "found") == true: continue
+		if home.distance_to(_site_pos(id)) < home.distance_to(best): best = _site_pos(id)
+	return best
+
 # ---- the boat -----------------------------------------------------------------------------------------------------------
 func _boats() -> Array: return _mine().filter(func(s: Structure) -> bool: return s.kind == "sub")
 func _has_hull() -> bool: return _boats().any(func(s: Structure) -> bool: return s.panels.size() >= 6)
@@ -586,7 +740,7 @@ func _start_text() -> String:
 	if helm == null: return "Give her a helm, ballast tanks and a battery, then launch her from the drydock marker."
 	var b := SubBody.of(helm.structure)
 	if b and b.clamped: return "Read the board on the drydock marker. When every lamp is green, launch her."
-	return "Sit down at the helm and hold %s to start her." % InputActions.key_name("interact")
+	return "Go aboard, sit down at the helm and hold %s to start her." % InputActions.key_name("primary")
 
 # ---- salvage ------------------------------------------------------------------------------------------------------------
 static func _is_salvage(id: String) -> bool: var t := Assembly.part_type(id); return t != "" and id != Assembly.standard(t)
@@ -775,6 +929,8 @@ func _cave_pos(id: String) -> Vector3:
 	var at: Variant = _cave(id).get("pos")
 	return at if at is Vector3 else Vector3.INF
 ## Where the case with the rebreather lies: the Sink's deepest gallery.
+## A place of the Sink on the map: the mark goes on the thing itself, not over the middle of the hole.
+static func _sink_spot(id: String) -> Vector3: return (WorldGen.cave("sink").get("spots", {}) as Dictionary).get(id, Vector3.INF)
 static func _sink_cache() -> Vector3: return (WorldGen.cave("sink").get("spots", {}) as Dictionary).get("cache", Vector3.INF)
 func _cave_found(id: String) -> bool: return facts.has("found_" + id) or bool(_cave(id).get("found", false))
 ## Puts a place named by [system, id] on the map as heard of (once per session; hear() is harmless again after a load).

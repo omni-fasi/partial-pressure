@@ -102,19 +102,20 @@ The water round the seeps and in the warm room is 31 C (`SimWorld.warmth`), as t
 
 ## Pace
 
-Minutes of flawless play: real ore positions, recipe times, 9 s to place each piece. A person needs perhaps two or three times this; that factor is a guess.
+Minutes of flawless play: real ore positions, recipe times, 9 s to place each piece, for a machine built by hand 4 s for every part and the
+weld on top. A person needs perhaps two or three times this; that factor is a guess. Three worlds, `tests/test_balance.gd`.
 
-| Reached | Minutes |
-|---|---|
-| First room | 7 to 8 |
-| Oxygen of your own | 11 to 12 |
-| Scooter | 22 to 23 (25 when it needed titanium) |
-| First tape read | 30 to 32 |
-| Rebreather | 41 to 42 |
-| Boat | 64 to 65 |
-| Heated suit | 73 to 75 |
+| Reached | Before round 4 | Built by hand, first costs | Now |
+|---|---|---|---|
+| First room | 7 to 8 | 6 to 7 | 6 to 7 |
+| Oxygen of your own | 11 to 12 | 11 to 13 | 10 to 11 |
+| Scooter | 22 to 23 | 22 to 23 | 20 to 22 |
+| First tape read | 30 to 32 | 30 to 32 | 28 to 31 |
+| Rebreather | 41 to 42 | 41 to 43 | 39 to 41 |
+| Boat | 64 to 65 | 69 to 71 | 62 to 63 |
+| Heated suit | 73 to 75 | 77 to 80 | 70 to 72 |
 
-The longest step is the boat, 16 to 17 min (18 to 19 before titanium got cheaper). Every other step is under 10.
+The longest step is the boat, 16 to 17 min (20 to 21 with the first costs). Every other step is under 10.
 
 ## Changes
 
@@ -124,7 +125,7 @@ The longest step is the boat, 16 to 17 min (18 to 19 before titanium got cheaper
 | A plan's fallback spot stays near its depth and ring | it could land anywhere on an unlucky seed |
 | Chamber plan 95 to 115 m, was 100 to 150 | killed a diver on the gas of that point |
 | Scooter and twin set in steel | both plans come before titanium |
-| 2 ilmenite make 2 titanium plates, was 1 | the boat was the one grind |
+| 2 ilmenite make 3 titanium plates, was 2, first 1 | the boat was the one grind |
 | Found bottles mixed from pressure; cave divers' boxes hold lean helium | poison at depth, and helium came only from the vents that need it |
 | Bottle card shows its depth range | a lean bottle is a trap in the shallows |
 | Boat before vents and tubes | the swim ends in hypothermia in every world |
@@ -153,3 +154,44 @@ Measured by `tests/test_salvage.gd` on 12 worlds, gear as issued, 30 s of work a
 One trawler and one lander were added to every world (28 to 48 m preferred, within 430 m) so the two first parts are in reach. No
 other find moved. A part takes 4 s to unbolt. The drifter passes once a game day within 125 m of the lander for 8 minutes and holds
 what a survey crate holds, with a data tape on half the days.
+
+## Built by hand (round 4)
+
+One of each of the twelve machines took 30 steel before the round and 54 with the first costs. It takes 50 now. Most of that is titanium machines that had no
+steel in them at all, long after steel stops mattering. In the first two hours it was one ore more for the electrolyser, two for a turbine and
+eight for a boat, and never a dive more. What did hurt was waiting: 22 s at the fabricator for the parts of one thruster, over two minutes more for a boat.
+
+| Change | Before | Now |
+|---|---|---|
+| Rotor, propeller | 3 and 2 steel | 2 and 1. The turbine costs what it always did |
+| Making a part | 6 to 10 s | 4 to 5 s |
+| Mechanical parts from 1 steel and 1 wire | 2 | 3 |
+| Two steel plates | 6 s | 5 s |
+| Two ilmenite | 2 titanium plates in 10 s | 3 in 7 s |
+| Ready parts in crates above 90 m | none | 9 to 18 in a world, in one crate of three to five |
+
+A machine built whole costs exactly the frame and the raw inputs of its parts. By hand it costs the same and half a minute more.
+
+## A day of power (round 4)
+
+`tests/test_power_day.gd`: one game day, somebody at home breathing all the time, every smelter and fabricator given a minute of work every two minutes.
+
+| Base | Before | Now |
+|---|---|---|
+| Lander, first turbine after 15 min | battery empty 13 min, no scrubber for 8 min | life support never short |
+| Lander, workshop, two turbines | a cable burnt, nothing said, workshop dead for the day | nothing burns, workshop waits 6 to 7 min |
+| Lander and four sets, four turbines | three cables burnt, no life support for 22 min, nothing said | nothing burns, nothing waits |
+
+Before, the sets could not all be placed by the test, so the last two rows compare smaller bases with fuller ones. The burnt cables are the finding.
+
+- **A cable never burns.** A circuit carries what its thinnest cable carries. Over that the workshop waits and the air does not, and it is said once a day.
+- **The last 5% of a base's batteries is not for the workshop.** Smelters and fabricators stop there; lamps, scrubbers and vents run on, on
+  one small battery for about a quarter of an hour. Boats may use it all.
+- **Each kind of shortage is said once, in words:** battery low, workshop waits, cable full, more asked for than there is at once, power out.
+- **The board's first line** was right in four bases left alone: 2189 s said and 2363 s taken, 681 and 697, 382 and 391, 1189 and 1196.
+- One small turbine gives 930 W on average, 1600 at best and 110 at slack. The lander takes 190 W doing nothing. Running the smelter and the
+  fabricator half of the time on that is too much, and they then wait most of the time. The second turbine is the cure. The pace table
+  above does not count waiting for power.
+
+Salvage parts: the best boat (brass propellers and winch motors on every thruster, which no world has) stays under 1.5 times the plain one's
+speed, `tests/test_boat4.gd`. The best a workshop machine gets is 1.5, a smelter with the dive ship's pump. No recipe, set or step asks for one.

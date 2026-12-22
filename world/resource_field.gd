@@ -154,7 +154,7 @@ func _select() -> void:
 	var p := _centre()
 	for k: Vector2i in _live.keys():
 		if _gap(k, p) > RELEASE:
-			for n: Node in _live[k]: if is_instance_valid(n): n.queue_free()
+			for n: Variant in _live[k]: if is_instance_valid(n): n.queue_free()      # a rock that was cut away is freed already: a typed loop stops on it, and no ore ever comes again
 			_live.erase(k)
 	_wanted.clear()
 	for x in range(floori((p.x - ACTIVE) / TILE), floori((p.x + ACTIVE) / TILE) + 1):

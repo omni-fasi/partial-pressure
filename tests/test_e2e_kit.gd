@@ -113,6 +113,35 @@ func take(from: Inventory, id: String, n := -1) -> int:
 func take_all(from: Inventory) -> void:
 	for i in from.slots.size(): from.move(i, pockets())
 
+## Looks at `at` and holds the primary button until `done`, as a player does.
+func _press(at: Vector3, done: Callable, max_frames: int) -> void:
+	look(at); await frames(20)
+	Input.action_press("primary")
+	for i in max_frames:
+		look(at)
+		await get_tree().physics_frame
+		if done.call(): break
+	Input.action_release("primary")
+	await frames(3)
+
+## Fills the worn cylinder at the lander's bottle station.
+func _refill() -> void:
+	var filler := dev("bottle_filler")
+	var suit: Suit = p.get("suit")
+	var slot: Dictionary = suit.gear.get(suit.active_tank, {})
+	if slot.is_empty(): return
+	var before := suit.minutes_at(Ocean.pressure(s.to_world(Vector3(0, 0, 0)).y))
+	await go_to(cell_world(LANDER[2], Vector3(-0.7, -1.0, 0.0)))
+	filler.on_use(p, "alt_interact")
+	T.check(not filler.bottle.is_empty(), "the bottle station takes the cylinder")
+	var t := 0.0
+	while t < 600.0 and suit.minutes_at(Ocean.pressure(s.to_world(Vector3(0, 0, 0)).y)) < 24.0:
+		await sim(10.0); t += 10.0
+	if not filler.bottle.is_empty(): filler.on_use(p, "alt_interact")
+	var after := suit.minutes_at(Ocean.pressure(s.to_world(Vector3(0, 0, 0)).y))
+	print("    refill: %.1f -> %.1f min of gas at the lander's depth in %.0f s (%s)" % [before, after, t, filler.status])
+	T.check(after > 20.0, "the bottle station refills the cylinder (%.1f min)" % after)
+
 # ------------------------------------------------------------------------------------------------- the builder
 ## One builder tick with buttons.
 func tick(input := {}, dt := 0.05) -> void: b.step(dt, input)

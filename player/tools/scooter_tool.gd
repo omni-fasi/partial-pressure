@@ -77,7 +77,7 @@ func use(dt: float, primary: bool, _secondary: bool, _just: bool, just2: bool) -
 	lamp.visible = lit; _lens.emission_energy_multiplier = 6.0 if lit else 0.2
 	set_charge(slot, have - (float(DRAW.get(item_id, 1100.0)) if running else 0.0) * dt - (LAMP_W if lit else 0.0) * dt)
 	eased(running, dt, 2.5, 2.0); loud = 0.6 * working
-	if running and _loop == null: _loop = Sfx.attach_loop("thruster", self, -8.0); Sfx.play("relay", player.eye_pos(), -6.0)
+	if running and _loop == null: _loop = Sfx.attach_loop("scooter_loop", self, -4.0); Sfx.play("relay", player.eye_pos(), -6.0)
 	elif not running and _loop and working <= 0.05: _loop.queue_free(); _loop = null
 	if _loop: _loop.pitch_scale = lerpf(0.75, 1.0, working) * (1.14 if mk2 else 1.0) * lerpf(0.82, 1.0, clampf(fraction(slot) * 5.0, 0.0, 1.0))
 	if running and mk2: _boost(dt)

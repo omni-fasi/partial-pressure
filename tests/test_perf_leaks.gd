@@ -56,17 +56,16 @@ func run() -> void:
 	var start := _counts()
 	var w1: Dictionary = await _session(1)
 	Sim.reset(); await _frames(45)                  # what the next game does first; sound lets go of running machines within 0.5 s
-	var mid := _counts()
 	for kind: String in ["structure", "device", "line", "net", "room"]:
 		var alive := 0
 		for w: WeakRef in w1[kind]: if w.get_ref() != null: alive += 1
 		T.check(alive == 0, "after the game ends and the next one starts, no %s of it is left (%d of %d alive)" % [kind, alive, w1[kind].size()])
-	var w2: Dictionary = await _session(2)
+	w1.clear(); var mid := _counts()                # the weak references are objects themselves, some 370 a session: not the game's
+	var w2: Dictionary = await _session(2); w2.clear()
 	Sim.reset(); await _frames(45)
 	var end := _counts()
 	print("  objects: start %s, after one session %s, after two %s" % [start, mid, end])
 	var grow: float = end.objects - mid.objects
-	T.check(grow < 400, "a second session leaves no more objects behind than the first (%d more)" % grow)
+	T.check(grow < 100, "a second session leaves no more objects behind than the first (%d more)" % grow)
 	T.check(end.orphans <= start.orphans + 4, "no nodes are left outside the tree (%d orphans, %d at the start)" % [end.orphans, start.orphans])
 	if end.orphans > start.orphans: Node.print_orphan_nodes()
-	w2.clear()

@@ -95,7 +95,7 @@ func ballast() -> void:
 		for v: Device in b.structure.devices.values(): if v.def_id == "room_vent": v.on = false
 		var before := n.mix.total(); run_for(20.0); T.check(t.state.water < 0.05, "tank blown at %d m, %.2f m3 left: %s" % [int(depth), t.state.water, t.status]); used.append(before - n.mix.total())
 	say("blow cost %s mol" % [used]); T.near(used[1] / used[0], Ocean.pressure(-90.0) / Ocean.pressure(-30.0), 0.35, "blowing costs air in proportion to the sea pressure")
-	fresh(); var b := boat("MINNOW", o + Vector3(0, -150, 0)); b.clamped = true; var t := b.tanks()[0]; t.net(1).mix = GasMix.air(900.0, t.net(1).volume); t.settings.mode = "Blow"; run_for(2.0); T.near(t.state.water, 1.25, 0.01, "air below sea pressure moves nothing"); T.check(t.status.begins_with("Air is at"), "and it says why: " + t.status)
+	fresh(); var b := boat("MINNOW", o + Vector3(0, -150, 0)); b.clamped = true; var t := b.tanks()[0]; t.net(1).mix = GasMix.air(900.0, t.net(1).volume); t.settings.mode = "Blow"; run_for(2.0); T.near(t.state.water, 1.05, 0.05, "without air to blow with its own pump lifts, slowly"); T.check(t.status == "Pumping, out of air", "and it says why: " + t.status)
 	t.settings.mode = "Flood"; t.state.air = 50.0; run_for(8.0); T.near(t.state.water, 2.5, 0.01, "flood valves fill it"); T.near(t.state.air, 0.0, 0.5, "and the air is gone")
 
 func flooding() -> void:

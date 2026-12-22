@@ -73,7 +73,8 @@ static func tube() -> Theme:
 	return _tube
 
 const CAP := Color("f3ecd9")           ## a key cap, a little lighter than the panel
-const WELL := Color("1a1e1c")          ## the inside of a field or a slot
+const WELL := Color("1a1e1c")          ## the inside of a field
+const TRAY := Color("cdc2a6")          ## the bottom of an item slot, stamped into the enamel
 static func key_box(face := CAP, down := false, ring := Color.TRANSPARENT, side := 14.0, top := 8.0) -> StyleBox:
 	var b := Bevel.make(Bevel.KEY, face, side, top); b.down = down; b.ring = ring
 	b.content_margin_top = top + (1.0 if down else -1.0); b.content_margin_bottom = top + (0.0 if down else 2.0)
@@ -199,6 +200,8 @@ static func hbox(sep := 8) -> HBoxContainer:
 static func vbox(sep := 8) -> VBoxContainer:
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", sep)
 	return v
+## The same, but only as high as what is in it, up to `most`; with `step` (row and gap) it shows whole rows. For everything that is not a page by itself.
+static func fit(child: Control, most: float, step := 0.0, gap_ := 0.0) -> ScrollContainer: return (load("res://ui/widgets/fit_scroll.gd") as GDScript).call("make", child, most, step, gap_)
 ## A sheet set into the panel, to hold things that belong together.
 static func block(pad := 14.0, bg := FACE_2) -> PanelContainer:
 	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", block_box(pad, bg))

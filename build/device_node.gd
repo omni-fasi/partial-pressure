@@ -27,6 +27,7 @@ func setup(d: Device) -> void:
 ## A frame shows its cage and sockets, a machine its model. The collision box is the same size for both.
 func _on_assembly() -> void:
 	if device.finished() == (frame == null):
+		_badge()
 		if frame and (_air == 0 or device.weld > 0.0): frame.refresh()       # a part shows in its socket once it has got there
 		return
 	_land_all()
@@ -35,10 +36,31 @@ func _on_assembly() -> void:
 	visual = null; frame = null; rising = false; remove_meta(&"lit"); _dress()
 	if visual and seam: _cool_down(seam)
 func _dress() -> void:
-	if device.finished(): visual = Visuals.create(device.def_id, device); add_child(visual)
+	if device.finished(): visual = Visuals.create(device.def_id, device); add_child(visual); _badge()
 	else: frame = AssemblyView.new(); add_child(frame); frame.setup(device)
 	for b: Array in boxes(device.def, visual):
 		var c := CollisionShape3D.new(); var s := BoxShape3D.new(); s.size = b[0]; c.shape = s; c.position = b[1]; add_child(c)
+
+## A part from a wreck that the casing hides puts its brass name plate on the outside. Rotors and propellers are seen turning.
+const PLATES := {"electrolyzer": Vector3(0, 0.66, 0.36), "smelter": Vector3(0.58, 0.96, 0.425), "fabricator": Vector3(0.02, 0.45, 0.366), "fabricator_mk2": Vector3(0.66, 0.60, 0.42), "battery_bank": Vector3(0, 1.45, 0.34),
+	"reactor": Vector3(0, 0.40, 1.0), "turbine_small": Vector3(0, 0.63, 0.20), "turbine_large": Vector3(0, 1.0, 0.31), "ballast_tank": Vector3(0.45, 0.0, 1.0), "thruster": Vector3(0.45, 0.0, 0.76), "thruster_large": Vector3(0.90, 0.16, 1.25)}      # what hangs on a wall wears it on its side
+var _plates: MeshInstance3D
+var _plated := ""
+static func inside(d: Device) -> PackedStringArray:
+	var out := PackedStringArray()
+	for i in d.fit: if Assembly.is_salvage(i) and not out.has(Registry.item_name(i)): out.append(Registry.item_name(i))
+	return out
+func _badge() -> void:
+	if visual == null or not PLATES.has(device.def_id): return
+	var names := PackedStringArray()
+	for i in device.fit: if Assembly.is_salvage(i) and not Assembly.part_type(i) in ["rotor", "propeller"] and not names.has(Registry.item_name(i).to_upper()): names.append(Registry.item_name(i).to_upper())
+	var text := "\n".join(names)
+	if text == _plated and (text == "" or is_instance_valid(_plates)): return
+	_plated = text
+	if is_instance_valid(_plates): _plates.queue_free()
+	_plates = null
+	if text == "": return
+	var k := MeshKit.new(); DevKit.plate(k, text, Vector3.ZERO, Vector3.ZERO, 0.045, "brass", DevKit.INK); _plates = k.node(false); _plates.position = PLATES[device.def_id]; _plates.rotation.y = PI * 0.5 if device.def.get("mount", "") == "wall" else 0.0; visual.add_child(_plates)
 
 ## The node of a machine, or null while nobody shows it.
 static func of(d: Device) -> Node3D:
@@ -49,8 +71,7 @@ static func of(d: Device) -> Node3D:
 ## Where a socket holds this part, in device space, scaled to the room there is.
 func _socket(slot: int, item: String) -> Transform3D:
 	if frame and slot < frame.sockets.size() and is_instance_valid(frame.sockets[slot]):
-		var now: Transform3D = frame.sockets[slot].transform; var shown := device.fit[slot] if device.fit[slot] != "" else Assembly.standard(Assembly.slots(device.def_id)[slot])
-		return now.scaled_local(Vector3.ONE * minf(1.0, _big(shown) / _big(item)))
+		return frame.seat(slot, item)
 	return Assembly.slot_xform(device.def, slot).scaled_local(Vector3.ONE * minf(1.0, Assembly.slot_room(device.def) / _big(item)))
 static func _big(item: String) -> float: var s := PartArt.size(item); return maxf(0.01, s[s.max_axis_index()])
 ## A part flies from the hand (world position) into its socket and knocks home. Only the picture: call it just before the state changes, so that the
@@ -163,6 +184,8 @@ func interact_info(_player: Node) -> Dictionary:
 		if r.get("hidden", false) or r.get("kind", "number") == "text" and String(r.value) == device.status: continue
 		var v := show_value(r)
 		if v != "": lines.append("%s  %s" % [r.get("label", r.key), v])
+	var good := inside(device)
+	if not good.is_empty() and lines.size() < 4: lines.append("Inside: %s." % ", ".join(good).to_lower())
 	var acts: Array = []
 	for a in ["interact", "alt_interact"]:
 		var t := device.use_text(a)
@@ -214,6 +237,9 @@ func _whereabouts(player: Node, type: String) -> String:
 	_where = "Make a %s at the fabricator." % name_.to_lower()
 	return _where
 
+## Does this machine run any different for having this part?
+static func helps(def_id: String, item: String) -> bool:
+	var m: Dictionary = Registry.item(item).get("mods", {}); return USES.get(def_id, []).any(func(k: String) -> bool: return m.has(k))
 ## "Brass propeller: more thrust, quieter." Compares it with what is in the socket now.
 static func gain_text(d: Device, slot: int, item: String) -> String:
 	var a: Dictionary = Registry.item(d.fit[slot]).get("mods", {}); var b: Dictionary = Registry.item(item).get("mods", {}); var words := PackedStringArray()

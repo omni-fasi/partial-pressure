@@ -120,9 +120,12 @@ func next_for(d: Device) -> String:
 	for t in want:
 		var best := ""
 		for s: Dictionary in player.inventory.slots:
-			if not s.is_empty() and Assembly.part_type(s.id) == t and (best == "" or Assembly.quality(s.id) > Assembly.quality(best)): best = s.id
+			if not s.is_empty() and Assembly.part_type(s.id) == t and (best == "" or _worth(d, s.id) > _worth(d, best)): best = s.id
 		if best != "": return best
 	return Assembly.standard(want[0]) if Game.creative else ""
+## A part from a wreck comes first where it does something, and last where it would be wasted.
+func _worth(d: Device, id: String) -> float:
+	return 0.0 if not Assembly.is_salvage(id) else (Assembly.quality(id) if DeviceNode.helps(d.def_id, id) else -1.0)
 func bring_for(d: Device) -> bool:
 	var id := next_for(d)
 	return id != "" and bring(id)

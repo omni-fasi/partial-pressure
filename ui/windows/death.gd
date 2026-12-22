@@ -8,7 +8,7 @@ var _cause := ""
 var _rise := false
 
 func _init() -> void:
-	super(); window_title = "You died"; min_size = Vector2(980, 560); pauses = true; esc_closes = false; show_strip = false
+	super(); window_title = "You died"; min_size = Vector2(980, 0); pauses = true; esc_closes = false; show_strip = false
 
 func open(args: Dictionary) -> void:
 	header.get_node("Close").visible = false

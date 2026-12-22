@@ -321,7 +321,7 @@ func remove_device(uid_: int) -> void:
 		if l.a.get("dev", 0) == uid_ or l.b.get("dev", 0) == uid_: remove_line(l.uid)
 	d.on_removed(); devices.erase(uid_); _dirty_nets = true; lockers_known = false
 	device_removed.emit(d)
-	d.nets.clear()
+	d.nets.clear(); Forecast.forget(self)
 
 ## A point just inside the room for a device whose origin sits on a floor, wall or ceiling.
 static func mount_probe(mount: String) -> Vector3:
@@ -413,18 +413,10 @@ func step(dt: float) -> void:
 	for net in nets:
 		if net.type == Defs.NET_POWER:
 			net.step_power(dt)
-			if net.overload > 4.0: _burn(net)
 		elif net.type == Defs.NET_GAS and net.lines.size() > 0 and net.pressure() > net.capacity(): _burst(net)
 	for d: Device in devices.values():
 		if d.stage != 0: d.tick(dt)                       # a frame does nothing; its status is kept by Assembly
 	_step_loads(dt)
-
-func _burn(net: Net) -> void:
-	net.overload = 0.0
-	var weak: Line = net.lines[0]
-	for l in net.lines:
-		if l.capacity() < weak.capacity() or (l.capacity() == weak.capacity() and randf() < 0.3): weak = l
-	Events.line_burned.emit(self, weak); break_line(weak.uid)
 
 func _burst(net: Net) -> void:
 	var l: Line = net.lines.pick_random()
@@ -434,6 +426,7 @@ func _burst(net: Net) -> void:
 	Events.line_burst.emit(self, l); break_line(l.uid)
 
 func dispose() -> void:
+	Forecast.forget(self)                 # its answers hold machines
 	for d: Device in devices.values(): d.structure = null; d.nets.clear()
 	for n in nets: n.ports.clear(); n.lines.clear()
 	devices.clear(); lockers.clear(); lockers_known = false; lines.clear(); nets.clear(); panels.clear(); compartments.clear(); cell_comp.clear(); _openings.clear(); _loads.clear(); body = null

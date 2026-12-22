@@ -25,7 +25,7 @@ Pump: electrolyser, smelter, reactor, ballast tank.
 Switchboard: electrolyser, smelter, fabricators, battery bank, reactor, helm.
 Cell pack: battery bank.
 Rotor: turbines.
-Gauge cluster: large fabricator, reactor, ballast tank, helm.
+Gauge cluster: precision fabricator, reactor, ballast tank, helm.
 [/ul]
 
 Looking at an unfinished frame always says what it still needs. A finished machine takes a better part too: hold it, look at the machine and hold the button. The old part comes back to you."""}
@@ -34,13 +34,13 @@ Looking at an unfinished frame always says what it still needs. A finished machi
 [ul]
 Trawler gearbox: less power for the same work.
 Lander cell pack: a battery bank holds half as much again.
-Dive ship pump: pumps, electrolyser and ballast work half as fast again.
+Dive ship pump: an electrolyser, smelter or ballast tank works half as fast again.
 Brass propeller: more push from a thruster, and quieter.
 Winch motor: a stronger thruster or a quicker fabricator, a little thirsty.
 Aircraft propeller: a turbine makes nearly a third more.
 [/ul]
 
-Hold {key:interact} on the part to unbolt it. A small one goes in your pockets. A heavy one hangs loose like a crate: put a lift bag on it and tow it home."""}
+Hold {key:interact} on the part to unbolt it. A small one goes in your pockets. A heavy one hangs loose like a crate: put a lift bag on it and tow it home, or stop a boat with a locker close beside it and take it in."""}
 	o["hand_stores"] = {"title": "Putting things away", "cat": "Building", "order": 31, "links": ["fd_built_by_hand", "dev_locker", "dev_parts_rack", "dev_fabricator"], "body": """One key empties your pockets into the lockers. Look at a locker and press {key:alt_interact}.
 
 [ul]
@@ -55,7 +55,8 @@ Nothing ever has to be sorted by hand. For parts there is also the [url=dev_part
 
 [ul]
 Thrusters are built like any big machine: motor, gearbox, propeller, weld.
-After launch, sit down at the helm and hold {key:interact} to start her.
+Close the hull and the yard pumps her dry and charges her by itself.
+After launch, sit down at the helm and hold {key:primary} to start her.
 A sea trial runs by itself the first time: full ahead, half a turn, ten metres down, stop. The helm then says what is wrong, if anything.
 Give her a name at the helm. It goes on the bow.
 [/ul]

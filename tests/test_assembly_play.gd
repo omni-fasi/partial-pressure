@@ -61,7 +61,8 @@ func run() -> void:
 		print("  -- ", part.get_method()); await fresh(); await part.call()
 	for a: String in InputActions.LIST: Input.action_release(a)
 	Events.toast.disconnect(_heard); b.cancel(); Engine.physics_ticks_per_second = 60; Engine.time_scale = 1.0; Engine.max_physics_steps_per_frame = 8
-	Game.player = null; Game.world = null; Game.flags = {}; Sim.reset(Vector3.ZERO)
+	# waking up after a death puts the game into play; left like that, the next test's diver breathes the room instead of his chamber
+	Game.state = Game.State.MENU; Game.player = null; Game.world = null; Game.flags = {}; Sim.reset(Vector3.ZERO)
 func _heard(t: String, _k: String) -> void: said.append(t)
 
 const EYE := Vector3(3.75, 0.1, 3.6)
@@ -159,9 +160,9 @@ func _tool_hold() -> void:
 
 func _from_lockers() -> void:
 	var l := s.add_device("locker", V.mount(face(Vector3i(0, 0, 1), Vector3i(-1, 0, 0)), 1)); var inv := l.inventory(); inv.add("steel_plate", 6); inv.add("electronics", 3); inv.add("mechanical_parts", 2); inv.add("part_motor_winch", 1); inv.add("part_motor", 1); inv.add("part_board", 1)
-	await pockets({"builder": 1}); await stand(EYE, FRAME_AT + Vector3(0, 0, 0.3)); await pick("fabricator"); T.check(b.hint.valid and str(b.hint.lines).contains("takes your winch motor"), "lockers count, and the good motor is mentioned: %s" % [b.hint])
+	await pockets({"builder": 1}); await stand(EYE, FRAME_AT + Vector3(0, 0, 0.3)); await pick("fabricator"); T.check(b.hint.valid and str(b.hint.lines).contains("Your winch motor stays out of it"), "lockers count, and the good motor is spared and mentioned: %s" % [b.hint])
 	T.check(b.have("steel_plate") == 6, "have() counts them"); hold("primary"); await ticks(60); hold("primary", false); await ticks(100); var d: Device = s.devices.values().back()
-	T.check(d.def_id == "fabricator" and d.finished() and d.fit == ["part_motor_winch", "part_gearbox", "part_board"], "best first, the gearbox made of its inputs: %s" % [d.fit]); T.check(inv.count("steel_plate") == 3 and inv.count("mechanical_parts") == 0 and inv.count("electronics") == 0 and inv.count("part_board") == 0 and inv.count("part_motor") == 1, "paid from the locker: %s" % [inv.slots.slice(0, 6)])
+	T.check(d.def_id == "fabricator" and d.finished() and d.fit == ["part_motor", "part_gearbox", "part_board"], "the plain motor, the gearbox made of its inputs: %s" % [d.fit]); T.check(inv.count("steel_plate") == 3 and inv.count("mechanical_parts") == 0 and inv.count("electronics") == 0 and inv.count("part_board") == 0 and inv.count("part_motor") == 0 and inv.count("part_motor_winch") == 1, "paid from the locker: %s" % [inv.slots.slice(0, 6)])
 
 func _quick() -> void:
 	Settings.put("game/quick_build", true); var all := Assembly.full_cost("fabricator"); all["builder"] = 1; all["steel_plate"] += 2; all["electronics"] += 3; await pockets(all); await stand(EYE, FRAME_AT + Vector3(0, 0, 0.3)); await pick("fabricator")

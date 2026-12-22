@@ -36,6 +36,7 @@ const RULES := {
 const DEPTHS := {"kelp": [17.0, 44.0], "kelp_low": [11.0, 72.0], "stag": [8.0, 46.0], "plate": [10.0, 52.0], "grass": [8.0, 42.0], "weed": [8.0, 90.0], "lily": [90.0, 700.0], "glass": [140.0, 960.0], "glass_reef": [320.0, 800.0]}
 ## How much a kind wants reef rock under it (1) or open sand (-1).
 const GROUND := {"kelp": -0.5, "kelp_low": -0.35, "grass": -1.0, "weed": 0.35, "fan": 0.85, "stag": 1.0, "plate": 1.0, "tubes": 0.8, "barrel": 0.55, "anemone": 0.5}
+const SINK_CLEAR := 26.0
 const BASE_CLEAR := 24.0                       ## no tall growth this close to the first building site
 const FLOATS := 16                             ## numbers per instance: 3x4 transform + custom data
 const SEEP_GRID := 90.0                        ## one cold seep at most per square this size on the plain
@@ -55,6 +56,7 @@ var _mx := Mutex.new()
 var _queue: Array[Vector3i] = []
 var _cut := {}                                 ## Vector4i(x, z, kind number, index) -> [units left, time of the last cut]
 var _noise: FastNoiseLite
+var _sink := Vector2(INF, INF)                 ## the blue hole and the ring of pale sand round it stand clear of kelp: it has to be seen from afar
 var _ids: Array = Plants.INFO.keys()
 var _bodies: Array[PlantBody] = []
 var _eye := Vector3(INF, 0, 0)
@@ -70,6 +72,7 @@ var _height := {}                              ## id -> plant height, copied on 
 
 func _ready() -> void:
 	WorldGen.setup(Game.seed_); WorldGen.vents()
+	var sk := WorldGen.cave("sink"); if not sk.is_empty(): _sink = Vector2(sk.pos.x, sk.pos.z)
 	_noise = FastNoiseLite.new(); _noise.seed = Game.seed_ + 101; _noise.frequency = 0.021; _noise.fractal_octaves = 2
 	for id: String in _ids: _height[id] = float(Plants.get_plant(id).height)
 	for i in BODIES:
@@ -260,6 +263,7 @@ static func seeps_near(r: Rect2, world_seed: int) -> PackedVector2Array:
 func _try(out: Dictionary, taken: Array[Vector3], rocks: Array, id: String, bio: StringName, x: float, z: float, luck: float, turn: float, size: float, r: Array, tint := -1.0) -> void:
 	var tall: bool = Plants.INFO[id].layer == "tall"; var away := x * x + z * z
 	if tall and away < BASE_CLEAR * BASE_CLEAR: return
+	if tall and (x - _sink.x) * (x - _sink.x) + (z - _sink.y) * (z - _sink.y) < SINK_CLEAR * SINK_CLEAR and id.begins_with("kelp"): return
 	if not tall and away < 64.0 * 4.0 and luck > away / 256.0: return
 	if GROUND.has(id) and bio == &"shelf":
 		var g: float = GROUND[id]; var reef := WorldGen.reef(x, z)
@@ -317,14 +321,25 @@ func _stand(k: Vector3i, id: String, i: int) -> float: return lerpf(0.05, 1.0, g
 
 ## Writes growth (0 = hidden by a hull or a wreck) into the buffer; uploads it when `send`.
 func _shape_growth(p: Patch, id: String, send: bool) -> void:
-	var e: Dictionary = p.kinds[id]; var near_hull := _near_cover(p); var kelp := id.begins_with("kelp"); var cuts := total_units(id) > 0 and not _cut.is_empty(); var terrain := Game.sys("terrain") if near_hull else null; var changed := false
+	var e: Dictionary = p.kinds[id]; var wrecks := _wrecks_by(p); var near_hull := _near_cover(p) or not wrecks.is_empty(); var kelp := id.begins_with("kelp"); var cuts := total_units(id) > 0 and not _cut.is_empty(); var terrain := Game.sys("terrain") if near_hull else null; var changed := false
 	if not near_hull and not cuts and not send: return
 	for i: int in e.n:
 		var g := _stand(p.key, id, i) if cuts else 1.0
-		if near_hull and _covered(e.pos[i], e.h[i], kelp, terrain): g = 0.0
+		if near_hull and (_covered(e.pos[i], e.h[i], kelp, terrain) or (not wrecks.is_empty() and _under_wreck(wrecks, e.pos[i], kelp))): g = 0.0
 		if e.buf[i * FLOATS + 14] != g: e.buf[i * FLOATS + 14] = g; changed = true
 	if send and changed: e.mmi.multimesh.buffer = e.buf
 
+## Wrecks scour the sand round them: no kelp stands through or close round a find, and nothing at all under its middle. The edge is ragged.
+var _finds: Array[Vector3] = []                ## x, z, radius
+func _wrecks_by(p: Patch) -> Array[Vector3]:
+	var ts := TILE[p.key.x]; var q := Rect2(p.key.y * ts, p.key.z * ts, ts, ts); var out: Array[Vector3] = []
+	for f in _finds: if q.grow(f.z + 8.0).has_point(Vector2(f.x, f.y)): out.append(f)
+	return out
+func _under_wreck(list: Array[Vector3], pos: Vector3, kelp: bool) -> bool:
+	for f in list:
+		var r := f.z + 1.0 + 7.0 * fposmod(pos.x * 7.31 + pos.z * 3.17, 1.0) if kelp else f.z * 0.5
+		if (pos.x - f.x) * (pos.x - f.x) + (pos.z - f.y) * (pos.z - f.y) < r * r: return true
+	return false
 func _near_cover(p: Patch) -> bool:
 	var ts := TILE[p.key.x]; var q := Rect2(p.key.y * ts, p.key.z * ts, ts, ts)
 	for h: Array in _hulls:
@@ -375,6 +390,9 @@ func _read_cover() -> void:
 		for s in sites.list():
 			var at = s.get("pos") if s is Dictionary else null
 			if at is Vector3: _site_spots.append(Vector2(at.x, at.z))
+	_finds.clear(); var pois := Game.sys("pois")
+	if pois and pois.has_method("list"):
+		for e: Dictionary in pois.finds: _finds.append(Vector3(e.pos.x, e.pos.z, float(e.r) * (1.0 if e.big else 0.7)))
 func _refresh_cover() -> void:
 	var was: Array[Rect2] = []
 	for e: Array in _hulls: was.append(e[1])
@@ -386,7 +404,7 @@ func _reshape(areas: Array[Rect2], all := false) -> void:
 	for p: Patch in _patches.values():
 		var ts := TILE[p.key.x]; var q := Rect2(p.key.y * ts, p.key.z * ts, ts, ts); var hit := false
 		for r in areas: hit = hit or r.grow(4.0).intersects(q)
-		if hit or (all and _near_cover(p)):
+		if hit or (all and (_near_cover(p) or not _wrecks_by(p).is_empty())):
 			for id: String in p.kinds: _shape_growth(p, id, true)
 ## Boats move: plants they leave stand up again, plants they settle on vanish.
 func _follow_boats() -> void:

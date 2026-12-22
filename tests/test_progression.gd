@@ -295,4 +295,4 @@ func _saving() -> void:
 	T.check(Game.known == keep and (Game.flags.scanned as Dictionary) == (flags.scanned as Dictionary), "and come back the same")
 	T.check(Game.knows("scooter") and not Game.knows("suit_hard"), "what was learned stays learned")
 	Recorder.it.markers.pop_back()
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.save_path(slot)))
+	Game.delete_save(slot)

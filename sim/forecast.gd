@@ -13,6 +13,8 @@ const BAD_CO2 := 4.0                       ## kPa, where the air monitor says da
 const LOW_O2 := 16.0
 const RATIO := 0.008314                    ## n = kPa m3 / (RATIO K)
 const SWEEP := 0.005                       ## share of a small room's CO2 one scrubber takes each second
+const TIRED := 0.4                         ## share of that it still manages over its last few mol
+const SPENT := 3.0                         ## mol left in all the cartridges
 const SHORE := "dock.gd"
 const MAKERS := ["turbine.gd", "solar.gd", "thermo.gd", "reactor.gd", "fuel_cell.gd", "crank.gd"]
 
@@ -21,6 +23,10 @@ static var _power := {}
 static var _runs := {}
 
 static func clear() -> void: _base.clear(); _power.clear(); _runs.clear()
+## A structure is gone, or one of its machines: the answers of power() hold on to machines.
+static func forget(s: Structure) -> void:
+	var id := s.get_instance_id()
+	_base.erase(id); _power.erase(id); _runs.erase(id)
 
 ## [{id, label, eta (s, INF = fine), level 0..2, advice}], soonest first.
 ## ids: oxygen co2 scrubber battery water food ballast.
@@ -36,9 +42,9 @@ static func base(s: Structure) -> Array[Dictionary]:
 	_base[s.get_instance_id()] = [Sim.time, s.devices.size(), out]
 	return out
 
-## W, J and s; eta + to full, - to flat, INF steady. makers [{device, w}], users [{device, w, priority, shed}].
+## W, J and s; eta + to full, - to flat, INF steady. tight: W a cable at its limit carries, 0 when none is. makers [{device, w}], users [{device, w, priority, shed}].
 static func power(s: Structure) -> Dictionary:
-	var out := {"made": 0.0, "used": 0.0, "stored": 0.0, "stored_max": 0.0, "eta": INF, "makers": [], "users": []}
+	var out := {"made": 0.0, "used": 0.0, "stored": 0.0, "stored_max": 0.0, "eta": INF, "tight": 0.0, "makers": [], "users": []}
 	if s == null: return out
 	var had: Variant = _cached(_power, s)
 	if had != null: return had
@@ -58,6 +64,7 @@ static func power(s: Structure) -> Dictionary:
 				out.makers.append({"device": d, "w": w}); out.made += w
 			else: continue                       # a transformer's two sides move power, they neither make nor use it
 			break
+	for n in s.nets: if n.type == Defs.NET_POWER and n.overload > 2.0: out.tight = maxf(out.tight, n.capacity())
 	out.users.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.priority < b.priority or a.priority == b.priority and a.w > b.w)
 	out.makers.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.w > b.w)
 	var flat := INF; var full := INF
@@ -137,11 +144,12 @@ static func _air(s: Structure, out: Array[Dictionary]) -> void:
 	for d in lime:
 		if _works(d) and d.room() != null: mol += float(d.call("left")) + d.inventory().count("soda_lime") * 90.0
 	if mol > 0.0:
-		# what is already hanging in the air goes into the cartridge first
+		# what hangs in the air goes into the cartridge first, but lime that is nearly spent works slowly and leaves more hanging at the end
 		var excess := 0.0
 		for c in s.compartments: if not c.flooded(): excess += c.mix.n[Defs.Gas.CO2]
-		excess = maxf(0.0, excess - co2 / SWEEP)
+		excess -= co2 / (SWEEP * TIRED)
 		_add(out, "scrubber", "Scrubber cartridge", (mol - excess) / co2 if mol > excess else mol / (excess * SWEEP), "Load a spare from the lockers." if _lockers_hold(s, "soda_lime") > 0 else "Bake coral lime into soda lime.")
+		if mol < SPENT and not out.is_empty() and out[-1].id == "scrubber": out[-1].level = 2                 # as good as spent, however long the air hides it
 		return
 	var why := "Build a lime scrubber."
 	if not lime.is_empty():
@@ -206,8 +214,11 @@ static func _battery(s: Structure, out: Array[Dictionary]) -> void:
 	var say := "The base uses more than it makes. Add a turbine."
 	if not found.capable: say = "Nothing is charging it. Build a turbine or turn the crank."
 	elif not found.battery: say = "Not enough now. Add a turbine or switch something off." if worst <= 0.0 else "Stops at slack tide. Add a battery."
+	elif found.rate: say = "More is asked for than it gives at once. Run fewer machines, or add a battery."
 	elif found.slack: say = "Flat at slack tide. Add a turbine or a bigger battery."
+	elif found.work: say = "Then the workshop waits. Add a turbine."
 	_add(out, "battery", "Battery" if found.battery else "Power", worst, say)
+	if found.work and found.battery: out[out.size() - 1].level = mini(out[out.size() - 1].level, 1)       # the lamps and the air run on
 	var p := power(s)
 	if p.stored_max > 0.0 and p.stored < p.stored_max * 0.05 and out[out.size() - 1].level == 0: out[out.size() - 1].level = 1
 
@@ -238,8 +249,8 @@ static func _circuits(s: Structure) -> Array[Dictionary]:
 	for n in s.nets:
 		if n.type != Defs.NET_POWER or n.lines.is_empty(): continue
 		var root: Net = find.call(n)
-		if not by.has(root): by[root] = {"bats": [], "users": [], "makers": []}
-		var c: Dictionary = by[root]
+		if not by.has(root): by[root] = {"bats": [], "users": [], "makers": [], "most": 0.0, "keep": Net.KEEP if s.kind != "sub" else 0.0}
+		var c: Dictionary = by[root]; c.most += n.capacity()
 		for p in n.ports:
 			var d: Device = p[0]; var i: int = p[1]
 			if not d.finished(): continue
@@ -248,7 +259,7 @@ static func _circuits(s: Structure) -> Array[Dictionary]:
 				var w := d.demand(i)
 				if w > 0.0:
 					var busy: float = d.call("time_left") if _script(d) == "crafter.gd" else INF
-					c.users.append([w, busy])
+					c.users.append([w, busy, d.priority == 2])
 			elif _script(d) in MAKERS or _script(d) == SHORE:
 				var m := _maker(d)
 				if not m.is_empty(): c.makers.append(m)
@@ -292,7 +303,8 @@ static func _made(m: Array, t: float) -> float:
 			return float(m[1]) * clampf(sin((phase - 0.25) * TAU) * 1.4 + 0.1, 0.02, 1.0)
 	return float(m[1]) if t < float(m[4]) else 0.0
 
-## Runs one circuit forward: {flat: s until something on it goes short, full: s until its batteries are full, slack: flat came at slack tide}.
+## Runs one circuit forward: {flat: s until something on it goes short, full: s until its batteries are full, slack: flat came at slack tide,
+## rate: the batteries hold enough but cannot give it that fast, work: it is the workshop that goes short, at the share of the battery it never gets (Net.KEEP)}.
 static func _run(c: Dictionary) -> Dictionary:
 	var have := 0.0; var cap := 0.0; var out_w := 0.0; var in_w := 0.0
 	for b: Device in c.bats:
@@ -303,23 +315,29 @@ static func _run(c: Dictionary) -> Dictionary:
 		if mode != "Discharge only": in_w += float(b.def.get("rate", 3000.0)); cap += b.battery_capacity() - keep
 		else: cap += maxf(0.0, b.battery_stored() - keep)
 	var full := INF; var t := 0.0
-	var steady := 0.0; var queued: Array = []                  # only a fabricator's draw changes as time goes on
+	var steady := 0.0; var later := 0.0; var queued: Array = []        # only a fabricator's draw changes as time goes on
 	for u: Array in c.users:
-		if float(u[1]) == INF: steady += float(u[0])
-		else: queued.append(u)
+		if float(u[1]) != INF: queued.append(u); continue
+		steady += float(u[0])
+		if u[2]: later += float(u[0])
 	while t <= HORIZON:
-		var bal := -steady
+		var use := steady; var work := later; var bal := 0.0
+		for u: Array in queued:
+			var w := float(u[0]) if t < float(u[1]) else minf(float(u[0]), 15.0)
+			use += w
+			if u[2]: work += w
 		for m: Array in c.makers: bal += _made(m, t)
-		for u: Array in queued: bal -= float(u[0]) if t < float(u[1]) else minf(float(u[0]), 15.0)
+		bal -= minf(use, c.most)
 		if bal < -1.0:
-			if -bal > out_w or have <= -bal * DT:
-				var flat := t + (have / -bal if -bal <= out_w else 0.0)
+			var held: float = cap * float(c.keep) if work > 50.0 else 0.0; var spare := maxf(0.0, have - held)
+			if -bal > out_w or spare <= -bal * DT:
+				var flat := t + (spare / -bal if -bal <= out_w else 0.0)
 				var slack := false
 				for m: Array in c.makers: if m[0] == TIDE and Ocean.current(m[2], Sim.time + flat).length() < 0.6: slack = true
-				return {"flat": flat, "full": full, "slack": slack}
+				return {"flat": flat, "full": full, "slack": slack, "work": work > 50.0, "rate": -bal > out_w and have > held + 1.0}
 			have += bal * DT
 		else:
 			have = minf(cap, have + minf(bal, in_w) * 0.95 * DT)
 			if full == INF and cap > 0.0 and bal > 1.0 and have >= cap - 1.0: full = t + DT
 		t += DT
-	return {"flat": INF, "full": full, "slack": false}
+	return {"flat": INF, "full": full, "slack": false, "work": false, "rate": false}

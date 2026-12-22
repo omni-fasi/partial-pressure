@@ -5,7 +5,7 @@ extends RefCounted
 ## half an hour of doing nothing, less when the smelter works. A turbine and an electrolyser are the way out.
 ##   build(structure)     lays it into the base grid (new game only)
 ##   spawn_point()        world position the diver starts on
-##   spawn_transform()    same, facing the air monitor
+##   spawn_transform()    same, looking at the pool with the air monitor on the right
 const V := preload("res://build/structure_view.gd")
 const Router := preload("res://build/line_router.gd")
 
@@ -106,12 +106,12 @@ static func _link(s: Structure, type: String, a: Device, ap: int, b: Device, bp:
 	if pts.size() < 2: pts = PackedVector3Array([s.port_local(a, ap), s.port_local(b, bp)])
 	s.add_line(type, 0, {"dev": a.uid, "port": ap}, {"dev": b.uid, "port": bp}, pts)
 
-## Middle of the living cell, on the floor, in world space.
+## The living cell, at its workshop end, on the floor, in world space.
 static func spawn_point() -> Vector3:
-	var local := Structure.cell_center(CELLS[1]) + Vector3(0.0, -Defs.CELL * 0.5, 0.15)
+	var local := Structure.cell_center(CELLS[1]) + Vector3(1.12, -Defs.CELL * 0.5, 0.27)
 	if Sim.base: return Sim.base.to_world(local)
 	return Vector3(local.x, WorldGen.height(0.0, 0.0) + 1.0 + local.y, local.z)
-## Facing north, towards the air monitor: the first thing to read.
+## Looking down the room: the pool, the sea in the window, and the air monitor on the right, the first thing to read.
 static func spawn_transform() -> Transform3D:
-	var b := Sim.base.xform.basis.orthonormalized() if Sim.base else Basis.IDENTITY
+	var b := (Sim.base.xform.basis.orthonormalized() if Sim.base else Basis.IDENTITY) * Basis(Vector3.UP, deg_to_rad(75.0))
 	return Transform3D(b, spawn_point())

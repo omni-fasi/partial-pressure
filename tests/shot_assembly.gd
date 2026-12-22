@@ -44,6 +44,7 @@ func run() -> void:
 	if want("fabricator"): await _room("fabricator", {"part_motor": 1, "part_gearbox": 1, "part_board": 1}, Vector3(14.0, 2.57, 0.75), 1.75)
 	if want("reactor"): await _room("reactor", {"part_pump": 2, "part_board": 1, "part_gauges": 1}, Vector3(17.7, 2.57, 1.3), 2.5)
 	if want("tool"): await _tool()
+	if want("twelve"): await _twelve()
 	if want("thruster"): await _boat()
 	_keep = []
 	if want("turbine"): await _sea()
@@ -84,3 +85,28 @@ func _boat() -> void:
 func _sea() -> void:
 	var w := b.to_world(Vector3(4.0, 0, 12.0)); w.y = WorldGen.height(w.x, w.z); var at := b.to_local(w); var d := b.add_device("turbine_small", Transform3D(Basis(Vector3.UP, 0.3), at)); Assembly.begin(d); p.suit.helmet = true
 	await pockets({"part_rotor": 1, "part_motor": 1, "welder": 1}); var mid := at + Vector3(0, 1.5, 0); await stand(at + Vector3(0.9, 0.5, 3.2), mid); p.set_lamp(true); _keep = [p.global_position, mid, b]; await _sequence("turbine", d, mid); _keep = []
+
+## Every one of the twelve at eye height: the empty frame, everything in it, the finished machine with a part from a wreck inside.
+const BETTER := {"motor": "part_motor_winch", "gearbox": "part_gearbox_trawler", "propeller": "part_propeller_brass", "rotor": "part_rotor_aircraft", "pump": "part_pump_dive", "cells": "part_cells_lander"}
+func _twelve() -> void:
+	var sub: Structure = null; p.suit.helmet = true
+	for id: String in Assembly.SPECS:
+		if OS.get_environment("ONLY") != "" and not OS.get_environment("ONLY").split(",").has(id): continue
+		var def := Registry.device(id); var size: Vector3 = def.size; var st := b; var xf: Transform3D; var eye: Vector3; var mid: Vector3; _keep = []
+		if def.mount == "seabed":
+			var w := b.to_world(Vector3(4.0, 0, 14.0)); w.y = WorldGen.height(w.x, w.z); xf = Transform3D(Basis(Vector3.UP, 0.4), b.to_local(w)); mid = xf.origin + Vector3(0, size.y * 0.55, 0); eye = xf * Vector3(0.8, size.y * 0.3, size.y * 1.05)
+		elif def.mount == "floor" and not def.get("sub_only", false): xf = Transform3D(Basis.IDENTITY, Vector3(17.0, 2.57, 1.2)); mid = xf.origin + Vector3(0, size.y * 0.5, 0); eye = xf.origin + Vector3(0.5, 0.05, size.z * 0.5 + 1.6)
+		else:
+			if sub == null:
+				var w := b.to_world(Vector3(8, 0, 14)); w.y = WorldGen.height(w.x, w.z) + 2.0; sub = Sim.add_structure("sub", "Marigold", Transform3D(Basis(Vector3.UP, 0.4), w))
+				for x in 2: for d in Structure.DIRS: if not (x + d.x in [0, 1] and d.x != 0): sub.set_panel(Structure.face_key(Vector3i(x, 0, 0), d), "hull")
+				sub.rebuild_compartments(); for c in sub.compartments: c.water = 0.0; c.mix = GasMix.air(300.0, c.volume); c.temp = 293.0
+				var l := OmniLight3D.new(); l.omni_range = 6.0; l.light_color = Color(1.0, 0.84, 0.64); l.light_energy = 1.5; add_child(l); l.global_position = sub.to_world(Vector3(2.5, 2.2, 1.6)); await frames(5)
+			st = sub
+			if def.mount == "floor": xf = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0.7, 0.07, 1.25)); mid = xf.origin + Vector3(0, 0.65, 0); eye = Vector3(3.1, 0.1, 1.5)
+			else: xf = V.mount(Structure.face_key(Vector3i(1, 0, 0), Vector3i(0, 0, 1)), 1); mid = xf * Vector3(0, 0, size.z * 0.5); eye = xf * Vector3(size.x * 0.8 + 0.8, -0.6, size.z + 1.2)
+		var d := st.add_device(id, xf); Assembly.begin(d); await pockets({}); await stand(eye, mid, st); p.set_lamp(def.mount != "floor"); if def.mount != "floor": _keep = [p.global_position, mid, st]
+		await frames(20); await shot("all_%s_1" % id); for t: String in Assembly.slots(id): Assembly.fit(d, Assembly.standard(t))
+		await frames(6); await shot("all_%s_2" % id); Assembly.finish(d); for t: String in Assembly.slots(id): if BETTER.has(t): Assembly.swap(d, BETTER[t])
+		await frames(90); await shot("all_%s_3" % id); _keep = []; p.set_lamp(false); st.remove_device(d.uid)
+	if sub: p.teleport(b.to_world(Vector3(14, 2.6, 2))); await frames(5); Sim.remove_structure(sub)

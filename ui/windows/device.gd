@@ -5,9 +5,15 @@ const Graph := preload("res://ui/widgets/graph.gd")
 const Gauge := preload("res://ui/widgets/gauge.gd")
 const Tube := preload("res://ui/widgets/tube.gd")
 const Badge := preload("res://ui/widgets/badge.gd")
+const Kit := preload("res://ui/widgets/kit.gd")
+const CostRow := preload("res://ui/widgets/cost_row.gd")
+const Yard := preload("res://sim/devices/sub_keel.gd")
+const PROSE := 44                            ## a reading longer than this is a sentence and stands on the enamel
+const TALLEST := 700.0                       ## the settings scroll beyond this
 const LOW_IS_BAD := ["charge", "cartridge", "fuel", "battery"]
 const MOST_GAUGES := 2
 
+var Stock_ := preload("res://ui/widgets/stock.gd").new()
 var _rows := {}                              ## key -> {dial: Dial or null, line: Line or null}
 var _sig := ""
 var _ctl: Array[Control] = []
@@ -24,8 +30,10 @@ var _settings_head: Label
 var _chosen := ""
 var _ports: Array = []
 var _store: Button
+var _say: Label
+var _bill: Control                           ## the yard: what the chosen design costs, as pictures
 
-func _init() -> void: super(); min_size = Vector2(1180, 640)
+func _init() -> void: super(); min_size = Vector2(1180, 0); tall = 760.0
 
 func _build() -> void:
 	content.add_child(status_block())
@@ -37,11 +45,14 @@ func _build() -> void:
 	_list = UITheme.vbox(0); _tube.body.add_child(_list)
 	_scope_name = UITheme.label("", "mono", 18, UITheme.TUBE_DIM); _tube.body.add_child(_scope_name)
 	_scope = Graph.new(); _scope.large = true; _scope.custom_minimum_size = Vector2(0, 128); _scope.size_flags_vertical = Control.SIZE_EXPAND_FILL; _tube.body.add_child(_scope)
+	_say = UITheme.text("", 18, UITheme.INK); _say.visible = false; left.add_child(_say)
+	if device is Yard: _bill = UITheme.vbox(10); left.add_child(_bill); _bill.add_child(UITheme.heading("To assemble it")); var row := CostRow.new(); row.names = true; row.icon_px = 38.0; _bill.add_child(row)
 	# right: what you can change, and what it is joined to
-	var right := UITheme.vbox(16); var sc := UITheme.scroll(right); sc.custom_minimum_size.x = 440; sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var right := UITheme.vbox(16); var sc := UITheme.fit(right, TALLEST); sc.custom_minimum_size.x = 440; sc.size_flags_horizontal = Control.SIZE_FILL
 	var side := UITheme.vbox(14); cols.add_child(side); side.add_child(sc); _side = Tube.make("", 14.0); _side.custom_minimum_size.y = 210; _side.visible = false; side.add_child(_side)
 	_settings_head = UITheme.heading("Settings"); right.add_child(_settings_head); _settings = UITheme.vbox(16); right.add_child(_settings)
-	if device.inventory():
+	if remote: right.add_child(UITheme.text("From the station board. The switch and the settings work from here. What takes hands has to be done there.", 18, UITheme.INK_DIM))
+	if device.inventory() and not remote:
 		_store = UITheme.button("", func() -> void: root.open("container", {"device": device})); _store.custom_minimum_size.y = 46; right.add_child(_store)
 	if not device.ports().is_empty():
 		right.add_child(UITheme.heading("Connections"))
@@ -54,18 +65,19 @@ func _build() -> void:
 	content.add_child(footer())
 
 const PORT_NAMES := {"power": "Power", "gas": "Gas", "water": "Water", "data": "Data", "in": "In", "out": "Out", "a": "Inlet A", "b": "Inlet B", "O2": "Oxygen", "H2": "Hydrogen", "CO2": "Carbon dioxide", "air": "Air", "coolant": "Coolant water", "filtered": "Filtered gas", "rest": "Everything else"}
-static func port_name(p: Dictionary) -> String: return PORT_NAMES.get(p.name, String(p.name).capitalize())
+static func port_name(p: Dictionary) -> String: return PORT_NAMES.get(p.name, String(p.name).left(1).to_upper() + String(p.name).substr(1))
 
 func _refresh() -> void:
 	if device == null: return
 	_refresh_status()
-	var rs := device.readouts().filter(func(r: Dictionary) -> bool: return not r.get("hidden", false))
-	var sig := ",".join(PackedStringArray(rs.map(func(r: Dictionary) -> String: return r.key + str(Show.numeric(r)))))
+	var rs := device.readouts().filter(func(r: Dictionary) -> bool: return not r.get("hidden", false) and not (_bill and r.key == "cost"))
+	var sig := ",".join(PackedStringArray(rs.map(func(r: Dictionary) -> String: return r.key + str(Show.numeric(r)) + str(_prose(r)))))
 	if sig != _sig: _sig = sig; _build_rows(rs)
 	var hist: Node = root.history if root and "history" in root else null
 	for r: Dictionary in rs:
 		var w: Dictionary = _rows[r.key]
 		if w.dial: w.dial.put(r)
+		elif w.line == null: Kit.put(_say, "%s. %s" % [r.get("label", ""), r.value])
 		else: w.line.put(r)
 		if r.key == _chosen:
 			_scope.put(hist.series(device, r.key) if hist else PackedVector2Array(), r, UITheme.WARN if r.get("warn", false) else UITheme.TUBE); _scope_name.text = "%s, last two minutes" % r.get("label", r.key)
@@ -75,11 +87,15 @@ func _refresh() -> void:
 	for i in _ports.size():
 		var n := device.net(i); var t := Show.net_line(n); var l: Label = _ports[i]
 		if l.text != t: l.text = t; l.add_theme_color_override("font_color", UITheme.INK if t != "Not connected" else UITheme.INK_WARN)
+	if _bill:
+		var hull: Structure = (device as Yard).hull(); var id_: String = device.settings.design; var ask: bool = not device.busy() and (hull == null or hull.panels.is_empty() and hull.devices.is_empty()) and Yard.Plans.exists(id_)
+		_bill.visible = ask; if ask: Stock_.scan(pockets(), device); _bill.get_child(1).put(Yard.Plans.cost(id_), null if Game.creative else Stock_.count as Variant)
 	if _store:
 		var inv := device.inventory(); var used := 0
 		for s in inv.slots: used += int(not s.is_empty())
 		_store.text = "%s, %d of %d slots" % [inv.title, used, inv.slots.size()]
 
+static func _prose(r: Dictionary) -> bool: return r.get("value") is String and (r.value as String).length() > PROSE
 ## The numbers worth a gauge: a level first, then a pressure or anything else with a top.
 static func dials_for(rs: Array) -> Array:
 	var out := []
@@ -88,18 +104,19 @@ static func dials_for(rs: Array) -> Array:
 			if out.size() < MOST_GAUGES and Show.numeric(r) and not out.has(r.key) and want.call(r): out.append(r.key)
 	return out
 func _build_rows(rs: Array) -> void:
-	UITheme.clear(_list); UITheme.clear(_dials); _rows.clear(); var keys := []; var round_ := dials_for(rs)
+	_say.visible = false; UITheme.clear(_list); UITheme.clear(_dials); _rows.clear(); var keys := []; var round_ := dials_for(rs)
 	for r: Dictionary in rs:
 		var num := Show.numeric(r); var dial: Control = null; var line: Control = null
 		if num: keys.append(r.key)
-		if round_.has(r.key): dial = Dial.new(); dial.setup(r); _dials.add_child(dial); dial.chosen.connect(_pick.bind(r.key))
+		if _prose(r): _say.visible = true
+		elif round_.has(r.key): dial = Dial.new(); dial.setup(r); _dials.add_child(dial); dial.chosen.connect(_pick.bind(r.key))
 		else:
 			line = Line_.new(); line.setup(num); _list.add_child(line)
 			if num: line.chosen.connect(_pick.bind(r.key))
 		_rows[r.key] = {"dial": dial, "line": line}
 	_dials.visible = not round_.is_empty()
 	if not keys.has(_chosen): _chosen = round_[0] if not round_.is_empty() else (keys[0] if not keys.is_empty() else "")
-	_scope.visible = not keys.is_empty(); _scope_name.visible = _scope.visible; _tube.visible = not rs.is_empty()
+	_scope.visible = not keys.is_empty(); _scope_name.visible = _scope.visible; _tube.visible = _list.get_child_count() > 0 or _scope.visible; _tube.size_flags_vertical = Control.SIZE_EXPAND_FILL if _scope.visible else Control.SIZE_SHRINK_BEGIN
 	var long: bool = not keys.is_empty() and _list.get_child_count() > LONG and device.controls().size() < 2; var home: Control = _side.body if long else _tube.body; _side.visible = long
 	for c: Control in [_scope_name, _scope]: if c.get_parent() != home: c.reparent(home, false)
 	_choose(_chosen)
@@ -113,6 +130,7 @@ func _build_controls(cs: Array) -> void:
 	UITheme.clear(_settings); _ctl.clear(); _settings_head.visible = not cs.is_empty(); _settings.visible = not cs.is_empty()
 	var acts := HFlowContainer.new(); acts.add_theme_constant_override("h_separation", 8); acts.add_theme_constant_override("v_separation", 8)
 	for c: Dictionary in cs:
+		if remote and c.type == "action": continue        # a hatch, a crank or a launch wants somebody standing there
 		var r := ControlRow.make(device, c); _ctl.append(r)
 		if c.type == "action": acts.add_child(r)
 		else: _settings.add_child(r)

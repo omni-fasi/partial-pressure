@@ -336,7 +336,7 @@ func _story(fw: FakeWorld) -> void:
 	# the Sink is told on the radio in the first hour, once the diver has been in the water and there is a quiet moment
 	Sim.time = 700.0; st.done["dive"] = true; st._radio()
 	var told: Array = st._queue.filter(func(q: Array) -> bool: return q[0] == "sink")
-	T.check(told.size() == 1 and str(told[0][1]).contains("blue hole") and str(told[0][1]).contains("never came up") and str(told[0][1]).contains("of the lander"), "Marigold tells of the Sink and where it is: %s" % (str(told[0][1]) if not told.is_empty() else "nothing"))
+	T.check(told.size() == 1 and str(told[0][1]).contains("blue hole") and str(told[0][1]).contains("never came up") and str(told[0][1]).contains("on your map"), "Marigold tells of the Sink and where it is: %s" % (str(told[0][1]) if not told.is_empty() else "nothing"))
 	Sim.time = 0.0
 	# skipping the lessons goes straight to the first exploration
 	st.skip_tutorial(false)

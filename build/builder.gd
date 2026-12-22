@@ -162,7 +162,7 @@ func show_hint(state: int, reason: String, cost: Dictionary, lines: Array, count
 
 # ------------------------------------------------------------------------------------------------- parts and pockets
 func _pockets() -> Inventory: return Game.player.inventory if Game.player and "inventory" in Game.player else null
-## Lockers and racks that pay too: those of the base or boat the player is in, or stands within 12 m of.
+## Lockers and racks that pay too: those of the base or boat the player is in, or stands within Stores.NEAR of.
 func stores() -> Array[Inventory]:
 	var none: Array[Inventory] = []; var p := Game.player
 	return Stores.near(p.global_position) if p and is_instance_valid(p) and p.is_inside_tree() else none
@@ -188,29 +188,34 @@ static func merge(into: Dictionary, cost: Dictionary) -> void:
 	for i in cost: into[i] = into.get(i, 0) + cost[i]
 
 func frame_id(s: Structure, k: Vector4i) -> String: return "%d %s" % [s.uid, k]
-## What taking this plate off gives back. A frame that was left by the sea is worth nothing.
+## What taking this plate off gives back. A frame that was left by the sea is worth nothing, nor is a plate a ready-made room has already paid back.
 func panel_value(s: Structure, k: Vector4i) -> Dictionary:
 	var p: Panel3 = s.panels.get(k)
+	if p and not jobs.is_empty() and jobs.any(func(j: Dictionary) -> bool: return j.get("s", 0) == s.uid and (j.get("swap", []) as Array).has(k)): return {}
 	if p == null or (p.type == "frame" and loose.has(frame_id(s, k))): return {}
 	return p.def.get("cost", {})
 
 func built(what: String, part: String, s: Structure, _at: Vector3) -> void: Events.built.emit(what, part, s)     # the sound comes with the event
 
 ## Building a machine whole: {parts: [one item per socket], pay: {everything it takes, those parts among it}}.
-## Parts that lie in the pockets or lockers are used, best first; the others are paid as what they are made of.
+## Standard parts that lie in the pockets or lockers are used, the others are paid as what they are made of. Parts from wrecks stay where they are.
 func whole(device_id: String) -> Dictionary:
-	if Game.creative: return {"parts": Assembly.standard_fit(device_id), "pay": {}}
-	var bill := Assembly.whole_bill(device_id, _pockets(), stores()); var cost: Dictionary = bill.cost; var left: Array = bill.parts; var parts: Array[String] = []
-	for t: String in Assembly.slots(device_id):
-		var found := left.filter(func(i: String) -> bool: return Assembly.part_type(i) == t)
-		if found.is_empty(): parts.append(Assembly.standard(t))
-		else: parts.append(found[0]); left.erase(found[0]); cost[found[0]] = int(cost.get(found[0], 0)) + 1
+	var parts := Assembly.standard_fit(device_id)
+	if Game.creative: return {"parts": parts, "pay": {}}
+	var bill := Assembly.whole_bill(device_id, _pockets(), stores()); var cost: Dictionary = bill.cost
+	for p: String in bill.parts: cost[p] = int(cost.get(p, 0)) + 1
 	return {"parts": parts, "pay": cost}
+## A part from a wreck that would do this machine good and lies in the pockets or lockers, "" if there is none.
+func treasure(device_id: String) -> String:
+	for v: Inventory in ([_pockets()] if _pockets() else []) + stores():
+		for e in v.slots: if not e.is_empty() and Assembly.is_salvage(e.id) and Assembly.part_type(e.id) in Assembly.slots(device_id) and DeviceNode.helps(device_id, e.id): return e.id
+	return ""
 ## Stands the paid machine up as a frame; with parts it then goes together by itself. They are all in it from the first moment, so nothing
 ## can get lost on the way: what the player sees arriving one by one is only the picture.
 func stand(s: Structure, device_id: String, xf: Transform3D, parts: Array[String] = []) -> Device:
-	var d := s.add_device(device_id, xf); Assembly.begin(d)
-	var n := DeviceNode.of(d)
+	var d := s.add_device(device_id, xf)
+	if not parts.is_empty() and Assembly.quick(): Events.assembly_finished.emit(d); return d      # quick is quick: it stands there, as machines did before there were frames
+	Assembly.begin(d); var n := DeviceNode.of(d)
 	if n: n.drop(parts, RISE)
 	for p in parts: Assembly.fit(d, p)
 	Sfx.play("frame_down", s.to_world(xf.origin))

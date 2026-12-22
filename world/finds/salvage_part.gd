@@ -5,9 +5,9 @@ extends StaticBody3D
 const HOLD := 4.0
 const NOUNS := {"part_gearbox_trawler": "gearbox", "part_cells_lander": "cell pack", "part_pump_dive": "pump",
 	"part_propeller_brass": "propeller", "part_motor_winch": "motor", "part_rotor_aircraft": "propeller"}
-const FITS := {"gearbox": "Would fit a thruster, a fabricator or a large turbine.", "cells": "Would fit a battery bank.",
+const FITS := {"gearbox": "Better in a thruster or a fabricator.", "cells": "Would fit a battery bank.",
 	"pump": "Would fit a ballast tank, an electrolyser or a reactor.", "propeller": "Would fit a thruster.",
-	"motor": "Would fit a thruster, a turbine or a fabricator.", "rotor": "Would fit a turbine."}
+	"motor": "Better in a thruster or a fabricator.", "rotor": "Would fit a turbine."}
 
 var item := ""
 var find_id := ""
@@ -25,10 +25,9 @@ static func mount(item_id: String, e: Dictionary) -> Transform3D:
 	var xf := Transform3D.IDENTITY
 	match item_id:
 		"part_gearbox_trawler", "part_propeller_brass":
-			var roll := 24.0 if int(e.variant) == 0 else 48.0
-			var hull := Transform3D(Basis.from_euler(Vector3(deg_to_rad(roll), 0.0, deg_to_rad(-4.0))), Vector3(0, 2.4 - 0.95, 0))
+			var hull := _trawler(e)
 			if item_id == "part_propeller_brass": xf = hull * Transform3D(along, Vector3(-11.62, -0.75, 0.0))
-			else: xf = hull * Transform3D(along, Vector3(-9.8, _deck(0.055, 1.7, 3.1, 0.8) + 0.34, 1.15))
+			else: xf = Transform3D(along, hull * Vector3(-9.8, _deck(0.055, 1.7, 3.1, 0.8) + 1.35, 0.7))          # hung level from sheerlegs, over the rail
 		"part_pump_dive":
 			var hull := Transform3D(Basis.from_euler(Vector3(deg_to_rad(-13.0), 0.0, deg_to_rad(-2.5))), Vector3(0, 2.2, 0))
 			xf = hull * Transform3D(Basis(Vector3.UP, 0.5), Vector3(-7.1, _deck(0.3, 2.3, 4.4, 0.95) + 0.3, -0.35))
@@ -50,6 +49,8 @@ static func mount(item_id: String, e: Dictionary) -> Transform3D:
 	var p := world_xf(e, xf).origin; var floor_y := WorldGen.height(p.x, p.z) + 0.5
 	if p.y < floor_y: xf.origin.y += floor_y - p.y
 	return xf
+static func _trawler(e: Dictionary) -> Transform3D:
+	return Transform3D(Basis.from_euler(Vector3(deg_to_rad(24.0 if int(e.variant) == 0 else 48.0), 0.0, deg_to_rad(-4.0))), Vector3(0, 2.4 - 0.95, 0))
 static func _deck(u: float, s0: float, s1: float, bul: float) -> float: return lerpf(s0, s1, pow(u, 2.4)) - bul
 static func world_xf(e: Dictionary, local: Transform3D) -> Transform3D: return Transform3D(Basis(Vector3.UP, float(e.yaw)), e.pos) * local
 
@@ -73,6 +74,7 @@ func _hardware(k: MeshKit) -> void:
 			k.cyl(0.055, 0.72, Vector3(0, 0, -0.36), "steel", Vector3(90, 0, 0), 12, 0.008).cyl(0.11, 0.1, Vector3(0, 0, -0.64), "rust", Vector3(90, 0, 0), 14, 0.015)
 			k.box(Vector3(0.09, 0.55, 0.2), Vector3(0, -0.28, -0.6), "rust", 0.012)
 			return
+		"part_gearbox_trawler": _sheerlegs(k); return
 		"part_rotor_aircraft":                                       # the reduction gear's flange on the engine nose
 			k.cyl(0.2, 0.07, Vector3(0, 0, -0.14), "steel_dark", Vector3(90, 0, 0), 20, 0.01).cyl(0.07, 0.26, Vector3(0, 0, -0.05), "steel", Vector3(90, 0, 0), 12, 0.01)
 			return
@@ -84,11 +86,6 @@ func _hardware(k: MeshKit) -> void:
 	# the yellow survey tag somebody wired to it: the thing an eye finds first
 	k.box(Vector3(0.015, 0.11, 0.08), Vector3(w * 0.5 + 0.012, low - 0.075, d * 0.22), "paint_yellow", 0.004)
 	match item:
-		"part_gearbox_trawler":                                      # an engine hatch in the deck, its lid thrown back
-			for x: float in [-1.0, 1.0]: k.box(Vector3(0.07, 0.2, 0.86), Vector3(x * 0.42, low - 0.25, 0), "paint_dark", 0.015)
-			for z: float in [-1.0, 1.0]: k.box(Vector3(0.9, 0.2, 0.07), Vector3(0, low - 0.25, z * 0.43), "paint_dark", 0.015)
-			k.box(Vector3(0.82, 0.02, 0.8), Vector3(0, low - 0.33, 0), "black", 0.0)
-			k.box(Vector3(0.05, 0.86, 0.82), Vector3(-0.66, low + 0.04, 0), "rust", 0.012, Vector3(0, 0, 28))
 		"part_cells_lander":                                         # a battery tray on legs, its lead still on
 			for x: float in [-1.0, 1.0]:
 				k.box(Vector3(0.035, 0.11, d), Vector3(x * w * 0.5, low + 0.04, 0), "paint_orange", 0.008)
@@ -102,12 +99,37 @@ func _hardware(k: MeshKit) -> void:
 			k.cyl(0.2, 0.34, Vector3(0, low + 0.2, -d * 0.5 - 0.22), "rust", Vector3(90, 0, 0), 16, 0.015)
 			for z: float in [-0.18, 0.18]: k.cyl(0.29, 0.04, Vector3(0, low + 0.2, -d * 0.5 - 0.22 + z), "paint_yellow", Vector3(90, 0, 0), 18, 0.01)
 
+## Somebody had it half out of her: three yellow legs over the open engine hatch, a chain hoist, the gearbox hanging in its slings. It
+## shows over the rail from every side. The legs stand on the deck, which lists; the chain hangs straight.
+func _sheerlegs(k: MeshKit) -> void:
+	var e: Dictionary = pois.find(find_id) if pois else {"variant": 0}
+	var here := transform.affine_inverse(); var hull := here * _trawler(e); var d := _deck(0.055, 1.7, 3.1, 0.8); var top := here.basis * Vector3(0, 1.25, 0)
+	k.xf = hull
+	for x: float in [-1.0, 1.0]: k.box(Vector3(0.07, 0.24, 0.96), Vector3(-9.8 + x * 0.47, d + 0.1, 0.7), "paint_dark", 0.015); k.box(Vector3(0.96, 0.24, 0.07), Vector3(-9.8, d + 0.1, 0.7 + x * 0.47), "paint_dark", 0.015)
+	k.box(Vector3(0.9, 0.02, 0.9), Vector3(-9.8, d + 0.03, 0.7), "black", 0.0); k.box(Vector3(0.06, 0.95, 0.92), Vector3(-10.42, d + 0.42, 0.7), "rust", 0.012, Vector3(0, 0, 22))
+	k.xf = Transform3D.IDENTITY
+	for f: Vector3 in [Vector3(-10.7, d, -0.6), Vector3(-10.7, d, 2.0), Vector3(-8.95, d, 1.1)]:
+		var foot := hull * f; var way := top - foot; var o := k.xf
+		k.xf = Transform3D(Basis(Quaternion(Vector3.UP, way.normalized())), foot); k.cyl(0.05, way.length() + 0.12, Vector3(0, way.length() * 0.5, 0), "paint_yellow", Vector3.ZERO, 10, 0.008); k.cyl(0.11, 0.05, Vector3(0, 0.03, 0), "steel_dark", Vector3.ZERO, 10, 0.006); k.xf = o
+	k.box(Vector3(0.2, 0.24, 0.16), top + Vector3(0, -0.2, 0), "paint_orange", 0.03).ring(0.09, 0.02, top + Vector3(0, -0.2, 0.1), "steel", Vector3(90, 0, 0), 14, 5)
+	var hook := top + Vector3(0, -0.72, 0)
+	k.cyl(0.014, 0.42, top + Vector3(0, -0.52, 0), "steel", Vector3.ZERO, 6, 0.0).ring(0.05, 0.013, hook, "steel", Vector3(90, 0, 0), 12, 5)
+	k.tube(PackedVector3Array([top + Vector3(0.09, -0.25, 0.1), top + Vector3(0.12, -0.9, 0.12), top + Vector3(0.05, -1.25, 0.16)]), 0.008, "steel", 5, 0.0)                    # the hand chain
+	k.box(Vector3(0.015, 0.13, 0.1), hook + Vector3(0.02, -0.12, 0.05), "paint_yellow", 0.004)
+
+## Off its bolts and swung down: a length of chain holds it to where it was.
+func loosen() -> void:
+	if item == "part_motor_winch": return
+	var k := MeshKit.new(); var up := transform.basis.inverse() * Vector3.UP
+	for i in 5: k.ring(0.035, 0.009, up * (0.16 - i * 0.055), "steel", Vector3(90, 0, 0) if i % 2 else Vector3(90, 90, 0), 10, 5)
+	var n := k.node(); n.visibility_range_end = 60.0; add_child(n)
+
 # ---- use ---------------------------------------------------------------------------------------------------------------------
 func interact_info(_player: Node) -> Dictionary:
 	if gone: return {}
 	var def := Registry.item(item)
 	var lines: Array = [str(FITS.get(def.part, ""))]
-	if bool(def.get("heavy", false)): lines.append("Heavy. It will need a lift bag.")
+	if bool(def.get("heavy", false)): lines.append("Heavy. It will need a lift bag, or a boat with a locker.")
 	return {"title": str(def.name), "lines": lines, "actions": [{"action": "interact", "text": "Unbolt", "hold": HOLD}]}
 func interact(player: Node, _action: String) -> void:
 	if not gone and pois: pois.unbolt(item, player)

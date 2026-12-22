@@ -5,7 +5,7 @@ const Kit := preload("res://main/menu_kit.gd")
 const Saves := preload("res://ui/windows/saves.gd")
 const SEED := 1337
 const DEPTH := 40.0                       ## the seabed we look for: inside what steel and acrylic hold at one atmosphere
-const VERSION := "0.1"
+const VERSION := "0.4"
 const SYSTEMS := [["terrain", "res://world/terrain.gd"], ["env", "res://world/sea_env.gd"], ["flora", "res://world/flora.gd"], ["structures", "res://build/structure_manager.gd"]]
 
 var host: Kit.Host
@@ -31,8 +31,9 @@ func _ready() -> void:
 	host = Kit.Host.new(); add_child(host); host.changed.connect(_on_windows)
 	_cover = ColorRect.new(); _cover.color = Color(0.006, 0.014, 0.02); _cover.set_anchors_preset(Control.PRESET_FULL_RECT); _cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var top := CanvasLayer.new(); top.layer = 50; top.add_child(_cover); add_child(top)
-	for i in 30: await get_tree().process_frame                 # first ground tiles and shaders, behind the cover
-	if not is_inside_tree(): return
+	for i in 30:                                                # first ground tiles and shaders, behind the cover
+		await get_tree().process_frame
+		if not is_inside_tree(): return
 	var tw := create_tween(); tw.tween_property(_cover, "modulate:a", 0.0, 1.4); tw.tween_callback(top.queue_free)
 
 func _exit_tree() -> void:

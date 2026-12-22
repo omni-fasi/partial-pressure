@@ -3,11 +3,14 @@ extends MachineVisual
 const HUB := Vector3(0, 3.82, 0.42)
 var rotor: Node3D
 var speed := 0.0
+var wheel: MeshInstance3D
+var _wheel := ""
+const Small := preload("res://art/devices/turbine_small.gd")
 var beacon: DevLamp
 var _t := randf() * 3.0
 
 func build() -> void:
-	DevKit.add(self, "turbine_large", _model); rotor = Node3D.new(); rotor.position = HUB + Vector3(0, 0, 0.18); add_child(rotor); DevKit.add(rotor, "turbine_large_rotor", _rotor)
+	DevKit.add(self, "turbine_large", _model); rotor = Node3D.new(); rotor.position = HUB + Vector3(0, 0, 0.18); add_child(rotor); wheel = DevKit.add(rotor, "turbine_large_rotor", _rotor)
 	beacon = DevLamp.make(self, 0.045, Vector3(0, 4.27, -0.42), Vector3(-90, 0, 0), DevKit.AMBER)
 	lamp(0.022, Vector3(0.12, 1.36, 0.305)); dial(0.07, Vector3(-0.08, 1.33, 0.305), Vector3.ZERO, "kW", 0.8).times(2); settle(); rotor.rotation.z = randf() * TAU
 
@@ -62,5 +65,6 @@ func draw() -> void: dials[0].value = num("output", 4300.0) / 10000.0
 func animate(dt: float) -> void:
 	_t = fmod(_t + dt, 3.0); beacon.set_state(DevKit.AMBER if device == null or (_t < 0.25 and device.hp > 0.0) else DevKit.OFF)
 	if device == null: return
+	_wheel = Small.screw(device, wheel, _wheel)
 	var c := Ocean.current(device.world_pos(), Sim.time); var way := -1.0 if c.x + c.z < 0.0 else 1.0
 	speed = DevKit.ease_to(speed, way * 2.8 * float(device.state.spin), 1.5, dt); rotor.rotation.z = fposmod(rotor.rotation.z - speed * dt, TAU)

@@ -38,7 +38,7 @@ func refresh(p: Node, dt: float, _warned := {}) -> void:
 	_left -= dt
 	if c == null: _load_in = 0.0; _last_comp = null; _tube.visible = false; return
 	var aboard: bool = m.structure and m.structure.kind == "sub"; var tag: Variant = c.get_instance_id()
-	_name.text = ("%s, %s" % [m.structure.name, _low(c.name)]) if aboard and m.structure.compartments.size() > 1 else (m.structure.name if aboard else c.name)
+	_name.text = ("%s, %s" % [m.structure.name, Fmt.low(c.name)]) if aboard and m.structure.compartments.size() > 1 else (m.structure.name if aboard else c.name)
 	var wet := c.water_depth(); var air := not c.flooded(); var o2 := c.partial(Defs.Gas.O2); var co2 := c.partial(Defs.Gas.CO2); var tc := Defs.k_to_c(c.temp)
 	var bad := maxi(Show.level("o2", o2), Show.level("co2", co2)) if air else 2
 	_cells[0].put("Pressure", Show.bar(m.pressure), "bar", 0, _tp.feed(m.pressure, dt, 1.2, tag)); _cells[1].put("Sea outside", Show.bar(Ocean.pressure(m.pos.y)), "bar", 0, 0); _cells[2].put("Temperature", "%d" % roundi(tc), "°C", 0 if tc > 9.0 and tc < 34.0 else 1, 0)
@@ -53,7 +53,6 @@ func refresh(p: Node, dt: float, _warned := {}) -> void:
 	_write(notes.filter(func(x: Array) -> bool: return x[1] > 0))
 static func _tint(l: Label, c: Color) -> void: if l.get_theme_color("font_color") != c: l.add_theme_color_override("font_color", c)
 static func clock() -> String: var t := Game.day_phase() * 24.0; return "%02d:%02d" % [int(t), int(fmod(t, 1.0) * 60.0)]
-static func _low(t: String) -> String: return t.left(1).to_lower() + t.substr(1)
 
 func _room_notes(m: Medium, c: Compartment, notes: Array, dt: float) -> void:
 	_load_in -= dt

@@ -23,7 +23,7 @@ class Backdrop extends Node3D:
 	var sys := {}                         ## same shape as the game scene, so Game.sys() works for the systems in here
 
 func _ready() -> void:
-	Settings.apply()
+	Settings.apply(); Sfx.music("menu", 4.0)
 	Game.state = Game.State.MENU; Sim.running = false; get_tree().paused = false
 	Game.player = null; Game.ui = null
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

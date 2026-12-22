@@ -12,7 +12,9 @@ Read this first in the next session, then docs/ROUND3.md (the current round's br
 - Paid ElevenLabs plan with commercial use; "make the best sounds ever". Publishing is undecided ("maybe").
 - Laptop: 7 GB RAM, RTX 3050 Mobile. The owner felt lag once: keep tools/gd (idle priority, one engine at a time) and never run godot raw.
 
-## Round 3 status (swarm stopped at the owner's request; all 124 changed scripts compile; tests/test_boot.gd passes 4/0)
+## Round 3 RESUMED on Opus 5.6: docs/round3/round3_resume.js, run wf_8d275d98-600
+
+## Round 3 status before that (swarm stopped at the owner's request; all 124 changed scripts compile; tests/test_boot.gd passes 4/0)
 Finished (reports in docs/round3/finished_reports.json): **progression** (blueprint locks, data tapes, research bench, banner, journal,
 map places), **pois** (54 finds of 15 kinds, 32 buried caches, 208 checks), **life** (cave/vent/town/deep species, life_list()).
 Stopped partway (their work is on disk; transcripts show where each was; agent ids below are in
@@ -39,17 +41,15 @@ Then run the Integrate phase (pass all 13 reports, the 3 finished ones from docs
 Then: tools/test_all.sh, tests/shot_game.gd tour (look at it), tools/export.sh, commit, push.
 
 ## Sound (ElevenLabs)
-- Key: ~/.config/partial-pressure/elevenlabs.key (mode 600, outside the repo; never print it, never commit it, delete it when done).
-  The key has its own 20-credit cap (spent) and lacks user_read/voices_read. The owner was asked to raise the cap to about 10,000 and
-  enable Sound Effects, Text to Speech, Voices read, Music (and User read). Check first with `tools/elevenlabs.py sfx ... --only ui_click`.
-- Tool: tools/elevenlabs.py (sfx / tts / music / quota / voices / check; caches raw mp3 in assets/audio_src/ which git ignores;
-  levels to per-kind loudness targets, short clips by RMS; writes assets/audio/<id>.ogg and <id>_vN.ogg, which audio/sfx.gd picks at random).
-- Manifest: tools/audio/sfx.json, 64 ids, 92 generations, about 3,400 credits (cost about 10 credits per second of audio).
-  Done so far: ui_good, ui_click (v1), ui_hover. Run the rest in 3 parallel batches (see sfx_groups idea: split ids in 3, `--only`).
-- Next: sounds for round-3 ids (grep Sfx.play/attach_loop ids that have no file in assets/audio), a voice for the radio
-  (tts manifest tools/audio/voice.json; radio filter built in; needs a voice id: voices_read permission or a known premade id),
-  sparse music (menu, Haldane lights coming on, the ending) which needs a Music bus and a small API in audio/sfx.gd.
-- Credits: put "Sound effects and voice: ElevenLabs (commercial licence)" in CREDITS.md.
+- Key works since the owner fixed it (Starter plan, commercial use; about 33,700 of 40,000 credits left, resets 2027-01-21).
+  File ~/.config/partial-pressure/elevenlabs.key (mode 600, outside the repo): never print or commit it, delete it when done.
+- Done: all 64 sfx ids (92 files) and 3 music pieces (menu, town_lights, ending) installed in assets/audio.
+  Flow: PP_AUDIO_OUT=assets/audio_src/staged tools/elevenlabs.py sfx|music ... then tools/audio/install.py [ids] (matches the
+  loudness of the original sound so the mix holds). Nobody has listened to them yet; checked by level and spectrogram only.
+- Code: Sfx.music(id, fade, loop), Sfx.stop_music(), a "Music" bus, radio voice files at Sfx.voice_path(speaker, text)
+  (named by a hash of the exact line). The menu music is wired in.
+- Left: call Sfx.music("town_lights") when Haldane gets power and Sfx.music("ending") at the end; a Music slider label in the
+  settings window; voice Marigold's lines once main/story.gd is final; own sounds for round 3 things, which now reuse old ids.
 
 ## After round 3: round 4, "fun and balance" (planned, owner's priority)
 Playtest bots that play real sessions through tests/test_e2e_kit.gd and tune numbers (gas time, travel time, costs, danger, power);

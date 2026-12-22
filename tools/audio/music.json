@@ -1,0 +1,5 @@
+{"items": [
+{"id": "menu", "ms": 90000, "prompt": "Sparse ambient instrumental for the title screen of a lonely deep sea survival game set in the 1970s. Slow warm analog synthesizer pads, a distant soft felt piano playing a few simple notes with long silences, low bowed cello, gentle tape hiss. Melancholic but hopeful, vast, calm, intimate. No drums, no vocals."},
+{"id": "town_lights", "ms": 45000, "prompt": "Short instrumental cue: the lights of a drowned town come back on one by one in the dark deep sea. Starts nearly silent with one low analog synth note, slowly opens into warm strings and soft analog brass, a sense of wonder and quiet grief, then fades away to nothing. 1970s film score feel, no drums, no vocals."},
+{"id": "ending", "ms": 90000, "prompt": "Closing instrumental for a deep sea survival story: people thought lost are found alive. Solo felt piano, then warm cello and analog synth pads join, restrained, tender, relieved, slowly rising like a diver toward light, then settling to a peaceful end. No drums, no vocals."}
+]}

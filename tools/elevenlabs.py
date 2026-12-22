@@ -18,7 +18,7 @@ import json, os, subprocess, sys, time, urllib.request, urllib.error, re
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, "assets", "audio_src")
-OUT = os.path.join(ROOT, "assets", "audio")
+OUT = os.environ.get("PP_AUDIO_OUT") or os.path.join(ROOT, "assets", "audio")   # stage elsewhere while the engine is in use
 API = "https://api.elevenlabs.io"
 
 # Integrated loudness targets (LUFS) by kind: quiet beds, clear one-shots, UI under the world.
@@ -88,7 +88,7 @@ def finish(raw: str, dest: str, kind: str, loop: bool, extra_filter: str = "", t
     if extra_filter:
         pre.append(extra_filter)
     chain = ",".join(pre) if pre else "anull"
-    tmp = dest + ".tmp.wav"
+    tmp = os.path.join(SRC, f"tmp_{os.getpid()}_{os.path.basename(dest)}.wav")   # outside the imported folder
     ff("-i", raw, "-af", chain, "-ar", "44100", tmp)
     m = loudness(tmp)
     gain = TARGET.get(kind, -18.0) - m["lufs"] if m["lufs"] > -70 else 0.0
@@ -189,4 +189,5 @@ def cmd_check(_argv: list) -> None:
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         print(__doc__); sys.exit(2)
+    os.makedirs(SRC, exist_ok=True)
     {"sfx": cmd_sfx, "tts": cmd_tts, "music": cmd_music, "quota": cmd_quota, "voices": cmd_voices, "check": cmd_check}[sys.argv[1]](sys.argv[2:])

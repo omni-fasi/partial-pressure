@@ -19,4 +19,6 @@ Textures are from **ambientCG** (https://ambientcg.com), licence **CC0 1.0 Unive
 
 ## Everything else
 
-All other code, models, audio, art and game data were made for this project.
+Sound effects, music and radio voice: generated with ElevenLabs under a paid plan's commercial licence.
+
+All other code, models, art and game data were made for this project.

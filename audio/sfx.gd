@@ -13,7 +13,7 @@ const OPEN_HZ := 20500.0
 const MUFFLE_DB := 14.0      ## level a loop loses when fully muffled (sea <-> room)
 ## Level staging is done in the files (tools/make_audio.py: UI -20 LUFS, footsteps and tools -18, machines -26 at 1 m, beds -30, alarms -16),
 ## so the buses add nothing: what the loudness table says is what the player hears. Master keeps the limiter.
-const BUS_VOLUME := {"Master": 0.0, "World": 0.0, "Machines": 0.0, "UI": 0.0, "Ambience": 0.0, "Voice": 0.0}
+const BUS_VOLUME := {"Master": 0.0, "World": 0.0, "Machines": 0.0, "UI": 0.0, "Ambience": 0.0, "Voice": 0.0, "Music": 0.0}
 const LOOP_IDS: Array[String] = ["cutter_loop", "weld_loop", "water_rush", "hum_power", "hum_pump", "hum_fan", "hum_turbine", "hum_reactor",
 	"electrolysis", "smelter_loop", "bubbles", "thruster", "ambience_shallow", "ambience_deep", "ambience_trench", "ambience_room", "storm"]
 const MACHINE_IDS: Array[String] = ["cutter_loop", "weld_loop", "electrolysis", "smelter_loop", "bubbles", "thruster", "valve", "relay", "water_rush"]
@@ -86,6 +86,11 @@ var _listener := Vector3.ZERO
 var _depth := 0.0
 var _helmet := false
 var _in_room := false
+var _talk: AudioStreamPlayer          ## the radio voice, one line at a time
+var _talk_queue: Array[AudioStream] = []
+var _music: AudioStreamPlayer
+var _music_id := ""
+var _music_fade: Tween
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -98,11 +103,13 @@ func _ready() -> void:
 	for b: String in BED_IDS:
 		var bp := AudioStreamPlayer.new(); bp.bus = "Ambience"; bp.volume_db = -80.0; add_child(bp); _beds[b] = bp; _bed_w[b] = 0.0
 	_far_in = randf_range(25.0, 60.0)
+	_talk = AudioStreamPlayer.new(); _talk.bus = "Voice"; add_child(_talk); _talk.finished.connect(_next_line)
+	_music = AudioStreamPlayer.new(); _music.bus = "Music"; add_child(_music); _music.finished.connect(func() -> void: _music_id = "")
 	_connect_events()
 
 # ---------------------------------------------------------------- buses and volumes
 func _make_buses() -> void:
-	for n: String in ["World", "Machines", "UI", "Ambience", "Voice"]:
+	for n: String in ["World", "Machines", "UI", "Ambience", "Voice", "Music"]:
 		if AudioServer.get_bus_index(n) >= 0: continue
 		AudioServer.add_bus(); var i := AudioServer.bus_count - 1
 		AudioServer.set_bus_name(i, n); AudioServer.set_bus_send(i, "Master")
@@ -489,8 +496,34 @@ func _on_docked(sub: Node, _s: Structure) -> void:
 func _on_undocked(sub: Node) -> void:
 	play("hatch", (sub as Node3D).global_position if sub is Node3D else null, -3.0)
 
-func _on_radio(_speaker: String, _text: String) -> void:
+func _on_radio(speaker: String, text: String) -> void:
 	if _cooled("radio", 1.0): play("radio_open", null, -3.0)
+	var line := voice_path(speaker, text)
+	if ResourceLoader.exists(line) and _talk_queue.size() < 4:
+		_talk_queue.append(load(line))
+		if not _talk.playing: _next_line()
 
-func _on_session(_new: bool) -> void: _quiet_until = _now() + 2.0; _alarms.clear()
+## The recording of a radio line. It is named after the exact words, so a rewritten line falls back to text instead of saying the old one.
+static func voice_path(speaker: String, text: String) -> String: return "res://assets/audio/voice/%s.ogg" % (speaker + ":" + text).md5_text().left(12)
+func _next_line() -> void:
+	if _talk_queue.is_empty(): return
+	_talk.stream = _talk_queue.pop_front(); _talk.play()
+
+## Music is rare: a handful of moments, never a constant bed. A missing piece is silent.
+func music(id: String, fade := 2.0, loop := false) -> void:
+	if id == _music_id: return
+	var path := "res://assets/audio/music/%s.ogg" % id
+	if not ResourceLoader.exists(path): return
+	if _music_fade: _music_fade.kill()
+	var st: AudioStream = load(path)
+	if st is AudioStreamOggVorbis: st.loop = loop
+	_music_id = id; _music.stream = st; _music.volume_db = -40.0 if fade > 0.0 else 0.0; _music.play()
+	if fade > 0.0: _music_fade = create_tween(); _music_fade.tween_property(_music, "volume_db", 0.0, fade).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+func stop_music(fade := 3.0) -> void:
+	if _music_id == "": return
+	_music_id = ""
+	if _music_fade: _music_fade.kill()
+	_music_fade = create_tween(); _music_fade.tween_property(_music, "volume_db", -60.0, fade); _music_fade.tween_callback(_music.stop)
+
+func _on_session(_new: bool) -> void: stop_music(5.0); _talk_queue.clear(); _talk.stop(); _quiet_until = _now() + 2.0; _alarms.clear()
 func _on_loading(_d: Dictionary) -> void: _quiet_until = _now() + 4.0; _alarms.clear()

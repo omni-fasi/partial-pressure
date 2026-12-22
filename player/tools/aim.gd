@@ -18,6 +18,32 @@ static func find(player: Player, reach: float) -> Dictionary:
 		if not p.is_empty() and p.distance < solid + 0.45 and (best.is_empty() or p.distance < best.distance): best = p
 	return best
 
+## The big machine the hands can work on: the one under the crosshair, else a frame close beside it that nothing hides. Null if none.
+const NEAR := 0.32
+static var _ball: SphereShape3D
+static func machine(player: Player, reach: float) -> Device:
+	var h := player.interactor.hit; var solid := player.interactor.distance
+	if solid <= reach and not h.is_empty():
+		var d := device_of(h.collider)
+		if d: return d if _there(d) else null
+	var from := player.eye_pos(); var dir := player.look_dir(); var go := minf(reach, solid - NEAR) - NEAR
+	if go <= 0.0: return null
+	if _ball == null: _ball = SphereShape3D.new(); _ball.radius = NEAR
+	var q := PhysicsShapeQueryParameters3D.new(); q.shape = _ball; q.collision_mask = Defs.L_DEVICE; q.transform = Transform3D(Basis.IDENTITY, from + dir * NEAR); q.motion = dir * go
+	var space := player.get_world_3d().direct_space_state; var f := space.cast_motion(q)
+	if f[1] >= 1.0: return null
+	q.transform.origin += dir * (go * f[1] + 0.02); q.motion = Vector3.ZERO
+	for r in space.intersect_shape(q, 4):
+		var d := device_of(r.collider)
+		if d and not d.finished() and _there(d): return d
+	return null
+## The tide moves a diver: work once begun goes on while the view stays roughly on the machine.
+static func still_at(player: Player, d: Device, reach: float) -> bool:
+	if d == null or not _there(d): return false
+	var xf := (d.structure.xform * d.xform).affine_inverse(); var s: Vector3 = d.def.get("size", Vector3.ONE); var from := player.eye_pos()
+	return AABB(Assembly.middle(d.def) - s * 0.5, s).grow(0.45).intersects_segment(xf * from, xf * (from + player.look_dir() * reach)) != null
+static func _there(d: Device) -> bool: return Assembly.is_assembly(d.def_id) and d.structure != null and d.structure.devices.has(d.uid)
+
 static func device_of(n: Variant) -> Device:
 	var k := n as Node
 	while k:

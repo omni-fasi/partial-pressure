@@ -58,6 +58,7 @@ var ui: Node
 var p: Player
 var o: Dictionary
 var base: Structure
+var extra: Array[Device] = []
 func frames(n := 2) -> void:
 	for i in n: await get_tree().process_frame
 func press(action: String) -> void:
@@ -73,7 +74,7 @@ func run() -> void:
 	ui = load("res://ui/ui_root.gd").new(); world.add_child(ui); Game.ui = ui; world.sys["ui"] = ui; world.sys["player"] = p; Game.state = Game.State.PLAYING; ui.start(true)
 	for i in 300: Sim.step(0.1)
 	p.medium = Sim.sample(p.eye_pos()); await frames(3)
-	await _texts(); await _stack(); await _items(); await _device(); await _crafter(); await _container(); await _bottle(); await _inventory(); await _build(); await _hud()
+	await _texts(); await _stack(); await _items(); await _device(); await _crafter(); await _keep(); await _container(); await _bottle(); await _inventory(); await _build(); await _hud(); await _kit(); await _board(); await _front(); await _sizes(); await _power()
 	ui.close_all(); await frames(); T.check(not get_tree().paused, "tree runs at the end")
 	Game.player = null; Game.ui = null; Game.world = null; Game.state = Game.State.MENU; world.queue_free(); await frames(3); Sim.reset()
 
@@ -104,6 +105,65 @@ func _stack() -> void:
 	await press("overlay"); T.check(ui.overlay.mode == 1 and ui.overlay.visible, "overlay on"); await frames(4); T.check(ui.overlay.mode == 1, "stays"); await press("overlay"); await frames(3); await press("overlay"); await frames(3); await press("overlay"); T.check(ui.overlay.mode == 0, "overlay off after three")
 	ui.open_device(o.ely); p.global_position += Vector3(30, 0, 0); await get_tree().create_timer(0.4).timeout; T.check(not ui.is_open(), "drifting away closes a machine"); p.global_position -= Vector3(30, 0, 0)
 
+## The parts of the panel: readable, and doing what they show.
+static func lum(c: Color) -> float: var l := c.srgb_to_linear(); return 0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b
+static func contrast(a: Color, b: Color) -> float: var x := lum(a); var y := lum(b); return (maxf(x, y) + 0.05) / (minf(x, y) + 0.05)
+func _kit() -> void:
+	for c: Array in [["INK", UITheme.INK], ["INK_DIM", UITheme.INK_DIM], ["INK_OK", UITheme.INK_OK], ["INK_WARN", UITheme.INK_WARN], ["INK_BAD", UITheme.INK_BAD]]:
+		var k := minf(contrast(c[1], UITheme.FACE), contrast(c[1], UITheme.FACE_2)); T.check(k >= 7.0, "%s reads on enamel: %.1f to 1" % [c[0], k])
+	for c: Array in [["TEXT", UITheme.TEXT, UITheme.BG_2], ["DIM", UITheme.DIM, UITheme.BG_2], ["WARN", UITheme.WARN, UITheme.BG_2], ["TUBE", UITheme.TUBE, UITheme.TUBE_BG], ["TUBE_DIM", UITheme.TUBE_DIM, UITheme.TUBE_BG]]: var k := contrast(c[1], c[2]); T.check(k >= 6.5, "%s reads on black: %.1f to 1" % [c[0], k])
+	var g: Control = load("res://ui/widgets/gauge.gd").make("Air", 0.0, 230.0, "bar"); add_child(g); g.put(115.0); g.put(230.0)
+	for i in 240: g._process(1.0 / 30.0)
+	T.near(g._at, 1.0, 0.01, "the needle settles on the reading"); T.check(not g.is_processing(), "and then costs nothing"); g.queue_free()
+	var row: Control = load("res://ui/widgets/control_row.gd").make(NameStub.new(), {"key": "name", "label": "Name", "type": "text", "max": 12}); add_child(row); row._field.grab_focus(); row._field.text = " Dory "; row._field.release_focus(); await frames(); T.check(row.device.got == "Dory", "a text control keeps what was typed: '%s'" % row.device.got); row.queue_free()
+	var texts: Array = []; var watch: RefCounted = load("res://ui/widgets/power_watch.gd").new(); T.check(watch.low_text({"users": [{"device": o.smelter, "w": 900.0, "priority": 2, "shed": false}]}).contains("goes first"), "low battery names what goes first"); texts.append(watch)
+## Every label, button and field of every window, and of the HUD: nothing under 18 px.
+static func small(n: Node, out: Array) -> void:
+	if n is Label or n is Button or n is LineEdit:
+		if (n as Control).get_theme_font_size("font_size") < 18: out.append("%s '%s' %d" % [n.get_class(), str(n.get("text")).left(30), (n as Control).get_theme_font_size("font_size")])
+	for c in n.get_children(): small(c, out)
+func _sizes() -> void:
+	var bad: Array = []; small(ui.hud, bad); T.check(bad.is_empty(), "HUD text is 18 px or more %s" % [bad])
+	for id: String in ["inventory", "build", "handbook", "journal", "map", "settings", "pause"]:
+		if not ui.has_window(id): continue
+		var w: UIWindow = ui.open(id); await frames(3); bad = []
+		if w: small(w, bad); T.check(bad.is_empty(), "%s text is 18 px or more %s" % [id, bad.slice(0, 5)])
+		ui.close_all(); await frames()
+	Game.flags["scanned"] = {}
+	for e: Array in [["journal", "TABS"], ["settings", "PAGES"], ["build", "TABS"], ["console", "PAGES"]]:          # and every page of the ones that have pages
+		var w: UIWindow = ui.open(e[0]); await frames(2)
+		for t: Array in w.get(e[1]):
+			if t[0] == "remove": continue
+			if w.has_method("_go"): w.call("_go", t[0])
+			elif w.has_method("show_page"): w.call("show_page", t[0])
+			else: w.call("_show", t[0])
+			await frames(2); bad = []; small(w, bad); T.check(bad.is_empty(), "%s, page %s: 18 px or more %s" % [e[0], t[0], bad.slice(0, 5)])
+		ui.close_all(); await frames()
+	for d: Device in [put(base, "airlock_panel", Vector3(9.9, 1.4, 2.0)), put(base, "bed", Vector3(1.0, 0, 3.4)), put(base, "logic_chip", Vector3(8.0, 1.4, 0.1)), put(base, "helm", Vector3(3.0, 0, 1.6)), put(base, "sub_keel", Vector3(5, -0.2, 18)), put(base, "parts_rack", Vector3(6.0, 1.2, 4.9), PI)]: extra.append(d)
+	for e: Array in [["airlock", extra[0]], ["sleep", extra[1]], ["logic", extra[2]], ["device", extra[3]], ["device", extra[4]], ["container", extra[5]], ["new_game", null], ["saves", null]]:
+		var w: UIWindow = ui.open(e[0], {"device": e[1], "remote": true} if e[1] else {}); await frames(3); bad = []; small(w, bad); T.check(w != null and bad.is_empty(), "%s text is 18 px or more %s" % [e[0], bad.slice(0, 5)]); ui.close_all(); await frames()
+	p.dead = true; var dw: UIWindow = ui.open("death", {"cause": "a fall"}); await frames(2); bad = []; small(dw, bad); T.check(bad.is_empty(), "death text is 18 px or more %s" % [bad]); p.dead = false; ui.close_all(); await frames(); T.check(not ui.is_open(), "alive again, it closes")
+	for d in extra: base.remove_device(d.uid)
+	for d: Device in [o.fab, o.locker, o.filler, o.ely, o.bat]:
+		p.global_position = d.world_pos() + Vector3(0, 0, 1.5); var w: UIWindow = ui.open_device(d); await frames(3); bad = []; small(w, bad); T.check(bad.is_empty(), "%s text is 18 px or more %s" % [d.def_id, bad.slice(0, 5)]); ui.close_all(); await frames()
+## Battery low, nearly flat, out: each said once, and again only after it was put right.
+func _power() -> void:
+	var said: Array = []; var hear := func(t: String, _k: String) -> void: said.append(t)
+	await get_tree().create_timer(0.3).timeout; Events.toast.connect(hear); var w: RefCounted = load("res://ui/widgets/power_watch.gd").new(); var full: float = o.bat.state.charge
+	var ran: Array = []
+	for t: Device in [o.turbine, o.turbine2]: ran.append(t.on); t.on = false
+	var go := func(charge: float) -> Array: o.bat.state.charge = charge; Sim.base.step(0.1); Forecast.clear(); return w.step(5.0, null)
+	go.call(full * 0.9); T.check(said.is_empty(), "a good battery says nothing %s" % [said])
+	var cap: float = Forecast.power(Sim.base).stored_max; go.call(cap * 0.15); go.call(cap * 0.14); T.check(said.size() == 1 and said[0].begins_with("Battery low."), "low is said once: %s" % [said])
+	var rows: Array = go.call(cap * 0.03); T.check(rows.size() == 1 and rows[0].level == 1 and rows[0].eta > 0.0, "nearly flat stays on screen with a time: %s" % [rows])
+	go.call(0.0); go.call(0.0); T.check(Forecast.dark(Sim.base) and said.size() == 2 and said[1].begins_with("Power is out. Air is good for about"), "out is said once: %s" % [said])
+	for i in 2: [o.turbine, o.turbine2][i].on = ran[i]
+	go.call(cap * 0.8); go.call(0.15 * cap); Events.toast.disconnect(hear); o.bat.state.charge = full
+class NameStub extends Device:
+	var got := ""
+	func get_control(_k: String) -> Variant: return got
+	func set_control(_k: String, v: Variant) -> void: got = v
+
 func _items() -> void:
 	var a := Inventory.new(12); var b := Inventory.new(2); a.add("steel_plate", 70); a.add("ration", 3); a.slots[7] = {"id": "steel_plate", "count": 20}; a.slots[9] = Suit.filled("bottle_small", [0.21, 0.79])
 	Items.sort(a); T.check(a.slots[0].id == "bottle_small" and a.count("steel_plate") == 90 and a.slots[2].id == "steel_plate" and a.slots[2].count == 50, "sort merges and orders")
@@ -130,11 +190,40 @@ func _crafter() -> void:
 	for i in 60: Sim.step(0.1)
 	T.check(o.fab.inventory().count("pipe") > 0 or not o.fab.active, "it makes them"); var had: int = p.inventory.count("pipe"); var tray: int = o.fab.inventory().count("pipe"); w._take_all(); T.check(p.inventory.count("pipe") == had + tray, "take all"); ui.close_all(); await frames()
 
+func _keep() -> void:
+	var w: UIWindow = ui.open_device(o.fab); await frames(3); w._select("part_motor"); await frames(); var b: Array = w._keep.find_children("*", "Button", true, false); T.check(b.size() == 1 and b[0].text == "Keep motor", "the chosen part can be kept in stock"); b[0].pressed.emit(); await frames()
+	T.check(o.fab.settings.keep == [{"id": "part_motor", "n": 2}], "two to begin with: %s" % [o.fab.settings.keep]); b = w._keep.find_children("*", "Button", true, false); b[1].pressed.emit(); await frames(); T.check(o.fab.settings.keep[0].n == 3, "one more")
+	for i in 3: w._keep.find_children("*", "Button", true, false)[0].pressed.emit(); await frames()
+	T.check(o.fab.settings.keep.is_empty(), "down to nothing takes the line out"); ui.close_all(); await frames()
+	for d: Device in [o.smelter]: w = ui.open_device(d); await frames(2); T.check(w._keep == null, "a smelter keeps nothing"); ui.close_all(); await frames()
+
 func _container() -> void:
 	var w: UIWindow = ui.open_device(o.locker); await frames(3); var inv: Inventory = o.locker.inventory(); var total: int = inv.count("ore_iron") + p.inventory.count("ore_iron"); w._all(p.inventory, inv, true); T.check(p.inventory.count("ore_iron") == 0 and inv.count("ore_iron") == total, "store matching"); T.check(p.inventory.count("mechanical_parts") > 0, "leaves the rest")
 	var s: Control = w._theirs.views[0]; var id: String = s.slot().id; var n: int = s.slot().count; var had: int = p.inventory.count(id); w._send(s); T.check(p.inventory.count(id) == had + n, "send a stack"); ui.close_all()
-	w = ui.open("container", {"device": o.scrub}); await frames(2); T.check(w._accept == ["soda_lime"], "scrubber takes only cartridges"); for v: Control in w._mine.views: if v.slot().get("id", "") == "copper_wire": w._send(v); break
+	w = ui.open_device(o.locker); await frames(2); T.check(w._locker, "a locker can put away for the base"); p.inventory.slots[20] = {"id": "copper_wire", "count": 7}; var wire_: int = inv.count("copper_wire"); w._stow(); T.check(p.inventory.slots[20].is_empty() and inv.count("copper_wire") >= wire_ + 7, "put everything away")
+	T.check(not p.inventory.slots[0].is_empty(), "the hotbar stays"); for b: Button in w.find_children("*", "Button", true, false): if b.text == "Metal": b.pressed.emit()
+	T.check(Stores.label_of(o.locker) == "Metal", "one press labels the door"); o.locker.set_control("keep", "None"); for i in range(8, 32): if not inv.is_empty() and p.inventory.slots[i].is_empty(): Items.send(inv, Items_first(inv), p.inventory)
+	ui.close_all(); await frames(); w = ui.open("container", {"device": o.scrub}); await frames(2); T.check(w._accept == ["soda_lime"], "scrubber takes only cartridges"); for v: Control in w._mine.views: if v.slot().get("id", "") == "copper_wire": w._send(v); break
 	T.check(o.scrub.inventory().count("copper_wire") == 0, "refuses wire"); ui.close_all(); await frames()
+
+static func Items_first(inv: Inventory) -> int:
+	for i in inv.slots.size(): if not inv.slots[i].is_empty(): return i
+	return 0
+
+## The station board: soonest first, and one press moves a machine to another shelf.
+func _board() -> void:
+	var w: UIWindow = ui.open("console", {"page": "first"}); await frames(2); var rows := Forecast.base(base); var good: Array = w._lines.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)
+	T.check(rows.all(func(r: Dictionary) -> bool: return good.has(r.label)) and (not rows.is_empty() or good.has("Nothing runs out within three days.")), "page one lists the forecast: %s" % [good])
+	w._show("power"); await frames(2); T.check(w._users.size() > 2, "users stand on the shelves"); var row: Array = w._users.filter(func(u: Array) -> bool: return u[2].has(o.smelter))[0]; var was: int = o.smelter.priority
+	var arrows: Array = row[0].get_parent().find_children("*", "Button", true, false); T.check(arrows.size() == 2 and arrows[0].disabled == (was == 0), "an arrow each way"); arrows[1 if was < 2 else 0].pressed.emit(); await frames(2)
+	T.check(o.smelter.priority == (was + 1 if was < 2 else was - 1), "one press moves it: %d to %d" % [was, o.smelter.priority]); var shelf: Control = w._shelf[o.smelter.priority]; T.check(w._users.any(func(u: Array) -> bool: return u[2].has(o.smelter) and shelf.is_ancestor_of(u[0])), "and its row with it"); o.smelter.priority = was
+	for pg: String in ["rooms", "tanks", "first"]: w._show(pg); await frames(2); T.check(w._body.get_child_count() == 1, "page %s" % pg)
+	ui.close_all(); await frames()
+## The handbook opens on pictures, and every one of them leads somewhere.
+func _front() -> void:
+	var w: UIWindow = ui.open("handbook"); await frames(2); w.go(w.HOME); await frames(2); T.check(w.current() == "home", "the front page"); T.check(w.FRONT.all(func(e: Array) -> bool: return w.articles().has(e[0])), "its cards lead to pages"); T.check(w.GOAL_PAGE.values().all(func(id: String) -> bool: return w.articles().has(id)), "so do the goals")
+	for e: Array in w.FRONT: T.check(Icons.has_icon(e[3], e[4]), "picture for %s" % e[1])
+	ui.close_all(); await frames()
 
 func _bottle() -> void:
 	var w: UIWindow = ui.open_device(o.filler); await frames(3); T.check(w.id == "bottle" and w._cards.size() == 3, "three cylinders found"); w._connect(2); T.check(is_same(o.filler.bottle, p.inventory.slots[25]), "connected by reference")
@@ -154,15 +243,30 @@ func _build() -> void:
 	var b := FakeBuilder.new(); add_child(b); Game.world.sys["builder"] = b
 	var w: UIWindow = ui.open("build_menu"); await frames(3); var all := {}
 	for t: Array in w.TABS: if t[0] != "fav" and t[0] != "remove": w._go(t[0]); T.check(w._cards.size() > 0, "tab %s has parts" % t[0]); for c: Control in w._cards: all[c.part.key] = true
-	T.check(all.size() == Registry.panels.size() + Registry.devices.size() + 6, "every part is on a tab: %d" % all.size()); w._search.text = "scrub"; w._fill(); T.check(w._cards[0].part.id.begins_with("scrubber"), "search"); w._star(w._cards[0].part); w._go("fav"); T.check(w._cards.size() == 1, "favourite kept")
+	T.check(all.size() == Registry.panels.size() + Registry.devices.size() + 6 + Sets.NAMES.size(), "every part is on a tab: %d" % all.size()); w._search.text = "scrub"; w._fill(); T.check(w._cards[0].part.id.begins_with("scrubber"), "search"); w._star(w._cards[0].part); w._go("fav"); T.check(w._cards.size() == 1, "favourite kept")
 	await key(KEY_1); await key(KEY_3); T.check(w._tab == "power", "number keys change tab"); w._choose(w._parts[0]); await frames(); T.check(b.got == ["panel", "hull", 0] and not ui.is_open(), "chooses and closes"); w = ui.open("build"); await frames(); w._go("remove"); await frames(); T.check(b.got[0] == "remove", "take apart"); b.cancel()
 
 func _hud() -> void:
 	var h: Control = ui.hud; await get_tree().create_timer(0.3).timeout; T.check(h.life.summary.size() > 0 and h.life._source.text.contains("room"), "breathing the room: " + h.life._source.text); T.check(h.around._name.text == "Workshop", "room name")
-	Events.toast.emit("Same", "info"); Events.toast.emit("Same", "info"); Events.item_gained.emit("ore_iron", 2); Events.item_gained.emit("ore_iron", 3); T.check(h.toasts._live.size() == 2 and h.toasts._live[1]._n == 5, "toasts merge"); Events.alarm.emit("x", "Wet lock: water on the floor", 2); await get_tree().create_timer(0.3).timeout; T.check(h.warnings._rows[0].visible, "room alarm listed"); Events.alarm.emit("x", "", 0)
-	Events.radio.emit("Kestrel", "This is a test."); await frames(3); T.check(h._say.visible, "subtitles"); Events.objective_changed.emit({"id": "a", "title": "Make power", "text": "Build a turbine.", "progress": 1, "goal": 3}); T.check(h._goal.visible and h._goal_num.text == "1/3", "objective"); T.check(h.warnings._rows[0].split({"text": "CO2 dangerous in 3:20", "eta": 200.0}) == ["CO2 dangerous", "3:20"], "time is split off")
-	for e: Array in [[{"text": "Bottle empty in 1:58", "eta": 119.6}, ["Bottle empty", "1:58"]], [{"text": "Stay below 12 m. Clear in 3:20", "eta": -1.0}, ["Stay below 12 m. Clear", "3:20"]],
+	for x: Control in h.toasts._live: x.free()
+	h.toasts._live.clear(); Events.toast.emit("Same", "info"); Events.toast.emit("Same", "info"); Events.item_gained.emit("ore_iron", 2); Events.item_gained.emit("ore_iron", 3); T.check(h.toasts._live.size() == 2 and h.toasts._live[1]._n == 5, "toasts merge"); Events.alarm.emit("x", "Wet lock: water on the floor", 2); await get_tree().create_timer(0.3).timeout; T.check(h.warnings._rows[0].visible, "room alarm listed"); Events.alarm.emit("x", "", 0)
+	Events.radio.emit("Kestrel", "This is a test."); await frames(3); T.check(h._say.visible, "subtitles"); Events.objective_changed.emit({"id": "a", "title": "Make power", "text": "Build a turbine.", "progress": 1, "goal": 3}); T.check(h._goal.visible and h._goal_num.text == "1/3", "objective"); T.check(h.warnings._rows[0].split({"text": "CO2 dangerous in 3:20", "eta": 200.0}) == ["CO2 dangerous in", "3:20"], "time is split off")
+	for e: Array in [[{"text": "Bottle empty in 1:58", "eta": 119.6}, ["Bottle empty in", "1:58"]], [{"text": "Stay below 12 m. Clear in 3:20", "eta": -1.0}, ["Stay below 12 m. Clear in", "3:20"]],
 			[{"text": "Clear in 2:00 if you rest", "eta": 30.0}, ["Clear in 2:00 if you rest", ""]], [{"text": "Wet lock: flooding", "eta": 90.0}, ["Wet lock: flooding", "1:30"]], [{"text": "Nitrogen narcosis", "eta": -1.0}, ["Nitrogen narcosis", ""]]]:
 		T.check(h.warnings._rows[0].split(e[0]) == e[1], "the time is shown once: %s -> %s" % [e[0].text, h.warnings._rows[0].split(e[0])])
 	p.focus = {"title": "Locker", "lines": ["Slots used  10"], "actions": [{"action": "interact", "key": "F", "text": "Open", "hold": 0.0}], "hold": 0.0, "progress": 0.0}; await get_tree().create_timer(0.25).timeout; T.check(h.prompt.visible, "prompt"); p.focus = {}
-	ui.open("inventory"); await get_tree().create_timer(0.25).timeout; T.check(h._strip.visible and not h.life.visible, "strip replaces the HUD under a window"); ui.close_all()
+	ui.open("inventory"); await get_tree().create_timer(0.25).timeout; T.check(not h.life.visible and h._strip.visible == (not p.physio.warnings().is_empty() or not h._alarms.is_empty()), "under a window only a warning stays")
+	Events.alarm.emit("y", "Wet lock: flooding", 2); await get_tree().create_timer(0.25).timeout; T.check(h._strip.visible and h._strip_row._text.text.begins_with("Wet lock"), "and it says which: " + h._strip_row._text.text); Events.alarm.emit("y", "", 0); ui.close_all()
+	await _quiet(h)
+
+## Nothing on the screen but air and depth when nothing is going on, and everything back when it matters.
+func _quiet(h: Control) -> void:
+	h._goal_for = 0.0; h._hot_for = 0.0; h.around._left = 0.0; h.marks.clear(); p.focus = {}
+	(p.medium.comp as Compartment).mix = GasMix.at_pressure([0.21, 0.79], 104.0, p.medium.comp.volume, 292.0); await get_tree().create_timer(0.7).timeout
+	T.check(h.life.visible and h.life.is_visible_in_tree(), "air and depth always stand"); T.check(not h._goal.visible and not h.hotbar.visible and not h.compass.visible and not h.prompt.visible, "goal, things in reach and heading are gone")
+	T.check(not h.around._tube.visible, "a good room is not reported"); p.held_slot = (p.held_slot + 1) % 8; await get_tree().create_timer(0.25).timeout; T.check(h.hotbar.visible, "changing hands brings the hotbar"); await get_tree().create_timer(2.2).timeout; T.check(not h.hotbar.visible, "for two seconds")
+	ui.add_mark("t", p.global_position + Vector3(30, 0, 0)); await get_tree().create_timer(0.8).timeout; T.check(h.compass.visible, "a mark brings the heading tape"); ui.clear_mark("t"); await get_tree().create_timer(0.8).timeout; T.check(not h.compass.visible, "and takes it away")
+	if ui.has_window("map"): ui.open("map"); await frames(2); ui.close_all(); await get_tree().create_timer(0.2).timeout; T.check(h.compass.visible, "the tape stays a moment after the map")
+	var e: InputEvent = InputActions.event_for(InputActions.LIST["journal"][1]); e.pressed = true; get_viewport().push_input(e); await get_tree().create_timer(0.5).timeout; T.check(h._goal.visible and not ui.is_open(), "holding the journal key shows the goal")
+	var u: InputEvent = e.duplicate(); u.pressed = false; get_viewport().push_input(u); await frames(); T.check(not h._goal.visible and not ui.is_open(), "and letting go hides it"); await press("journal"); T.check(ui.top() != null and ui.top().id == "journal", "a tap opens the journal"); ui.close_all()
+	(p.medium.comp as Compartment).mix.add(Defs.Gas.CO2, 2.6 * p.medium.comp.gas_volume() / (Defs.R * 292.0)); await get_tree().create_timer(0.3).timeout; T.check(h.around._tube.visible, "bad air brings the room readout")

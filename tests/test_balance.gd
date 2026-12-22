@@ -238,7 +238,7 @@ func _boat() -> void:
 	var story: Node = load("res://main/story.gd").new()
 	var ids: Array = (story.call("_deeper") as Array).map(func(o: Dictionary) -> String: return o.id)
 	story.free()
-	T.check(ids.find("titanium") < ids.find("sub") and ids.find("sub") < ids.find("vents") and ids.find("vents") < ids.find("tubes"), "titanium, a boat, the vents, the tubes, in that order: %s" % [ids])
+	T.check(ids.find("titanium") < ids.find("hull") and ids.find("trial") >= 0 and ids.find("trial") < ids.find("vents") and ids.find("vents") < ids.find("tubes"), "titanium, a boat, the vents, the tubes, in that order: %s" % [ids])
 
 # ------------------------------------------------------------------------------------------------- recipes
 func _def(id: String) -> Dictionary:

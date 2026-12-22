@@ -15,6 +15,9 @@ const Rec := preload("res://main/recorder.gd")
 const Progress := preload("res://data/items/progress.gd")
 const V := preload("res://build/structure_view.gd")
 const TICK := 0.5
+const VERSION := 4                                  ## of the objective list, for old saves
+const TURBINES := ["turbine_small", "turbine_large"]
+const HOME_REACH := 25.0                           ## m from the lander's pool that counts as home
 const END_CARD := 60.0                            ## s the last page stays up
 const HINT_AFTER := 210.0
 const SPEAKER := "Marigold"
@@ -66,6 +69,9 @@ func _ready() -> void:
 	_objectives = _table()
 	Events.game_saving.connect(_save); Events.game_loading.connect(_load)
 	Events.device_used.connect(_on_device_used)
+	Events.stowed.connect(func(_n: int, _l: int) -> void: facts["stowed"] = true)
+	Events.boat_started.connect(func(_s: Structure, _first: bool) -> void: facts["started"] = true)
+	Events.trial_done.connect(func(_s: Structure, _sheet: Dictionary) -> void: facts["trial"] = true)
 	Events.crafted.connect(func(id: String, _n: int) -> void: facts["crafted_" + id] = true)
 	Events.item_gained.connect(_on_item)
 	Events.built.connect(_on_built)
@@ -120,8 +126,17 @@ func _survive() -> Array:
 			"hint": "Hold the scanner and use its ping. Ore glints on the rock faces.", "check": func() -> bool: return facts.has("ore")},
 		{"id": "smelt", "lesson": true, "title": "Smelt it", "text": "The arc smelter turns ore into steel plate and copper wire. It draws 2.4 kW while it works, and the battery is small.",
 			"check": func() -> bool: return facts.has("crafted_steel_plate") or facts.has("crafted_copper_wire") or facts.has("crafted_glass") or facts.has("crafted_titanium_plate")},
-		{"id": "turbine", "lesson": true, "title": "Build a turbine", "text": "The battery runs the lander for about half an hour. A current turbine on the seabed makes power whenever the tide runs. Build menu: %s." % k.call("build_menu"),
-			"hint": "Turbine: 4 steel plate, 8 copper wire, 2 mechanical parts. Put it where the current is strong, clear of the reef.", "check": func() -> bool: return _any_device(["turbine_small", "turbine_large"]) != null},
+		{"id": "stow", "lesson": true, "title": "Put it away", "text": "Look at locker 04, by the air monitor, and press %s. Everything off the hotbar goes away at once." % k.call("alt_interact"),
+			"hint": "The hotbar and what you wear stay with you. The builder and the fabricator take what they need from the lockers.", "after": 60.0,
+			"check": func() -> bool: return facts.has("stowed")},
+		{"id": "frame", "lesson": true, "title": "A turbine frame", "text": "The battery lasts about half an hour. Open the build menu with %s, pick the current turbine and put its frame on the seabed close to the lander." % k.call("build_menu"),
+			"hint": func() -> String: return "The frame takes %s. Close to the lander it comes straight from locker 04. Pick flat ground clear of the reef." % _cost_words(Assembly.frame_cost("turbine_small")),
+			"check": func() -> bool: return _turbine() != null},
+		{"id": "fit", "lesson": true, "title": "Fit the turbine", "text": _fit_text, "count": _fit_count,
+			"hint": "The amber shapes in the frame are the parts it wants. Any order. A part never gets lost.", "after": 90.0,
+			"check": func() -> bool: var t := _turbine(); return t != null and Assembly.missing(t).is_empty()},
+		{"id": "spin", "lesson": true, "title": "Weld it shut", "text": "Both parts are in. With the welder in hand, look at the frame and hold the button until the casing closes.",
+			"check": func() -> bool: return _any_device(TURBINES) != null},
 		{"id": "wire", "lesson": true, "title": "Wire it in", "text": "Run a cable from the turbine to the lander's battery. It charges whenever the tide runs.",
 			"hint": "Cables cost copper wire per metre. Start the cable at the turbine's port and end it at the battery.", "check": func() -> bool: return facts.has("wired")},
 		{"id": "room", "lesson": true, "title": "A room of your own", "text": "Build a room against the lander: plates on every side and a door through. A closed room fills with sea water while you build it.",
@@ -162,6 +177,10 @@ func _look_around() -> Array:
 		{"id": "reel", "lesson": true, "title": "A line home", "when": func() -> bool: return _has_cave("sink") and Registry.items.has("reel"), "pos": sink,
 			"text": "Inside a cave there is no straight up, and kicked silt hides the way back. Tie a guide reel off on the rock outside and run it in with you. Reels are made at the fabricator.",
 			"hint": "Use the reel on rock to tie off. Its option key winds the line in and pulls you home along it.", "check": func() -> bool: return facts.has("reel")},
+		{"id": "salvage", "title": "A better part", "when": _salvage_exists, "pos": _salvage_pos,
+			"text": func() -> String: return _salvage_text(k.call("interact")),
+			"hint": "A small part goes in your pockets. A heavy one needs a lift bag.",
+			"check": _salvage_home},
 		{"id": "bench", "title": "A research bench", "when": func() -> bool: return Registry.devices.has("research_bench"),
 			"text": "Damaged data tapes turn up in crates, wrecks and caves. A research bench at home reads them into plans. Build one: build menu, %s." % k.call("build_menu"), "drawings": NEAR_PLANS,
 			"check": func() -> bool: return _any_device(["research_bench"]) != null},
@@ -181,9 +200,18 @@ func _deeper() -> Array:
 			"check": func() -> bool: return _has_bp("bp_rebreather")},
 		{"id": "titanium", "lesson": true, "title": "Titanium", "text": "Ilmenite is the heavy black sand on the slope. It needs a cutter. Smelted, it makes hull plate good for 260 m at one atmosphere.",
 			"check": func() -> bool: return facts.has("crafted_titanium_plate") or _has_item("titanium_plate")},
-		{"id": "sub", "lesson": true, "title": "A boat", "text": "The vents are too deep and too cold to swim to in a plain suit, and the way up is long. Go in a boat. Put down the drydock marker, close a hull round it, and give it a helm, thrusters, ballast and a battery.",
-			"hint": "Give it a small lock with an airlock controller. It lets the pressure off as fast as your blood allows and shows the time. The higher you keep the cabin's pressure, the shorter that wait: about 2 minutes back from the vents at the lander's pressure. A cabin at the pressure you dived to needs none until you leave it.",
-			"check": func() -> bool: return facts.has("sub")},
+		{"id": "hull", "lesson": true, "title": "A hull in the yard", "text": "The vents are too deep and too cold to swim to in a plain suit. Go in a boat: put down the drydock marker, then let the yard assemble a design or close a hull round it yourself.",
+			"hint": "Give it a small lock with an airlock controller. It lets the pressure off as fast as your blood allows and shows the time. A cabin at the pressure you dived to needs no wait until you leave it.",
+			"check": _has_hull},
+		{"id": "drive", "lesson": true, "title": "Build the drive", "text": "A boat is pushed by thrusters. Put one on the stern, fit its motor, gearbox and propeller, then weld it shut.", "count": _drive_count,
+			"hint": "Parts are made at the fabricator. Or hold the button when placing, and it is built whole.", "after": 90.0,
+			"check": func() -> bool: return _boat_device("thruster") != null},
+		{"id": "start", "lesson": true, "title": "First start", "text": _start_text,
+			"hint": "The board on the drydock marker shows a lamp for each thing the boat needs. All green, then launch.",
+			"check": func() -> bool: return facts.has("started")},
+		{"id": "trial", "lesson": true, "title": "Sea trial", "text": "Drive her: full ahead, half a turn, ten metres down, then stop. The helm says what is wrong, if anything.",
+			"hint": "The helm's window has Run a sea trial if you want it again.",
+			"check": func() -> bool: return facts.has("trial") or facts.has("vents")},
 		{"id": "vents", "lesson": true, "title": "The vent field", "text": "Hot water and gas come out of the plain below 200 m: heat for a vent generator, helium for deep gas. Take the boat: the water there drains a plain suit in minutes.",
 			"pos": func() -> Vector3: return _nearest_vent(), "check": func() -> bool: return facts.has("vents")},
 		{"id": "tubes", "title": "The lava tubes", "when": func() -> bool: return _has_cave("tubes"), "pos": func() -> Vector3: return _cave_pos("tubes"), "hear": ["caves", "tubes"],
@@ -274,12 +302,6 @@ func _latch() -> void:
 	if not facts.has("vents"):
 		var v := _nearest_vent()
 		if v != Vector3.INF and v.distance_to(at) < 28.0: facts["vents"] = true
-	if not facts.has("sub"):
-		for s: Structure in Sim.structures.values():
-			if s.kind != "sub": continue
-			var helm := false; var push := false
-			for d: Device in s.devices.values(): if d.finished(): helm = helm or d.def_id == "helm"; push = push or d.def_id.begins_with("thruster")
-			if helm and push: facts["sub"] = true
 	var k := _site("kestrel")
 	if k and not facts.has("restored") and k.has_method("powered") and k.powered() and k.air_good(): facts["restored"] = true
 	var caves := Game.sys("caves")
@@ -364,8 +386,9 @@ func _set_current(o: Dictionary) -> void:
 			var at: Vector3 = (o.pos as Callable).call()
 			if at != Vector3.INF: c["pos"] = at
 		if o.has("hint") and _since > float(o.get("after", HINT_AFTER)):
-			c.text = text + " " + o.hint
-			if not _hinted.has(id) and _safe(): _hinted[id] = true; _toast(o.hint, "info")
+			var hint: String = (o.hint as Callable).call() if o.hint is Callable else o.hint
+			c.text = text + " " + hint
+			if not _hinted.has(id) and _safe(): _hinted[id] = true; _toast(hint, "info")
 	current = c
 	if chapter > _chapter_told: _begin_chapter(chapter)
 	var sig := "%s|%s|%s|%d" % [id, c.get("text", ""), c.get("progress", 0.0), chapter]
@@ -389,9 +412,11 @@ func _on_done(id: String, o: Dictionary, in_turn: bool) -> void:
 		"air": _say("air", "That tank is all the oxygen you have until you make your own. Weeks of breathing if nothing leaks.", 2.0)
 		"dive": _say("dive", "Ore is on the reef you can see from the window. The smelter eats power, so smelt in batches.", 3.0)
 		"wire": _say("wire", "Power on the turbine. It stops at slack water, four times a day. Keep some battery for those.", 2.0)
+		"spin": _say("spin", "There it goes. That is the first machine down here you built yourself. Now run a cable to the battery.", 2.0)
+		"salvage": _moment("salvage", "A part you could not have made. Hold it up to a finished machine that takes one, and swap it in.")
 		"electrolyser": _say("electrolyser", "Oxygen of your own. That is the lander paid for.", 2.0)
 		"room": _say("room", "Bigger than the lander already.", 2.0)
-	if id == "titanium" or id == "sub": _toast_once("trail", "The wrecks along the canyon may hold what you need. The supply boat went down at the shelf edge.")
+	if id == "titanium" or id == "hull": _toast_once("trail", "The wrecks along the canyon may hold what you need. The supply boat went down at the shelf edge.")
 
 func skip_tutorial(tell := true) -> void:
 	tutorial_skipped = true
@@ -479,10 +504,119 @@ func _on_item(id: String, _n: int) -> void:
 	if id.begins_with("ore_") or id in ["quartz_sand", "coral_lime", "sulfide_chunk"]: facts["ore"] = true
 func _on_device_used(d: Device) -> void:
 	if d and d.def_id == "wall_monitor": facts["gauge"] = true
+	if d and d.def_id.begins_with("locker") and _pockets_bare(): facts["stowed"] = true     # nothing to put away counts as put away
 	if d and d.structure == Sim.base and d.def_id in ["room_vent", "tank_gas", "gas_regulator"]: facts["feed"] = true
 func _on_built(kind: String, id: String, _s: Structure) -> void:
-	if kind == "sub": facts["sub"] = true
 	if kind == "device" and id == "chem_bench": facts["bench"] = true
+
+# ---- built by hand ------------------------------------------------------------------------------------------------------
+## Saves from before the assemblies: one step became several, and what was done stays done.
+func _from_before_hands() -> void:
+	if done.has("turbine"): for id in ["stow", "frame", "fit", "spin"]: done[id] = true
+	if done.has("sub"): for id in ["hull", "drive", "start", "trial"]: done[id] = true
+	if done.has("tape"): done["salvage"] = true
+	if _boat_device("helm") != null: facts["started"] = true              # their boats load already started
+
+## The diver's turbine, a finished one if there is one, else the frame with the most in it. null when there is none.
+func _turbine() -> Device:
+	var best: Device = null; var score := -1
+	for s: Structure in _mine():
+		for d: Device in s.devices.values():
+			if not TURBINES.has(d.def_id): continue
+			var n := 100 if d.finished() else d.fit.size() - Assembly.missing(d).size()
+			if n > score: score = n; best = d
+	return best
+func _fit_count() -> Array:
+	var t := _turbine()
+	if t == null: return [0, 2]
+	var want := Assembly.slots(t.def_id).size()
+	return [want - Assembly.missing(t).size(), want]
+## The next thing to do with the parts, wherever they are now. A part anywhere in the pockets is one key from the hand.
+func _fit_text() -> String:
+	var t := _turbine()
+	if t == null: return "Put the turbine frame down again: build menu, %s." % InputActions.key_name("build_menu")
+	var need := Assembly.missing(t)
+	if need.is_empty(): return "Every part is in."
+	var p := Game.player
+	var inv: Inventory = p.get("inventory") if p and is_instance_valid(p) else null
+	var held := "" if inv == null else str(p.held().get("id", "")) if p.has_method("held") else ""
+	var carried := PackedStringArray(); var away := PackedStringArray(); var gone := PackedStringArray()
+	var stores: Array = Stores.of(Sim.base)
+	for type: String in need:
+		var word := Registry.item_name(Assembly.standard(type)).to_lower()
+		if Assembly.part_type(held) == type: return "Look into the frame and click to fit the %s." % word
+		if inv and _holds_part(inv, type): carried.append(word)
+		elif stores.any(func(v: Inventory) -> bool: return _holds_part(v, type)): away.append(word)
+		else: gone.append(word)
+	if not carried.is_empty(): return "Look at the frame and press %s to take the %s in hand." % [InputActions.key_name("interact"), carried[0]]
+	if not away.is_empty(): return "Take the %s out of locker 04, by the air monitor." % " and the ".join(away)
+	return "Make a %s at the fabricator." % gone[0]
+static func _holds_part(inv: Inventory, type: String) -> bool:
+	return inv.slots.any(func(s: Dictionary) -> bool: return not s.is_empty() and Assembly.part_type(s.id) == type)
+static func _cost_words(cost: Dictionary) -> String:
+	var out := PackedStringArray()
+	for id: String in cost: out.append("%d %s" % [int(cost[id]), Registry.item_name(id).to_lower()])
+	return ", ".join(out)
+func _pockets_bare() -> bool:
+	var p := Game.player
+	var inv: Inventory = p.get("inventory") if p and is_instance_valid(p) else null
+	if inv == null: return false
+	for i in range(Stores.FIRST_SLOT, inv.slots.size()): if not inv.slots[i].is_empty(): return false
+	return true
+
+# ---- the boat -----------------------------------------------------------------------------------------------------------
+func _boats() -> Array: return _mine().filter(func(s: Structure) -> bool: return s.kind == "sub")
+func _has_hull() -> bool: return _boats().any(func(s: Structure) -> bool: return s.panels.size() >= 6)
+## A finished machine aboard a boat whose id begins with `prefix`, or null.
+func _boat_device(prefix: String) -> Device:
+	for s: Structure in _boats():
+		for d: Device in s.devices.values(): if d.def_id.begins_with(prefix) and d.finished(): return d
+	return null
+## Parts fitted in the best thruster frame, of how many.
+func _drive_count() -> Array:
+	var best: Array = [0, 3]
+	for s: Structure in _boats():
+		for d: Device in s.devices.values():
+			if not d.def_id.begins_with("thruster") or d.finished(): continue
+			var want := Assembly.slots(d.def_id).size(); var n := want - Assembly.missing(d).size()
+			if n >= int(best[0]): best = [n, want]
+	return best
+func _start_text() -> String:
+	var helm := _boat_device("helm")
+	if helm == null: return "Give her a helm, ballast tanks and a battery, then launch her from the drydock marker."
+	var b := SubBody.of(helm.structure)
+	if b and b.clamped: return "Read the board on the drydock marker. When every lamp is green, launch her."
+	return "Sit down at the helm and hold %s to start her." % InputActions.key_name("interact")
+
+# ---- salvage ------------------------------------------------------------------------------------------------------------
+static func _is_salvage(id: String) -> bool: var t := Assembly.part_type(id); return t != "" and id != Assembly.standard(t)
+## The nearest part still on its wreck that fits in the pockets, as the pois system knows it. {} when there is none.
+func _nearest_part() -> Dictionary:
+	var pois := Game.sys("pois")
+	return pois.nearest_salvage(_home(), true) if pois and pois.has_method("nearest_salvage") else {}
+func _salvage_exists() -> bool: return not _nearest_part().is_empty() or _salvage_home()
+func _salvage_pos() -> Vector3:
+	var part := _nearest_part()
+	if part.is_empty(): return Vector3.INF
+	_put_on_map(["pois", str(part.find_id)])
+	return part.pos
+## A salvage part brought home: in a locker, in a machine, or in the pockets back at the lander.
+func _salvage_home() -> bool:
+	for s: Structure in _mine():
+		for d: Device in s.devices.values():
+			for part: String in d.fit: if _is_salvage(part): return true
+			var box := d.inventory()
+			if box: for slot: Dictionary in box.slots: if not slot.is_empty() and _is_salvage(slot.id): return true
+	var p := Game.player as Node3D
+	if p == null or not is_instance_valid(p) or p.global_position.distance_to(_home()) > HOME_REACH: return false
+	for slot: Dictionary in (p.get("inventory") as Inventory).slots: if not slot.is_empty() and _is_salvage(slot.id): return true
+	return false
+
+func _salvage_text(key: String) -> String:
+	var text := "Wrecks hold parts nobody can make any more. Hold %s on one to unbolt it and bring it home" % key
+	var part := _nearest_part()
+	if part.is_empty(): return text + "."
+	return "%s; the nearest is %s, %d\u00a0m down." % [text, _where(part.pos), _depth_of(part.pos)]
 
 # ---- logs ---------------------------------------------------------------------------------------------------------------
 func read_logs() -> Array:
@@ -597,7 +731,7 @@ class Checklist extends StaticBody3D:
 		return {"title": "Lander checklist", "lines": ["Lessons left: %d" % story._lessons_left()], "actions": [{"action": "interact", "text": "Read"}, {"action": "alt_interact", "text": "Skip the lessons", "hold": 1.5}]}
 	func interact(_player: Node, action: String) -> void:
 		if action == "alt_interact": story.skip_tutorial(); return
-		story._toast("Air, the oxygen feed, helmet, water. Ore, smelter, turbine. A room of your own. Then oxygen and lime. Later: the journal, a guide reel, deep gas, titanium, the vents and a boat.", "info")
+		story._toast("Air, the oxygen feed, helmet, water. Ore, smelter, locker. A turbine: frame, parts, weld, cable. A room of your own, then oxygen and lime. Later: the journal, a guide reel, salvage, deep gas, titanium, a boat and the vents.", "info")
 
 # ---- helpers ------------------------------------------------------------------------------------------------------------
 func _site(id: String) -> Node:
@@ -778,7 +912,7 @@ func _toast_once(id: String, text: String) -> void:
 # ---- saving -------------------------------------------------------------------------------------------------------------
 func _save(data: Dictionary) -> void:
 	data["story"] = {"done": done.duplicate(), "facts": facts.duplicate(), "skipped": tutorial_skipped, "said": _said.duplicate(), "hinted": _hinted.duplicate(), "ending": ending, "since": _since,
-		"queue": _queue.duplicate(true), "notes": _notes.duplicate(true), "chapter_told": _chapter_told}      # queued lines are already in _said
+		"queue": _queue.duplicate(true), "notes": _notes.duplicate(true), "chapter_told": _chapter_told, "v": VERSION}      # queued lines are already in _said
 
 func _load(data: Dictionary) -> void:
 	var d: Dictionary = data.get("story", {})
@@ -787,6 +921,7 @@ func _load(data: Dictionary) -> void:
 	ending = str(d.get("ending", "")); _queue = (d.get("queue", []) as Array).duplicate(true); _notes = (d.get("notes", []) as Array).duplicate(true)
 	_chapter_told = int(d.get("chapter_told", CHAPTERS.size()))     # a save from before the chapters: nothing to announce
 	_placed.clear()
+	if int(d.get("v", 0)) < VERSION and not d.is_empty(): _from_before_hands()
 	_make_checklist(); _sig = ""; _advance()
 	if not d.has("chapter_told"): _chapter_told = chapter
 	_since = float(d.get("since", 0.0))                       # after _advance(): it starts the clock again for a "new" objective

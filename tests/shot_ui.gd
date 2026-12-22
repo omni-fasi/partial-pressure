@@ -70,7 +70,12 @@ func _windows() -> void:
 		if e[0] == "crafter": d.queue.clear(); p.inventory.add("steel_plate", 10)
 		if e[0] == "bottle": d.attach(p.inventory.slots[25])
 		var w: UIWindow = ui.open_device(d)
-		if w and e[0] == "crafter": w._select("pipe"); w._craft(5); w._select("bottle_small")
+		if w and e[0] == "crafter": w._select("pipe"); w._craft(5); w._select("part_motor"); d.set_keep(0, "part_motor", 2); d.set_keep(1, "pipe", 6); w._select("part_board")
 		await wait(0.7); await shot("win_" + e[0]); ui.close_all(); await frames(2)
 	var inv: UIWindow = ui.open("inventory"); inv._pick(inv._grid.views[3]); await wait(0.6); await shot("win_inventory"); ui.close_all(); await frames(2)
-	var bw: UIWindow = ui.open("build"); bw._go("gas"); await wait(0.6); await shot("win_build"); ui.close_all(); await frames(2)
+	for tab: String in ["gas", "industry", "sets"]:
+		var bw: UIWindow = ui.open("build", {"tab": tab}); await wait(0.6)
+		if tab == "industry": for c: Control in bw._cards: if c.part.id == "fabricator": bw._show(c.part)
+		await shot("win_build_" + tab); ui.close_all(); await frames(2)
+	if ui.has_window("device") and Registry.devices.has("sub_keel"):
+		var k: Device = Kit.put(b, "sub_keel", Vector3(5, -0.2, 14)); await frames(4); p.teleport(k.world_pos() + Vector3(0, 0.6, 3)); await frames(2); k.set_control("design", "MINNOW"); await wait(1.2); ui.open_device(k); await wait(0.7); await shot("win_yard"); ui.close_all(); var hm: Device = Kit.put(b, "helm", Vector3(3.0, 0, 1.6)); ui.open("device", {"device": hm, "remote": true}); await wait(0.7); await shot("win_helm"); ui.close_all(); await frames(2)

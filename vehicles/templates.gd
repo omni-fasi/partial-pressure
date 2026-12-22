@@ -12,13 +12,16 @@ const ABOUT := {
 }
 static var _plans := {}
 
-static func exists(id: String) -> bool: return NAMES.has(id)
+## A yard boat, or one of the player's own designs.
+static func exists(id: String) -> bool: return NAMES.has(id) or Sets.kept().has(id)
 static func _door() -> String: return "door_ti" if Registry.panels.has("door_ti") else "door"
 
 ## {cells, lo, hi, parts: [[kind, ...]], cost}
 static func plan(id: String) -> Dictionary:
-	if not _plans.has(id): _plans[id] = _finish_plan(_minnow() if id == "MINNOW" else _herring())
+	if not _plans.has(id): _plans[id] = _finish_plan(_minnow() if id == "MINNOW" else _herring()) if NAMES.has(id) else Sets.kept_plan(id)
 	return _plans[id]
+## Own designs come from files that may have changed.
+static func forget(id: String) -> void: if not NAMES.has(id): _plans.erase(id)
 static func cost(id: String) -> Dictionary: return plan(id).cost
 
 # ---- places
@@ -61,7 +64,7 @@ static func _far(a: Vector3, b: Vector3) -> float: var d := (a - b).abs(); retur
 static func _finish_plan(p: Dictionary) -> Dictionary:
 	var c := {}
 	for e: Array in p.parts:
-		var add: Dictionary = Registry.panel(e[2]).cost if e[0] == "panel" else (Registry.device(e[2]).cost if e[0] == "device" else Art.cost(e[1], e[2], e[7] * 1.15 + 0.3))
+		var add: Dictionary = Registry.panel(e[2]).cost if e[0] == "panel" else (Assembly.full_cost(e[2]) if e[0] == "device" else Art.cost(e[1], e[2], e[7] * 1.15 + 0.3))
 		for id: String in add: c[id] = int(c.get(id, 0)) + int(add[id])
 	p.cost = c
 	p.erase("seen"); p.erase("at")
@@ -160,7 +163,7 @@ static func fit_out(s: Structure, id: String) -> void:
 	for c in s.compartments:
 		var sea := Ocean.pressure((s.xform * Vector3(0, c.y_min * Defs.CELL, 0)).y); var o2 := clampf(30.0 / sea, 0.05, 0.3)
 		c.water = 0.0; c.temp = 292.0; c.mix = GasMix.at_pressure([o2, 1.0 - o2], sea, c.volume, 292.0)
-		for at: Vector3i in plan(id).rooms: if c.cells.has(at): c.name = plan(id).rooms[at]
+		for at: Vector3i in plan(id).get("rooms", {}): if c.cells.has(at): c.name = plan(id).rooms[at]
 	for n in s.nets:
 		if n.type == Defs.NET_GAS and n.volume > 1.0: n.mix = GasMix.air(5200.0, n.volume, 285.0)
 	s.compartments_changed.emit()

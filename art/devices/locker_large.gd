@@ -4,12 +4,26 @@ const B := preload("res://art/devices/lib_b.gd")
 const SHELVES := [0.14, 0.78, 1.42]
 var _goods: MeshInstance3D
 var _shown := -1
+var _word: MeshInstance3D
+var _named := ""
 
 func build() -> void:
 	B.parts(self, "locker_large", _make)
 	_goods = MeshInstance3D.new(); add_child(_goods); _stock(6)
 	var inv := device.inventory() if device else null
 	if inv: inv.changed.connect(_count.bind(inv)); _count(inv)
+	_word = MeshInstance3D.new(); _word.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _word.visible = false; add_child(_word)
+	refresh(0.0)
+
+## The label hangs under the top rail.
+func refresh(_dt: float) -> void:
+	var w := Stores.label_of(device) if device else ""
+	if w == _named: return
+	_named = w; _word.visible = w != ""
+	if w != "": _word.mesh = B.mesh("rack_label_" + w, _sign.bind(w))
+static func _sign(k: MeshKit, w: String) -> void:
+	k.box(Vector3(0.78, 0.2, 0.012), Vector3(0, 1.77, 0.384), "paint_orange", 0.004); k.box(Vector3(0.73, 0.155, 0.014), Vector3(0, 1.77, 0.387), "paint_white", 0.003)
+	B.text(k, w.to_upper(), Vector3(0, 1.77, 0.395), 0.074)
 
 func _count(inv: Inventory) -> void:
 	var used := 0

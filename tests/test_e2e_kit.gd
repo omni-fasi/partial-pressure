@@ -124,7 +124,8 @@ func hold() -> void:
 	tick()
 
 ## Places a machine from where the diver stands, looking at `at`. Returns the new device or null (and says why).
-func place(id: String, eye_at: Vector3, at: Vector3, turns := 0, confirm := false) -> Device:
+## A big machine goes down as a frame on a click; `whole` holds the button instead and has it built at once.
+func place(id: String, eye_at: Vector3, at: Vector3, turns := 0, confirm := false, whole := false) -> Device:
 	await go_to(eye_at)
 	b.select("device", id)
 	if not b.active: T.check(false, "builder takes %s" % id); return null
@@ -132,7 +133,8 @@ func place(id: String, eye_at: Vector3, at: Vector3, turns := 0, confirm := fals
 	for i in turns: tick({"rotate": true})
 	tick()
 	var before: Array = s.devices.keys()
-	if b.hint.get("state", 2) == 1 and confirm: hold()
+	if whole and b.hint.get("can_whole", false): hold()
+	elif b.hint.get("state", 2) == 1 and confirm: hold()
 	elif b.hint.get("valid", false) and b.hint.get("state", 2) == 0: click()
 	var made: Device = null
 	for k in s.devices: if not before.has(k): made = s.devices[k]

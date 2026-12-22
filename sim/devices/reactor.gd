@@ -26,7 +26,7 @@ func _setup() -> void:
 	settings = {"throttle": 60.0, "follow": true, "auto_scram": true}
 	state = {"level": 0.0, "decay": 0.0, "temp": 285.0, "fuel": 0.0, "scram": false, "made": 0.0}
 
-func rated() -> float: return def.get("rated", 25000.0)
+func rated() -> float: return float(def.get("rated", 25000.0)) * mod("output")
 func inventory() -> Inventory: return _pellets
 func supply(_port: int) -> float: return _out
 func on_supply_used(_port: int, f: float) -> void: _used = _out * f
@@ -64,7 +64,7 @@ func tick(dt: float) -> void:
 	# heat balance
 	var heat: float = thermal * (state.level * 0.94 + state.decay) - _used
 	var pipe := net(P_WATER)
-	var q: float = COOL_UA * maxf(0.0, state.temp - 373.0) * clampf((state.temp - T_HOLD) / 45.0, 0.0, 1.0)
+	var q: float = COOL_UA * mod("rate") * maxf(0.0, state.temp - 373.0) * clampf((state.temp - T_HOLD) / 45.0, 0.0, 1.0)
 	var water := pipe.water if connected(P_WATER) else 0.0
 	_dry = water < 0.0005
 	_cooling = minf(q, water * BOIL / dt)

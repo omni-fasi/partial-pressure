@@ -26,6 +26,7 @@ func run() -> void:
 	await _mine_the_rest()
 	lap("mined")
 	await _smelt()
+	await _stow()
 	await _turbine()
 	lap("turbine")
 	await _wire()
@@ -180,23 +181,61 @@ func _smelt() -> void:
 	T.check(smelter.queue.is_empty() and smelter.inventory().count("copper_wire") >= 8, "eight wire in the tray (%d, %s)" % [smelter.inventory().count("copper_wire"), smelter.status])
 	take_all(smelter.inventory())
 	print("  smelting 2 ore took %.0f kJ out of the battery" % ((j0 - float(bat.state.charge)) / 1000.0))
-	await advanced("smelt", "turbine")
+	await advanced("smelt", "stow")
 	healthy("the first smelt")
 
-## Locker stock is enough for a turbine: four steel, eight wire, two mechanical parts.
+## One key on the locker empties the pockets outside the hotbar; then what the next steps want comes out again.
+func _stow() -> void:
+	var locker := dev("locker")
+	var before: Array = []
+	for i in Stores.FIRST_SLOT: before.append(pockets().slots[i].duplicate())
+	await go_to(cell_world(LANDER[1], Vector3(-0.6, -1.12, 0.25)))
+	var n := await use(s.to_world(locker.xform * Vector3(0, 1.0, 0.28)), "alt_interact")
+	T.check(n != null and "device" in n and n.device == locker, "the crosshair finds locker 04 (%s)" % [n])
+	for i in Stores.FIRST_SLOT: T.check(pockets().slots[i] == before[i], "the hotbar is left alone (slot %d)" % i)
+	await advanced("stow", "frame")
+	for id: String in ["ore_iron", "ore_copper", "quartz_sand", "coral_lime", "copper_wire", "soda_lime"]: take(locker.inventory(), id)
+	healthy("putting things away")
+
+## The first machine built by hand, all of it with the keys: the frame, the rotor and motor from locker 04, one weld.
 func _turbine() -> void:
 	var locker := dev("locker")
-	for id: String in ["steel_plate", "copper_wire", "mechanical_parts", "pipe", "electronics", "glass"]: take(locker.inventory(), id)
-	var cost: Dictionary = Registry.device("turbine_small").cost
-	T.check(pockets().has_all(cost), "pockets hold a turbine's worth: %s" % [cost])
+	for id: String in ["steel_plate", "copper_wire", "mechanical_parts", "pipe", "electronics", "glass", "part_rotor", "part_motor"]: take(locker.inventory(), id)
+	var cost := Assembly.frame_cost("turbine_small")
+	T.check(pockets().has_all(cost), "pockets hold a turbine frame's worth: %s" % [cost])
 	# north of the lander on the flat, its back (the cable port) towards the lander
 	var spot := Vector3(4.25, WorldGen.height(4.25, -8.0), -8.0)
 	var t: Device = await place("turbine_small", spot + Vector3(0, 2.2, -4.5), spot, 0, true)
 	if t == null: return
-	await advanced("turbine", "wire")
+	T.check(not t.finished(), "a click puts down a frame, not a turbine")
+	await advanced("frame", "fit")
+	await go_to(t.world_pos() + Vector3(0, 1.6, -2.2))
+	var middle := s.to_world(t.xform * Assembly.middle(t.def))
+	for i in 2:
+		var had := Assembly.missing(t).size()
+		print("    fit text: %s (in hand: %s)" % [st.current.get("text", ""), p.held().get("id", "")])
+		await _press(middle, func() -> bool: return Assembly.missing(t).size() < had, 240)
+		T.check(Assembly.missing(t).size() < had, "a part goes in with a click (%s in hand, %s missing)" % [p.held().get("id", ""), Assembly.missing(t)])
+		await frames(40)
+	await advanced("fit", "spin")
+	print("    weld text: %s (in hand: %s)" % [st.current.get("text", ""), p.held().get("id", "")])
+	await _press(middle, func() -> bool: return t.finished(), 600)
+	T.check(t.finished(), "the welder closes the casing (%.0f%%, %s in hand)" % [t.weld * 100.0, p.held().get("id", "")])
+	await advanced("spin", "wire")
 	await sim(20.0)
 	print("  turbine: %s, %.2f m/s, %.0f W (%s)" % [t.status, t.speed, t.supply(0), (t.readouts()[3] as Dictionary).value])
 	healthy("building the turbine")
+
+## Looks at `at` and holds the primary button until `done`, as a player does.
+func _press(at: Vector3, done: Callable, max_frames: int) -> void:
+	look(at); await frames(20)
+	Input.action_press("primary")
+	for i in max_frames:
+		look(at)
+		await get_tree().physics_frame
+		if done.call(): break
+	Input.action_release("primary")
+	await frames(3)
 
 func _wire() -> void:
 	var t := dev("turbine_small"); var bat := dev("battery_small")

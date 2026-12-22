@@ -25,6 +25,7 @@ func run() -> void:
 	await _calcite(); lap("calcite")
 	await _save_in_the_cave(); lap("saved, loaded, still in the cave")
 	await _home_from_the_sink(); lap("home")
+	await _salvage(); lap("a better part")
 	await _survey_camp(); lap("the survey camp")
 	await _bench(); lap("a tape read")
 	await _haldane(); lap("Haldane")
@@ -359,7 +360,7 @@ func _save_in_the_cave() -> void:
 	T.check(Game.known.has("bp_scooter") and pockets().count("calcite_spar") == spar, "plans and crystals kept")
 	T.near(_suit().bottle_kpa("tank"), gas, 400.0, "gas kept")
 	T.check(GearWorld.it.lines.size() == 1 and absf(GearWorld.it.lines[0].length() - line) < 1.0, "the guide line is still there")
-	T.check(st.done.has("diver") and st.done.has("reel") and st.chapter == 2 and objective() == "bench", "the story goes on from the bench (%s)" % objective())
+	T.check(st.done.has("diver") and st.done.has("reel") and st.chapter == 2 and objective() == "salvage", "the story goes on to a better part (%s)" % objective())
 	T.check(_suit().helmet, "helmet still on")
 
 func _home_from_the_sink() -> void:
@@ -379,6 +380,25 @@ func _to_the_lander() -> void:
 ## What the bottle station does in a few minutes (test_e2e_first_hour does it for real).
 func _fresh_bottle(mix: Array, id := "bottle_small") -> void:
 	var slot := Suit.filled(id, mix); _suit().gear.tank = slot; _suit().active_tank = "tank"; _suit().changed.emit()
+
+# ------------------------------------------------------------------------------------------------- a better part
+## The nearest pocket part: held off its bolts by hand. The swim itself is test_salvage's business.
+func _salvage() -> void:
+	var pois := Game.sys("pois")
+	var part: Dictionary = pois.nearest_salvage(cell_world(LANDER[0]), true)
+	T.check(objective() == "salvage" and st.current.get("pos") is Vector3, "the goal marks a part (%s)" % objective())
+	await go_to((part.pos as Vector3) + Vector3(0, 2.0, 0))
+	await frames(150)
+	var found: Node = pois.node(part.find_id)
+	var node: Node3D = found.get_node_or_null("Salvage_" + str(part.item)) if found else null
+	T.check(node != null, "the %s is on its wreck" % part.item)
+	if node == null: return
+	var at := _beside(node)
+	await go_to(at if at != Vector3.INF else node.global_position + Vector3(0, 1.4, 0.8))
+	p.velocity = Vector3.ZERO
+	T.check(await hold_on(node, func() -> bool: return pockets().count(part.item) > 0, "interact", 900), "holding the use key unbolts it")
+	await go_to(cell_world(LANDER[1], Vector3(0, -1.12, 0)))
+	await advanced("salvage", "bench")
 
 # ------------------------------------------------------------------------------------------------- a find with drawings
 func _survey_camp() -> void:

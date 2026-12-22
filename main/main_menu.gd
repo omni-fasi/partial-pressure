@@ -184,7 +184,7 @@ func _on_windows() -> void:
 
 # ------------------------------------------------------------------------------------------------- credits
 class Credits extends UIWindow:
-	const K := preload("res://main/menu_kit.gd")
+	const K := preload("res://ui/widgets/kit.gd")
 	const TEXTURES := ["Ground097", "Ground054", "Rock062", "Rock035", "Paint004", "Metal009", "Rust009", "DiamondPlate009", "Rubber001", "Fabric030", "Concrete034"]
 	func _init() -> void:
 		super(); window_title = "Credits"; min_size = Vector2(820, 0)
@@ -195,5 +195,5 @@ class Credits extends UIWindow:
 			["Engine", "Godot Engine 4.7, MIT licence. Copyright Juan Linietsky, Ariel Manzur and the Godot contributors."],
 			["Textures", "From ambientCG, CC0: %s." % ", ".join(TEXTURES)],
 			["Type", "B612 and B612 Mono by Intactile Design for Airbus. Barlow Condensed by Jeremy Tribby. Both under the SIL Open Font License 1.1."]]:
-			v.add_child(K.section(part[0])); v.add_child(UITheme.text(part[1], 17, UITheme.TEXT))
+			v.add_child(K.section(part[0])); v.add_child(UITheme.text(part[1], 18, UITheme.INK))
 		v.add_child(K.pad(6)); var h := UITheme.hbox(8); v.add_child(h); h.add_child(UITheme.gap()); h.add_child(UITheme.button("Close", close, "primary"))

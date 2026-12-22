@@ -1,6 +1,7 @@
 extends UIWindow
 ## Logic controller: rule rows made from drop-downs, or a program with live registers. args {device}
-const Kit := preload("res://main/menu_kit.gd")
+const Kit := preload("res://ui/widgets/kit.gd")
+const Pilot := preload("res://ui/widgets/lamp.gd")
 const OPS := [">", "<", ">=", "<=", "=", "!="]
 const OP_TEXT := ["above", "below", "at least", "at most", "is", "is not"]
 ## Ready-made rows, offered when both machines are in reach: [title, watched machine, key, op, value, band, switched machine, key, value, otherwise]
@@ -40,7 +41,7 @@ func open(args: Dictionary) -> void:
 	if _dev == null or not _dev.has_method("data_devices"): content.add_child(UITheme.text("No controller here.")); _dev = null; return
 	set_title(_dev.display_name())
 	var top := UITheme.hbox(14); content.add_child(top)
-	_lamp = Kit.Lamp.new(UITheme.OK, 20.0); top.add_child(_lamp); _state = UITheme.label("", "body", 17); top.add_child(Kit.grow(_state))
+	_lamp = Pilot.make(28.0); top.add_child(_lamp); _state = UITheme.label("", "body", 17); top.add_child(Kit.grow(_state))
 	_choice = Kit.choice([["rules", "Rules"], ["code", "Program"]], "", _show); _choice.custom_minimum_size.x = 340; top.add_child(_choice)
 	_page = MarginContainer.new(); Kit.grow(_page, true, true); content.add_child(_page)
 	var first: String = "code" if String(_dev.state.get("source", "")) != "" and (_dev.state.rules as Array).is_empty() else "rules"
@@ -62,7 +63,7 @@ func _process(dt: float) -> void:
 
 func _tick() -> void:
 	var s := _dev.status; var bad := s != "" and s != "Nothing to run" and s != "Program finished"
-	Kit.put(_state, s if s != "" else "Running. %d machine%s in reach" % [_reach_now().size(), "" if _reach_now().size() == 1 else "s"], UITheme.WARN if bad else (UITheme.DIM if s != "" else UITheme.TEXT)); _lamp.color = UITheme.WARN if bad else UITheme.OK; _lamp.lit = bad or _dev.active
+	Kit.put(_state, s if s != "" else "Running. %d machine%s in reach" % [_reach_now().size(), "" if _reach_now().size() == 1 else "s"], UITheme.INK_WARN if bad else (UITheme.INK_DIM if s != "" else UITheme.INK)); _lamp.put(1 if bad else (0 if _dev.active else -1))
 	if _tab == "rules": _tick_rules()
 	else: _tick_code()
 func _reach_now() -> Array: return _dev.call("data_devices")
@@ -105,7 +106,7 @@ func _build_rules() -> void:
 		var m := MenuButton.new(); m.text = "Ready-made"; m.flat = false; for st in ["normal", "hover", "pressed"]: m.add_theme_stylebox_override(st, UITheme.theme().get_stylebox(st, "Button"))
 		for q: Array in quick: m.get_popup().add_item(q[0])
 		m.get_popup().index_pressed.connect(func(i: int) -> void: _add_quick(quick[i])); bar.add_child(m)
-	bar.add_child(UITheme.text("Every row is checked ten times a second. When two rows want different things, the lower one wins.", 16, UITheme.DIM))
+	bar.add_child(UITheme.text("Every row is checked ten times a second. When two rows want different things, the lower one wins.", 16, UITheme.INK_DIM))
 	_list = UITheme.vbox(12); v.add_child(UITheme.scroll(_list)); _fill_rules()
 func _first(def_id: String) -> Device:
 	for d: Device in _reach: if d.def_id == def_id: return d
@@ -134,7 +135,7 @@ func _fill_rules() -> void:
 	var rules: Array = _dev.state.rules
 	if rules.is_empty():
 		var t := "No machine in reach. Run a data cable to the monitors and machines, or put the controller on their power circuit." if _reach.is_empty() else "No rules yet. A rule watches a number and switches machines: if the CO2 goes above 0.6 kPa, turn the scrubber on."
-		var l := UITheme.text(t, 18, UITheme.DIM); l.custom_minimum_size.y = 160; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _list.add_child(l)
+		var l := UITheme.text(t, 18, UITheme.INK_DIM); l.custom_minimum_size.y = 160; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _list.add_child(l)
 	for i in rules.size(): _list.add_child(_rule_card(i, rules[i]))
 
 func _rule_card(i: int, r: Dictionary) -> Control:
@@ -148,7 +149,7 @@ func _rule_card(i: int, r: Dictionary) -> Control:
 	for part: Array in parts:
 		var list: Array = r.get(part[0], [])
 		for k in list.size(): v.add_child(_line(r, part[0], list, k, part[1] if k == 0 else part[2]))
-	var a := UITheme.hbox(4); v.add_child(a); var ind := Control.new(); ind.custom_minimum_size.x = 78; a.add_child(ind)
+	var a := UITheme.hbox(4); v.add_child(a); var ind := Control.new(); ind.custom_minimum_size.x = 92; a.add_child(ind)
 	for part: Array in parts: a.add_child(UITheme.button(part[3], func() -> void: _add_part(r, part[0]), "quiet"))
 	return p
 func _add_part(r: Dictionary, part: String) -> void:
@@ -161,7 +162,7 @@ func _move(i: int, by: int) -> void:
 
 func _line(r: Dictionary, part: String, list: Array, k: int, word: String) -> Control:
 	var row: Dictionary = list[k]; var d := _find(row); var write := part != "when"
-	var h := UITheme.hbox(8); h.add_child(Kit.cell(word, 82, "body", 17, UITheme.DIM, HORIZONTAL_ALIGNMENT_RIGHT))
+	var h := UITheme.hbox(8); h.add_child(Kit.cell(word, 96, "body", 18, UITheme.INK_DIM, HORIZONTAL_ALIGNMENT_RIGHT))
 	var devs: Array = _reach.duplicate(); devs.append(_dev); var names := devs.map(name_of); var at := devs.find(d)
 	if d == null: devs.append(null); names.append("Out of reach"); at = devs.size() - 1
 	h.add_child(Kit.dropdown(names, at, func(n: int) -> void:
@@ -169,12 +170,12 @@ func _line(r: Dictionary, part: String, list: Array, k: int, word: String) -> Co
 		row.dev = devs[n].uid; var ks := writable(devs[n]) if write else readable(devs[n])
 		if not ks.any(func(x: Array) -> bool: return x[0] == row.key): row.key = ks[0][0]
 		_fill_rules(), 250.0))
-	if d == null: h.add_child(UITheme.label("Was it removed, or is the cable gone?", "body", 16, UITheme.WARN)); h.add_child(UITheme.gap()); h.add_child(UITheme.button("Remove", func() -> void: list.remove_at(k); _fill_rules(), "quiet")); return h
+	if d == null: h.add_child(UITheme.label("Was it removed, or is the cable gone?", "body", 16, UITheme.INK_WARN)); h.add_child(UITheme.gap()); h.add_child(UITheme.button("Remove", func() -> void: list.remove_at(k); _fill_rules(), "quiet")); return h
 	var keys := writable(d) if write else readable(d); var pick := 0
 	for j in keys.size(): if keys[j][0] == row.key: pick = j
 	h.add_child(Kit.dropdown(keys.map(func(x: Array) -> String: return String(x[1]).left(1).to_lower() + String(x[1]).substr(1) if not String(x[1]).left(2).to_upper() == String(x[1]).left(2) else x[1]), pick, func(n: int) -> void: row.key = keys[n][0]; row.value = 1.0 if keys[n][3].get("type", "") in ["toggle", "action"] else float(row.value); _fill_rules(), 250.0))
 	var c: Dictionary = keys[pick][3]; var unit: String = keys[pick][2]; var type: String = c.get("type", "number")
-	if write: h.add_child(UITheme.label("to" if type != "action" else "press", "body", 17, UITheme.DIM))
+	if write: h.add_child(UITheme.label("to" if type != "action" else "press", "body", 17, UITheme.INK_DIM))
 	elif type == "toggle" or type == "enum":
 		if not row.get("op", "") in ["=", "!="]: row.op = "="
 		h.add_child(Kit.dropdown(["is", "is not"], 1 if row.op == "!=" else 0, func(n: int) -> void: row.op = ["=", "!="][n], 104.0))
@@ -186,10 +187,10 @@ func _line(r: Dictionary, part: String, list: Array, k: int, word: String) -> Co
 		"action": row.value = 1.0
 		_:
 			h.add_child(_number(float(row.value), func(v: float) -> void: row.value = clampf(v, c.get("min", -1e9), c.get("max", 1e9)) if write else v, 92.0))
-			if unit != "": h.add_child(UITheme.label(unit, "body", 16, UITheme.DIM))
-			if not write and row.get("op", ">") in [">", "<", ">=", "<="]: h.add_child(UITheme.label("slack", "body", 16, UITheme.DIM)); var g := _number(absf(row.get("band", 0.0)), func(v: float) -> void: row.band = absf(v), 72.0); g.tooltip_text = "How far it must swing back before the rule lets go. Stops machines from chattering."; h.add_child(g)
+			if unit != "": h.add_child(UITheme.label(unit, "body", 16, UITheme.INK_DIM))
+			if not write and row.get("op", ">") in [">", "<", ">=", "<="]: h.add_child(UITheme.label("slack", "body", 16, UITheme.INK_DIM)); var g := _number(absf(row.get("band", 0.0)), func(v: float) -> void: row.band = absf(v), 72.0); g.tooltip_text = "How far it must swing back before the rule lets go. Stops machines from chattering."; h.add_child(g)
 	h.add_child(UITheme.gap())
-	var now := Kit.cell("", 170, "mono", 16, UITheme.DIM, HORIZONTAL_ALIGNMENT_RIGHT); h.add_child(now); _live.append([null, now, row, r, d, unit, type, c, write])
+	var now := Kit.cell("", 170, "mono", 18, UITheme.INK_DIM, HORIZONTAL_ALIGNMENT_RIGHT); h.add_child(now); _live.append([null, now, row, r, d, unit, type, c, write])
 	h.add_child(UITheme.button("Remove", func() -> void: list.remove_at(k); _fill_rules(), "quiet"))
 	return h
 func _number(v: float, set_: Callable, w: float) -> LineEdit:
@@ -208,12 +209,12 @@ func _tick_rules() -> void:
 		if l[1] == null: l[0].lit = l[2].get("lit", false) and l[2].get("on", true) and _dev.is_running(); continue
 		var d: Device = l[4]; var row: Dictionary = l[2]; var type: String = l[6]
 		if d.structure == null: continue
-		if type == "action": Kit.put(l[1], "", UITheme.DIM); continue
+		if type == "action": Kit.put(l[1], "", UITheme.INK_DIM); continue
 		var v := d.logic_get(row.key); var t := show_number(v)
 		if type == "toggle": t = "yes" if v > 0.5 else "no"
 		elif type == "enum": t = str(d.get_control(row.key)).capitalize()
 		elif is_nan(v): t = "no reading"
-		Kit.put(l[1], "now " + t, UITheme.OK if not l[8] and row.get("lit", false) and _dev.is_running() else UITheme.DIM)
+		Kit.put(l[1], "now " + t, UITheme.INK_OK if not l[8] and row.get("lit", false) and _dev.is_running() else UITheme.INK_DIM)
 
 # ------------------------------------------------------------------------------------------------- program
 func _build_code() -> void:
@@ -228,20 +229,20 @@ func _build_code() -> void:
 	_code = CodeEdit.new(); Kit.grow(_code, true, true); left.add_child(_code); _dress_code()
 	_code.text = _dev.state.get("draft", _dev.state.get("source", "")); _code.clear_undo_history()
 	_code.text_changed.connect(_check); _code.caret_changed.connect(_explain_word)
-	_ctx = UITheme.text("", 15, UITheme.DIM); _ctx.custom_minimum_size.y = 22; left.add_child(_ctx)
+	_ctx = UITheme.text("", 15, UITheme.INK_DIM); _ctx.custom_minimum_size.y = 22; left.add_child(_ctx)
 	_msg = UITheme.text("", 17); left.add_child(_msg)
 	var right := UITheme.vbox(10); Kit.grow(right, true, true); right.custom_minimum_size.x = 480; h.add_child(right)
 	right.add_child(Kit.section("Registers"))
 	var g := GridContainer.new(); g.columns = 4; g.add_theme_constant_override("h_separation", 12); g.add_theme_constant_override("v_separation", 3); right.add_child(g)
 	for i in LogicVM.REGS:
-		var c := UITheme.hbox(4); Kit.grow(c); g.add_child(c); c.add_child(Kit.cell("r%d" % i, 32, "mono", 15, UITheme.DIM)); var l := Kit.cell("0", 60, "mono", 16, UITheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT); c.add_child(Kit.grow(l)); _regs.append(l)
+		var c := UITheme.hbox(4); Kit.grow(c); g.add_child(c); c.add_child(Kit.cell("r%d" % i, 32, "mono", 18, UITheme.INK_DIM)); var l := Kit.cell("0", 60, "mono", 18, UITheme.INK, HORIZONTAL_ALIGNMENT_RIGHT); c.add_child(Kit.grow(l)); _regs.append(l)
 	var pick := Kit.choice([["machines", "Machines"], ["words", "Words"]], "machines", _fill_side); right.add_child(pick)
 	_side = UITheme.vbox(10); right.add_child(UITheme.scroll(_side)); _fill_side("machines")
 	_check(); _code.grab_focus.call_deferred()
 
 func _dress_code() -> void:
 	var c := _code; c.gutters_draw_line_numbers = true; c.gutters_line_numbers_min_digits = 2; c.highlight_current_line = true; c.indent_size = 2; c.indent_use_spaces = true; c.draw_tabs = false; c.caret_blink = true
-	c.add_theme_font_override("font", UITheme.font("mono")); c.add_theme_font_size_override("font_size", 17); c.add_theme_constant_override("line_spacing", 5)
+	c.add_theme_font_override("font", UITheme.font("mono")); c.add_theme_font_size_override("font_size", 18); c.add_theme_constant_override("line_spacing", 5)
 	c.add_theme_stylebox_override("normal", UITheme.box(Color("081112"), UITheme.LINE, 2, 3, 8)); c.add_theme_stylebox_override("focus", UITheme.box(Color.TRANSPARENT, UITheme.LINE.lightened(0.25), 1, 3, 8))
 	for k: Array in [["background_color", Color("081112")], ["font_color", UITheme.TEXT], ["line_number_color", UITheme.DIM.darkened(0.35)], ["current_line_color", Color(UITheme.BG_3, 0.45)], ["caret_color", UITheme.ACCENT], ["selection_color", Color(UITheme.ACCENT, 0.35)]]: c.add_theme_color_override(k[0], k[1])
 	var s := CodeHighlighter.new(); s.number_color = Color("f0b63a"); s.symbol_color = UITheme.DIM; s.function_color = UITheme.TEXT; s.member_variable_color = UITheme.TEXT
@@ -255,10 +256,10 @@ func _check() -> void:
 	var err := _probe.compile(_code.text); _mark(_error_line, Color.TRANSPARENT); _error_line = -1
 	var lines := _code.text.strip_edges(false, true).split("\n").size() if _code.text.strip_edges() != "" else 0
 	if err != "":
-		_error_line = err.get_slice(" ", 1).trim_suffix(":").to_int() - 1; _mark(_error_line, Color(UITheme.BAD, 0.22)); Kit.put(_msg, err + ".", UITheme.BAD)
-	elif lines == 0: Kit.put(_msg, "Empty. Start with an example.", UITheme.DIM)
-	elif _code.text == _dev.state.get("source", ""): Kit.put(_msg, "%d of %d lines, on the chip." % [lines, LogicVM.MAX_LINES], UITheme.OK)
-	else: Kit.put(_msg, "%d of %d lines, no mistakes. Not on the chip yet." % [lines, LogicVM.MAX_LINES], UITheme.TEXT)
+		_error_line = err.get_slice(" ", 1).trim_suffix(":").to_int() - 1; _mark(_error_line, Color(UITheme.INK_BAD, 0.22)); Kit.put(_msg, err + ".", UITheme.INK_BAD)
+	elif lines == 0: Kit.put(_msg, "Empty. Start with an example.", UITheme.INK_DIM)
+	elif _code.text == _dev.state.get("source", ""): Kit.put(_msg, "%d of %d lines, on the chip." % [lines, LogicVM.MAX_LINES], UITheme.INK_OK)
+	else: Kit.put(_msg, "%d of %d lines, no mistakes. Not on the chip yet." % [lines, LogicVM.MAX_LINES], UITheme.INK)
 func _mark(line: int, c: Color) -> void: if _code and line >= 0 and line < _code.get_line_count(): _code.set_line_background_color(line, c)
 
 ## Puts the text on the chip. A program with a mistake stays in the editor.
@@ -284,38 +285,38 @@ func _explain_word() -> void:
 	var line := _code.get_line(_code.get_caret_line()).strip_edges(); var w := line.get_slice(" ", 0).to_lower()
 	for row: Array in LogicVM.HELP:
 		var first := String(row[0]).get_slice(" ", 0)
-		if first == w or w != "" and LogicVM.WORDS.has(w) and (" %s" % w in String(row[1]).replace(",", " ").replace(".", " ")) and first in LogicVM.WORDS: Kit.put(_ctx, "%s    %s" % row, UITheme.DIM); return
+		if first == w or w != "" and LogicVM.WORDS.has(w) and (" %s" % w in String(row[1]).replace(",", " ").replace(".", " ")) and first in LogicVM.WORDS: Kit.put(_ctx, "%s    %s" % row, UITheme.INK_DIM); return
 	Kit.put(_ctx, "")
 
 func _fill_side(what: String) -> void:
 	UITheme.clear(_side)
 	if what == "words":
-		for row: Array in LogicVM.HELP: var v := UITheme.vbox(1); _side.add_child(v); v.add_child(UITheme.label(row[0], "mono", 16, Color("8fc7e8"))); v.add_child(UITheme.text(row[1], 15, UITheme.DIM))
+		for row: Array in LogicVM.HELP: var v := UITheme.vbox(1); _side.add_child(v); v.add_child(UITheme.label(row[0], "mono", 18, UITheme.INK_ACTION)); v.add_child(UITheme.text(row[1], 15, UITheme.INK_DIM))
 		return
 	_reach = _reach_now()
-	if _reach.is_empty(): _side.add_child(UITheme.text("No machine in reach. Use a data cable.", 16, UITheme.DIM))
+	if _reach.is_empty(): _side.add_child(UITheme.text("No machine in reach. Use a data cable.", 16, UITheme.INK_DIM))
 	for d: Device in _reach + [_dev]:
 		var slug: String = "self" if d == _dev else _dev.call("device_name", d); var v := UITheme.vbox(3); _side.add_child(v)
-		var h := UITheme.hbox(8); v.add_child(h); var b := UITheme.button(slug, _insert.bind(slug), "quiet", "Insert"); b.add_theme_font_override("font", UITheme.font("mono_bold")); b.add_theme_color_override("font_color", UITheme.TEXT); h.add_child(b); h.add_child(UITheme.label(name_of(d), "body", 15, UITheme.DIM))
+		var h := UITheme.hbox(8); v.add_child(h); var b := UITheme.button(slug, _insert.bind(slug), "quiet", "Insert"); b.add_theme_font_override("font", UITheme.font("mono_bold")); b.add_theme_color_override("font_color", UITheme.INK); h.add_child(b); h.add_child(UITheme.label(name_of(d), "body", 15, UITheme.INK_DIM))
 		var f := HFlowContainer.new(); f.add_theme_constant_override("h_separation", 2); f.add_theme_constant_override("v_separation", 0); v.add_child(f)
 		var words := {}
 		for r: Dictionary in d.readouts(): if r.value is String: words[r.key] = true
 		for k: String in d.logic_keys():
 			if words.has(k): continue                       # text means nothing to a chip
-			var key := UITheme.button(k, _insert.bind(k), "quiet"); key.add_theme_font_override("font", UITheme.font("mono")); key.add_theme_font_size_override("font_size", 15); f.add_child(key)
-			for c: Dictionary in d.controls(): if c.key == k: key.add_theme_color_override("font_color", UITheme.ACCENT.lightened(0.15)); key.tooltip_text = "Can be written. " + ("0 to %d: %s" % [(c.options as Array).size() - 1, ", ".join((c.options as Array).map(func(x: Variant) -> String: return str(x)))] if c.type == "enum" else String(c.get("label", "")))
+			var key := UITheme.button(k, _insert.bind(k), "quiet"); key.add_theme_font_override("font", UITheme.font("mono")); key.add_theme_font_size_override("font_size", 18); f.add_child(key)
+			for c: Dictionary in d.controls(): if c.key == k: key.add_theme_color_override("font_color", UITheme.INK_ACTION); key.tooltip_text = "Can be written. " + ("0 to %d: %s" % [(c.options as Array).size() - 1, ", ".join((c.options as Array).map(func(x: Variant) -> String: return str(x)))] if c.type == "enum" else String(c.get("label", "")))
 			for r: Dictionary in d.readouts(): if r.key == k and key.tooltip_text == "": key.tooltip_text = "%s%s" % [r.get("label", k), ", " + String(r.unit) if String(r.get("unit", "")) != "" else ""]
 func _insert(text: String) -> void: _code.insert_text_at_caret(text + " "); _code.grab_focus()
 
 func _tick_code() -> void:
 	if _code == null: return
 	var vm: LogicVM = _dev.get("vm")
-	for i in _regs.size(): var v := vm.reg(i); Kit.put(_regs[i], show_number(v), UITheme.WARN if is_nan(v) else (UITheme.DIM if v == 0.0 else UITheme.TEXT))
+	for i in _regs.size(): var v := vm.reg(i); Kit.put(_regs[i], show_number(v), UITheme.INK_WARN if is_nan(v) else (UITheme.INK_DIM if v == 0.0 else UITheme.INK))
 	var at := vm.current_line() - 1 if vm.size() > 0 and _code.text == _dev.state.get("source", "") and _dev.is_running() and _dev.settings.get("run", true) else -1
 	if at != _run_line:
 		if _run_line != _error_line: _mark(_run_line, Color.TRANSPARENT)
 		_run_line = at
-		if at != _error_line: _mark(at, Color(UITheme.BAD, 0.22) if vm.fault != "" else Color(UITheme.OK, 0.13))
+		if at != _error_line: _mark(at, Color(UITheme.INK_BAD, 0.22) if vm.fault != "" else Color(UITheme.INK_OK, 0.13))
 
 func _input(e: InputEvent) -> void:
 	if _code and e is InputEventKey and e.pressed and e.ctrl_pressed and (e.keycode == KEY_ENTER or e.keycode == KEY_KP_ENTER) and _code.has_focus(): get_viewport().set_input_as_handled(); store()

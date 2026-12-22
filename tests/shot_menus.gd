@@ -89,7 +89,8 @@ func _windows(o: Dictionary, p: Player) -> void:
 	if want("pause"): await pic("pause", "pause")
 	if want("new_game"): await pic("new_game", "new_game")
 	if want("settings"):
-		var s: UIWindow = await pic("settings", "settings"); s.show_page("keys"); await T.shot(OUT + "settings_keys.png", 6); s.show_page("sound"); await T.shot(OUT + "settings_sound.png", 6)
+		var s: UIWindow = await pic("settings", "settings"); s.show_page("keys"); await T.shot(OUT + "settings_keys.png", 6); s.show_page("sound"); await T.shot(OUT + "settings_sound.png", 6); s.show_page("game"); await T.shot(OUT + "settings_game.png", 6); s._defaults(); await T.shot(OUT + "ask.png", 6); get_tree().root.get_node("Ask").queue_free()
+	if want("credits"): host.close_all(); host.open_window(load("res://main/main_menu.gd").Credits.new(), "credits"); await T.shot(OUT + "credits.png", 6)
 	if want("saves"):
 		Autosave.it.save("test_one", "Before the big weld"); Autosave.it.save("auto_2_test"); await pic("saves", "saves", {"mode": "load"}); await pic("saves_save", "saves", {"mode": "save"})
 		for s in ["test_one", "auto_2_test"]: DirAccess.remove_absolute(Game.save_path(s))
@@ -105,7 +106,8 @@ func _windows(o: Dictionary, p: Player) -> void:
 		await pic("airlock", "airlock", {"device": o.lock}); o.lock.start("out")
 		for i in 45: Sim.step()
 		await T.shot(OUT + "airlock_run.png", 30)
-	if want("console"): await pic("console", "console", {"device": o.con})
+	if want("console"):
+		for pg: String in ["first", "power", "rooms", "tanks"]: await pic("console_" + pg, "console", {"device": o.con, "page": pg}, 40)
 	if want("logic"):
 		o.chip.state.rules = []; var w := await pic("logic_empty", "logic", {"device": o.chip, "tab": "rules"}); w._add_quick(w.QUICK[0]); w._add_quick(w.QUICK[7]); w._add_rule()
 		for i in 12: Sim.step()

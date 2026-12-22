@@ -14,7 +14,7 @@ var _look := 0.0
 
 func _setup() -> void: state = {"spin": 0.0, "made": 0.0}   ## spin 0..1, for the model
 
-func rated() -> float: return def.get("rated", 1600.0)
+func rated() -> float: return float(def.get("rated", 1600.0)) * mod("output")
 func supply(_port: int) -> float: return _out
 func on_supply_used(_port: int, f: float) -> void: _used = _out * f
 

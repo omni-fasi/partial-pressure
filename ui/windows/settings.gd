@@ -1,9 +1,10 @@
 extends UIWindow
 ## Preferences. Every change is applied at once and written when the window closes.
-const Kit := preload("res://main/menu_kit.gd")
-const PAGES := [["video", "Picture"], ["graphics", "Graphics"], ["sound", "Sound"], ["keys", "Controls"], ["comfort", "Comfort"]]
+const Kit := preload("res://ui/widgets/kit.gd")
+const IconView := preload("res://ui/widgets/icon_view.gd")
+const PAGES := [["game", "Game"], ["video", "Picture"], ["graphics", "Graphics"], ["sound", "Sound"], ["keys", "Controls"], ["comfort", "Comfort"]]
 const GROUPS := [["Moving", ["move_forward", "move_back", "move_left", "move_right", "jump", "crouch", "sprint"]], ["Hands", ["interact", "alt_interact", "primary", "secondary", "rotate", "build_menu"]],
-	["Suit", ["flashlight", "suit_gas", "helmet"]], ["Windows", ["inventory", "pda", "map", "overlay", "pause", "quicksave"]], ["Hotbar", ["slot_1", "slot_2", "slot_3", "slot_4", "slot_5", "slot_6", "slot_7", "slot_8", "slot_next", "slot_prev"]]]
+	["Suit", ["flashlight", "suit_gas", "helmet"]], ["Windows", ["inventory", "pda", "journal", "map", "overlay", "pause", "quicksave"]], ["Hotbar", ["slot_1", "slot_2", "slot_3", "slot_4", "slot_5", "slot_6", "slot_7", "slot_8", "slot_next", "slot_prev"]]]
 const BUS_NAMES := {"Master": "Everything", "SFX": "Machines and tools", "Sfx": "Machines and tools", "Effects": "Machines and tools", "World": "The sea and the base", "Ambience": "The sea and the base", "Ambient": "The sea and the base", "UI": "Menus and alarms", "Alerts": "Alarms",
 	"Alarm": "Alarms", "Alarms": "Alarms", "Player": "Your body", "Body": "Your body", "Voice": "Radio", "Radio": "Radio", "Music": "Music", "Creatures": "Animals", "Machines": "Machines", "Suit": "Suit and breathing"}
 var _page := "video"
@@ -18,7 +19,7 @@ var _frame: Label                        ## graphics page: what a frame costs th
 var _frame_t: Timer
 
 func _init() -> void:
-	super(); window_title = "Settings"; min_size = Vector2(1060, 740); pauses = true; show_strip = false
+	super(); window_title = "Settings"; min_size = Vector2(1240, 800); pauses = true; show_strip = false
 
 func open(args: Dictionary) -> void:
 	var h := UITheme.hbox(24); Kit.grow(h, true, true); content.add_child(h)
@@ -38,6 +39,7 @@ func show_page(id_: String) -> void:
 	UITheme.clear(_body); _key_btns.clear(); _warn = null; _preset_note = null; _frame = null
 	if _frame_t: _frame_t.queue_free(); _frame_t = null
 	match id_:
+		"game": _game()
 		"video": _video()
 		"graphics": _graphics()
 		"sound": _sound()
@@ -45,13 +47,19 @@ func show_page(id_: String) -> void:
 		"comfort": _comfort()
 
 func _row(name_: String, c: Control, note := "") -> void:
-	var h := UITheme.hbox(18); var l := UITheme.vbox(2); l.custom_minimum_size.x = 330; l.alignment = BoxContainer.ALIGNMENT_CENTER; h.add_child(l)
+	var h := UITheme.hbox(18); var l := UITheme.vbox(2); l.custom_minimum_size.x = 430; l.alignment = BoxContainer.ALIGNMENT_CENTER; h.add_child(l)
 	l.add_child(UITheme.label(name_, "body", 17))
-	if note != "": l.add_child(UITheme.text(note, 15, UITheme.DIM))
+	if note != "": l.add_child(UITheme.text(note, 15, UITheme.INK_DIM))
 	Kit.grow(c); c.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(c); h.custom_minimum_size.y = 44; _body.add_child(h)
 func _set_video(id_: String, v: Variant) -> void: Settings.put(id_, v); Settings.apply_video()
 func _set_world(id_: String, v: Variant) -> void: Settings.put(id_, v); Settings.apply_world()
 static func _percent(v: float) -> String: return "%d%%" % roundi(v * 100.0)
+
+func _game() -> void:
+	_body.add_child(Kit.section("Building"))
+	_row("Quick building", Kit.toggle(Settings.value("game/quick_build"), func(on: bool) -> void: Settings.put("game/quick_build", on)), "One click builds a machine whole, holding places its frame. Off, it is the other way round")
+	var b := UITheme.block(16.0); _body.add_child(b); var h := UITheme.hbox(16); b.add_child(h); h.add_child(IconView.make("item", "part_motor", 72))
+	h.add_child(Kit.grow(UITheme.text("Machines go up as a frame, then you fit the parts and weld it shut. Building one whole costs the same material. Your first machine teaches it either way.", 18, UITheme.INK_DIM)))
 
 func _video() -> void:
 	_body.add_child(Kit.section("Window"))
@@ -68,7 +76,7 @@ func _graphics() -> void:
 	_body.add_child(Kit.section("Preset"))
 	_row("Quality", Kit.choice([["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]], Settings.value("video/quality"), _preset),
 		"Sets every option below. Ultra is for stronger graphics cards")
-	_preset_note = UITheme.text("", 15, UITheme.DIM); _body.add_child(_preset_note); _note_preset()
+	_preset_note = UITheme.text("", 15, UITheme.INK_DIM); _body.add_child(_preset_note); _note_preset()
 	_body.add_child(Kit.section("Light"))
 	var refl := Kit.choice([["auto", "Automatic"], ["off", "Off"], ["screen", "Screen space"], ["hybrid", "Ray traced (hybrid)"]], Settings.value("video/reflections"), func(v: String) -> void: _set_graphics("video/reflections", v))
 	var why := Settings.rt_reason()
@@ -91,7 +99,7 @@ func _graphics() -> void:
 		"How a smaller picture is brought up to the screen. FSR 2 also smooths edges and ignores the setting above")
 	_row("Render scale", Kit.slider(0.5, 1.0, 0.05, Settings.value("video/scale"), _percent, func(v: float) -> void: _set_graphics("video/scale", v)),
 		"How finely the sea and the base are drawn. Text stays sharp. 77% looks nearly the same as 100% and saves a quarter of the frame")
-	_frame = UITheme.text("", 16, UITheme.DIM); _body.add_child(Kit.pad(4)); _body.add_child(_frame)
+	_frame = UITheme.text("", 16, UITheme.INK_DIM); _body.add_child(Kit.pad(4)); _body.add_child(_frame)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	_frame_t = Timer.new(); _frame_t.wait_time = 0.5; _frame_t.autostart = true; _frame_t.process_mode = Node.PROCESS_MODE_ALWAYS
 	_frame_t.timeout.connect(_show_frame); add_child(_frame_t); _show_frame()
@@ -109,12 +117,12 @@ func _note_preset() -> void:
 	var env: Node = Game.env
 	if env and is_instance_valid(env) and env.get("reflections") == "auto" and env.get("reflections_now") is String:
 		t += ("  " if t != "" else "") + "Automatic reflections run %s." % {"hybrid": "ray traced", "screen": "in screen space", "off": "off"}.get(env.get("reflections_now"), "in screen space")
-	Kit.put(_preset_note, t, UITheme.DIM)
+	Kit.put(_preset_note, t, UITheme.INK_DIM)
 
 func _show_frame() -> void:
 	if _frame == null: return
 	var ms := RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
-	Kit.put(_frame, "Graphics card: %.1f ms a frame. 60 frames a second needs under 16.7." % ms if ms > 0.05 else "", UITheme.WARN if ms > 16.7 else UITheme.DIM)
+	Kit.put(_frame, "Graphics card: %.1f ms a frame. 60 frames a second needs under 16.7." % ms if ms > 0.05 else "", UITheme.INK_WARN if ms > 16.7 else UITheme.INK_DIM)
 	_note_preset()
 
 func _sound() -> void:
@@ -134,14 +142,14 @@ func _comfort() -> void:
 	_body.add_child(Kit.section("What your body does to the picture"))
 	_row("Strength", Kit.slider(0.0, 1.0, 0.05, Settings.value("comfort/effects"), _percent, func(v: float) -> void: _set_world("comfort/effects", v)), "Narcosis, bad air, cold. The gauges warn you all the same")
 	_row("Camera movement", Kit.slider(0.0, 1.0, 0.05, Settings.value("comfort/motion"), _percent, func(v: float) -> void: _set_world("comfort/motion", v)), "Bob, sway and shaking")
-	_body.add_child(UITheme.text("Going dark is never switched off: it is information. Everything else here only changes how it looks, not how it works.", 16, UITheme.DIM))
+	_body.add_child(UITheme.text("Going dark is never switched off: it is information. Everything else here only changes how it looks, not how it works.", 16, UITheme.INK_DIM))
 
 # ------------------------------------------------------------------------------------------------- controls
 func _controls() -> void:
 	_body.add_child(Kit.section("Mouse"))
 	_row("Sensitivity", Kit.slider(0.2, 3.0, 0.05, Settings.value("controls/sensitivity"), _percent, func(v: float) -> void: _set_world("controls/sensitivity", v)))
 	_row("Up is down", Kit.toggle(Settings.value("controls/invert_y"), func(on: bool) -> void: _set_world("controls/invert_y", on)), "Invert the vertical axis")
-	_warn = UITheme.text("Click a key to change it. Esc keeps the old one.", 16, UITheme.DIM); _body.add_child(_warn)
+	_warn = UITheme.text("Click a key to change it. Esc keeps the old one.", 16, UITheme.INK_DIM); _body.add_child(_warn)
 	for g: Array in GROUPS:
 		_body.add_child(Kit.section(g[0]))
 		var grid := GridContainer.new(); grid.columns = 2; grid.add_theme_constant_override("h_separation", 26); grid.add_theme_constant_override("v_separation", 6); _body.add_child(grid)
@@ -159,9 +167,9 @@ func _label_keys() -> void:
 	for a: String in _key_btns:
 		var b: Button = _key_btns[a]; var c := Settings.clashes(a)
 		b.text = InputActions.key_name(a); b.tooltip_text = "" if c.is_empty() else "Also: " + ", ".join(c.map(func(x: String) -> String: return InputActions.LIST[x][0]))
-		b.add_theme_color_override("font_color", UITheme.WARN if c.size() > 0 else (UITheme.TEXT if Settings.is_custom(a) else UITheme.DIM.lightened(0.25)))
+		b.add_theme_color_override("font_color", UITheme.INK_WARN if c.size() > 0 else (UITheme.INK if Settings.is_custom(a) else UITheme.INK_DIM))
 func _listen(action: String, b: Button) -> void:
-	_stop_waiting(); _wait = action; _wait_btn = b; b.text = "Press a key"; b.add_theme_color_override("font_color", UITheme.ACCENT); b.release_focus()
+	_stop_waiting(); _wait = action; _wait_btn = b; b.text = "Press a key"; b.add_theme_color_override("font_color", UITheme.INK_ACTION); b.release_focus()
 func _stop_waiting() -> void:
 	if _wait == "": return
 	_wait = ""; _wait_btn = null; _label_keys()
@@ -181,8 +189,8 @@ func rebind(action: String, code: int) -> void:
 	Settings.bind(action, code); Sfx.play("ui_good")
 	var c := Settings.clashes(action)
 	if _warn == null: return
-	if c.is_empty(): Kit.put(_warn, "%s is now %s." % [InputActions.LIST[action][0], InputActions.key_name(action)], UITheme.OK)
-	else: Kit.put(_warn, "%s is also used for: %s." % [InputActions.key_name(action), ", ".join(c.map(func(x: String) -> String: return String(InputActions.LIST[x][0]).to_lower()))], UITheme.WARN)
+	if c.is_empty(): Kit.put(_warn, "%s is now %s." % [InputActions.LIST[action][0], InputActions.key_name(action)], UITheme.INK_OK)
+	else: Kit.put(_warn, "%s is also used for: %s." % [InputActions.key_name(action), ", ".join(c.map(func(x: String) -> String: return String(InputActions.LIST[x][0]).to_lower()))], UITheme.INK_WARN)
 
 func _defaults() -> void:
 	Kit.ask(self, "Back to defaults?", "This page only. The others keep what you set.", "Reset", func() -> void:

@@ -1,6 +1,7 @@
 extends UIWindow
 ## Saved games. args {mode: "load" | "save"}. Newest first, each with a picture, the day, the depth and the time it was written.
-const Kit := preload("res://main/menu_kit.gd")
+const Kit := preload("res://ui/widgets/kit.gd")
+const Tube := preload("res://ui/widgets/tube.gd")
 const Autosave := preload("res://main/autosave.gd")
 const KNOWN := {"quick": "Quick save", "auto": "After sleep", "exit": "Saved on leaving", "auto_1": "Autosave", "auto_2": "Autosave", "auto_3": "Autosave"}
 var _mode := "load"
@@ -19,7 +20,7 @@ func open(args: Dictionary) -> void:
 		_name = LineEdit.new(); _name.placeholder_text = "Name, if you like"; _name.max_length = 40; Kit.grow(_name); h.add_child(_name)
 		_name.text_submitted.connect(func(_t: String) -> void: _save_new())
 		h.add_child(UITheme.button("Save as new", _save_new, "primary"))
-		if why != "": content.add_child(UITheme.text("Not the best moment: %s. Keep an older save as well." % why.trim_suffix(".").to_lower() if not why.begins_with("CO2") else "Not the best moment: %s. Keep an older save as well." % why, 16, UITheme.WARN))
+		if why != "": content.add_child(UITheme.text("Not the best moment: %s. Keep an older save as well." % why.trim_suffix(".").to_lower() if not why.begins_with("CO2") else "Not the best moment: %s. Keep an older save as well." % why, 16, UITheme.INK_WARN))
 		_name.grab_focus.call_deferred()
 	_list = UITheme.vbox(8); content.add_child(UITheme.scroll(_list))
 	_fill()
@@ -45,29 +46,30 @@ static func sorted() -> Array:
 func _fill() -> void:
 	UITheme.clear(_list)
 	var saves := sorted()
-	for s: Dictionary in saves: _list.add_child(_row(s))
+	for s: Dictionary in saves: _list.add_child(_row(s, s == saves[0]))
 	if saves.is_empty():
-		var l := UITheme.label("No saved games yet.", "body", 18, UITheme.DIM); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.custom_minimum_size.y = 200; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; _list.add_child(l)
+		var l := UITheme.label("No saved games yet.", "body", 18, UITheme.INK_DIM); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.custom_minimum_size.y = 200; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; _list.add_child(l)
 
-func _row(s: Dictionary) -> Control:
+func _row(s: Dictionary, newest := false) -> Control:
 	var m: Dictionary = s.meta; var slot: String = s.slot
 	var p := UITheme.block(10.0); var h := UITheme.hbox(16); p.add_child(h)
 	var pic := TextureRect.new(); pic.custom_minimum_size = Vector2(176, 99); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED; pic.clip_contents = true
-	var frame := PanelContainer.new(); frame.add_theme_stylebox_override("panel", UITheme.box(Color("05090b"), UITheme.LINE, 1, 2, 1.0)); frame.add_child(pic); h.add_child(frame)
+	var frame := PanelContainer.new(); frame.add_theme_stylebox_override("panel", UITheme.box(Color("05090b"), UITheme.SEAM, 1, 2, 1.0)); frame.add_child(pic); h.add_child(frame)
 	var bytes: PackedByteArray = m.get("thumb", PackedByteArray())
 	if not bytes.is_empty():
 		var img := Image.new()
 		if img.load_jpg_from_buffer(bytes) == OK: pic.texture = ImageTexture.create_from_image(img)
-	else:
-		var l := UITheme.label("%d m" % int(m.get("depth", 0)), "head", 26, UITheme.LINE); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER; frame.add_child(l)
+	if pic.texture == null:                                    # no picture: its depth on a little screen
+		h.remove_child(frame); frame.queue_free(); var t := Tube.make("", 8.0); t.custom_minimum_size = Vector2(180, 102); h.add_child(t); t.body.alignment = BoxContainer.ALIGNMENT_CENTER
+		var l := UITheme.label("%d m" % int(m.get("depth", 0)), "mono_bold", 32, UITheme.TUBE); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; t.body.add_child(l)
 	var v := UITheme.vbox(5); v.alignment = BoxContainer.ALIGNMENT_CENTER; h.add_child(Kit.grow(v))
 	v.add_child(UITheme.label(title_of(slot, m), "head", 25))
-	v.add_child(UITheme.label("Day %d, at %d m. %s" % [int(m.get("day", 1)), int(m.get("depth", 0)), "Creative" if m.get("creative", false) else String(s.get("difficulty", "standard")).capitalize()], "body", 17, UITheme.TEXT))
-	v.add_child(UITheme.label(when(m.get("when", "")), "body", 16, UITheme.DIM))
+	v.add_child(UITheme.label("Day %d, at %d m. %s" % [int(m.get("day", 1)), int(m.get("depth", 0)), "Creative" if m.get("creative", false) else String(s.get("difficulty", "standard")).capitalize()], "body", 17, UITheme.INK))
+	v.add_child(UITheme.label(when(m.get("when", "")), "body", 16, UITheme.INK_DIM))
 	var act := UITheme.hbox(8); act.alignment = BoxContainer.ALIGNMENT_END; h.add_child(act)
-	if _mode == "load": act.add_child(UITheme.button("Load", _load.bind(slot), "primary"))
+	if _mode == "load": act.add_child(UITheme.button("Load", _load.bind(slot), "primary" if newest else "normal"))
 	elif not KNOWN.has(slot): act.add_child(UITheme.button("Overwrite", _overwrite.bind(slot, m)))
-	act.add_child(UITheme.button("Delete", _delete.bind(slot, m), "danger"))
+	act.add_child(UITheme.button("Delete", _delete.bind(slot, m), "quiet"))
 	for b in act.get_children(): b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	return p
 

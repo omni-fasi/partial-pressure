@@ -26,6 +26,10 @@ For the art pass: schooner too thin, vent smoke is separate puffs, kelp hides th
 **22 December 2026, night: round 3 swarm finished.** Haldane rebuilt, balance second pass done, full suite being rerun. Round 4 starts:
 docs/ROUND4.md (owner asleep, asked for an overnight session; UI rework included).
 
+Round 4 foundation is committed (15,550 checks green). Next: builders workflow (packages 1 to 8 of docs/ROUND4.md section 6), then
+integration, playtest bots, art and balance review with the questions of section 7. The balance review must look at steel: one of each of
+the twelve assemblies takes 54 steel instead of 30.
+
 ## Round 3 status before that (swarm stopped at the owner's request; all 124 changed scripts compile; tests/test_boot.gd passes 4/0)
 Finished (reports in docs/round3/finished_reports.json): **progression** (blueprint locks, data tapes, research bench, banner, journal,
 map places), **pois** (54 finds of 15 kinds, 32 buried caches, 208 checks), **life** (cave/vent/town/deep species, life_list()).

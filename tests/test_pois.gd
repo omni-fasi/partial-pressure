@@ -66,7 +66,7 @@ func _plan(P: Node, avoid: Array) -> void:
 	var by := {}
 	for e: Dictionary in f: by[e.kind] = int(by.get(e.kind, 0)) + 1
 	T.check(by.size() >= 14, "at least 14 kinds placed (%d): %s" % [by.size(), by])
-	for kind: String in Layout.KINDS: T.check(by.get(kind, 0) == int(Layout.KINDS[kind].n), "%s: %d of %d placed" % [kind, by.get(kind, 0), Layout.KINDS[kind].n])
+	for kind: String in Layout.KINDS: T.check(by.get(kind, 0) == int(Layout.KINDS[kind].n) + int(Layout.SHALLOW.has(kind)), "%s: %d of %d placed" % [kind, by.get(kind, 0), int(Layout.KINDS[kind].n) + int(Layout.SHALLOW.has(kind))])
 	# the same world gives the same plan
 	var again := Layout.plan(1337, avoid)
 	var same := again.size() == f.size()

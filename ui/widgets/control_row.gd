@@ -1,5 +1,5 @@
 extends VBoxContainer
-## One setting of a machine, built from an entry of Device.controls(): toggle, slider, number, enum or action.
+## One setting of a machine, built from an entry of Device.controls(): toggle, slider, number, text, enum or action.
 var device: Device
 var spec := {}
 var _toggle: CheckButton
@@ -21,14 +21,17 @@ func _build() -> void:
 	match String(spec.type):
 		"toggle":
 			_toggle = CheckButton.new(); _toggle.text = spec.label; _toggle.toggled.connect(func(on: bool) -> void: if not _quiet: Sfx.play("relay"); _apply(on)); add_child(_toggle)
-		"action": add_child(UITheme.button(spec.label, func() -> void: _apply(true)))
+		"action": var b := UITheme.button(spec.label, func() -> void: _apply(true)); b.custom_minimum_size.y = 44; add_child(b)
+		"text":
+			add_child(UITheme.label(spec.label)); _field = LineEdit.new(); _field.max_length = int(spec.get("max", 24)); _field.placeholder_text = str(spec.get("placeholder", "")); add_child(_field)
+			_field.text_submitted.connect(func(_t: String) -> void: _field.release_focus()); _field.focus_exited.connect(func() -> void: _apply(_field.text.strip_edges()); refresh())
 		"enum":
-			add_child(UITheme.label(spec.label, "body", 16, UITheme.DIM)); var o: Array = spec.options; var letters := 0
+			add_child(UITheme.label(spec.label)); var o: Array = spec.options; var letters := 0
 			for x in o: letters += str(x).length() + 3
-			if o.size() <= 4 and letters <= 46:
-				var h := UITheme.hbox(4); var g := ButtonGroup.new(); add_child(h)
+			if o.size() <= 4 and letters <= 42:
+				var h := UITheme.hbox(3); var g := ButtonGroup.new(); add_child(h)
 				for x in o:
-					var b := Button.new(); b.text = str(x); b.toggle_mode = true; b.button_group = g; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.add_theme_font_size_override("font_size", 16)
+					var b := Button.new(); b.text = str(x); b.toggle_mode = true; b.button_group = g; b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 					b.pressed.connect(func() -> void: Sfx.play("ui_click"); _apply(x)); h.add_child(b); _picks.append(b)
 			else:
 				_option = OptionButton.new(); add_child(_option)
@@ -36,15 +39,15 @@ func _build() -> void:
 				_option.item_selected.connect(func(i: int) -> void: Sfx.play("ui_click"); _apply(o[i]))
 		_:
 			var h := UITheme.hbox(8); add_child(h)
-			var l := UITheme.text(spec.label, 16, UITheme.DIM); h.add_child(l)
-			_field = LineEdit.new(); _field.custom_minimum_size = Vector2(96, 0); _field.alignment = HORIZONTAL_ALIGNMENT_RIGHT; _field.add_theme_font_override("font", UITheme.font("mono")); _field.add_theme_constant_override("minimum_character_width", 0)
+			var l := UITheme.text(spec.label); l.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(l)
+			_field = LineEdit.new(); _field.custom_minimum_size = Vector2(96, 0); _field.alignment = HORIZONTAL_ALIGNMENT_RIGHT; _field.add_theme_font_override("font", UITheme.font("mono_bold")); _field.add_theme_constant_override("minimum_character_width", 0)
 			_field.select_all_on_focus = true; _field.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			_field.text_submitted.connect(func(_t: String) -> void: _typed(); _field.release_focus()); _field.focus_exited.connect(_typed); h.add_child(_field)
-			var u := UITheme.label(spec.get("unit", ""), "body", 16, UITheme.DIM); u.custom_minimum_size.x = 34; h.add_child(u)
+			var u := UITheme.label(spec.get("unit", "")); u.custom_minimum_size.x = 38; u.size_flags_vertical = Control.SIZE_SHRINK_CENTER; h.add_child(u)
 			if spec.type == "slider":
-				_slider = HSlider.new(); _slider.min_value = spec.get("min", 0.0); _slider.max_value = spec.get("max", 100.0); _slider.step = spec.get("step", 1.0); _slider.custom_minimum_size.y = 24
+				_slider = HSlider.new(); _slider.min_value = spec.get("min", 0.0); _slider.max_value = spec.get("max", 100.0); _slider.step = spec.get("step", 1.0); _slider.custom_minimum_size.y = 34
 				_slider.value_changed.connect(func(v: float) -> void: if not _quiet: _apply(v); refresh()); add_child(_slider)
-			if spec.get("unit", "") == "kPa" and float(spec.get("max", 0.0)) > 400.0: _note = UITheme.label("", "body", 15, UITheme.DIM); add_child(_note)
+			if spec.get("unit", "") == "kPa" and float(spec.get("max", 0.0)) > 400.0: _note = UITheme.label("", "body", 18, UITheme.INK_DIM); add_child(_note)
 
 func _typed() -> void:
 	var t := _field.text.strip_edges().replace(",", ".")
@@ -63,6 +66,8 @@ func refresh() -> void:
 		var o: Array = spec.options; var i: int = int(v) if v is int and not o.has(v) else o.find(v)
 		if _option and not _option.get_popup().visible and i >= 0: _option.select(i)
 		for k in _picks.size(): _picks[k].set_pressed_no_signal(k == i)
+	elif _field and spec.type == "text":
+		if not _field.has_focus() and _field.text != str(v if v != null else ""): _field.text = str(v if v != null else "")
 	elif _field:
 		var f: float = float(v) if v is float or v is int else 0.0
 		if not _field.has_focus(): _field.text = number(f, float(spec.get("step", 0.1)))

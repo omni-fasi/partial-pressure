@@ -1,5 +1,6 @@
 extends Node3D
 ## One SubBody per submarine: creates them, runs them before anything looks at the hull this frame, keeps them in the save.
+const Start := preload("res://vehicles/boat_start.gd")
 const Hud := preload("res://vehicles/helm_hud.gd")
 var bodies := {}                              ## structure uid -> SubBody
 var hud: CanvasLayer
@@ -9,7 +10,7 @@ func _init() -> void: process_physics_priority = -10
 func _ready() -> void:
 	Events.structure_added.connect(_add); Events.structure_removed.connect(_remove)
 	Events.game_saving.connect(_save); Events.game_loading.connect(_load)
-	Sim.stepped.connect(_on_step)
+	Sim.stepped.connect(_on_step); Events.assembly_finished.connect(_on_finished)
 	for s: Structure in Sim.structures.values(): _add(s)
 	if DisplayServer.get_name() != "headless": hud = Hud.new(); add_child(hud)
 
@@ -36,6 +37,11 @@ func _add(s: Structure) -> void:
 func _remove(s: Structure) -> void: if bodies.has(s.uid) and bodies[s.uid].structure == s: _drop(s.uid)
 func _drop(uid: int) -> void:
 	var b: SubBody = bodies[uid]; bodies.erase(uid); b.detach(); b.queue_free()
+
+## A helm built into a boat that is already loose waits for its first start, like one that comes out of the yard.
+func _on_finished(d: Device) -> void:
+	var b := SubBody.of(d.structure) if d.def_id == "helm" else null
+	if b and not b.clamped: b.survey(); b.helm = d; Start.put_to_sleep(b)
 
 func _physics_process(dt: float) -> void: advance(dt)
 

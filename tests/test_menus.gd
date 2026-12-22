@@ -286,7 +286,7 @@ func _windows(o: Dictionary) -> void:
 		for i in 3: await get_tree().process_frame
 		T.check(w != null and host.is_open() and w.get_child_count() > 0, "%s opens" % e[0])
 		if e[0] == "settings":
-			for pg in ["video", "graphics", "sound", "keys", "comfort"]: w.show_page(pg)
+			for pg in ["game", "video", "graphics", "sound", "keys", "comfort"]: w.show_page(pg)
 		host.close_all(); await get_tree().process_frame
 		T.check(not host.is_open(), "%s closes" % e[0])
 

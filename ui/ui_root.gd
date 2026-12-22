@@ -18,6 +18,8 @@ var history: Node
 var stack: Array[UIWindow] = []
 var _shade: ColorRect
 var _paused_by_us := false
+var _journal_at := -1                     ## ms when the journal key went down, -1 while it is up
+const TAP_MS := 400
 
 func _init() -> void:
 	layer = 10; process_mode = Node.PROCESS_MODE_ALWAYS
@@ -27,7 +29,7 @@ func _ready() -> void:
 	overlay = Overlay.new(); overlay.theme = UITheme.theme(); add_child(overlay)
 	hud = Hud.new(); hud.name = "Hud"; add_child(hud)
 	overlay.avoid.assign([hud.compass, hud.warnings, hud.life, hud.around, hud.prompt, hud.hotbar, hud.hint, hud.toasts, hud.crosshair, hud.get("_goal"), hud.get("_say"), hud.get("_mode_label")])
-	_shade = Backdrop.new(); _shade.root = self; _shade.color = Color(0.004, 0.014, 0.018, 0.5); _shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); _shade.visible = false; add_child(_shade)
+	_shade = Backdrop.new(); _shade.root = self; _shade.color = Color(0.004, 0.010, 0.012, 0.42); _shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); _shade.visible = false; add_child(_shade)
 	Events.player_died.connect(_on_died); Events.player_respawned.connect(func() -> void: if top() and top().id == "death": top().close())
 	Events.game_loading.connect(func(_d: Dictionary) -> void: history.forget())
 	if ResourceLoader.exists("res://ui/widgets/finds_banner.gd"): add_child(load("res://ui/widgets/finds_banner.gd").new())      # blueprint plate and journal records
@@ -60,6 +62,7 @@ func open(id: String, args := {}) -> UIWindow:
 func _on_closed(w: UIWindow, mid: Control) -> void:
 	stack.erase(w); mid.queue_free()
 	if stack.is_empty(): history.watch = null
+	if w.id == "map": hud.peek_tape()
 	_update(); changed.emit()
 func close_top() -> void:
 	if stack.is_empty(): return
@@ -106,7 +109,14 @@ func clear_mark(id: String) -> void: hud.marks.erase(id)
 func _typing() -> bool:
 	var f := get_viewport().gui_get_focus_owner()
 	return f is LineEdit and (f as LineEdit).editable or f is TextEdit and (f as TextEdit).editable
+## The journal key: a tap opens the journal, holding it shows the goal. So it opens when the key comes up.
+func _journal_up(e: InputEvent) -> bool:
+	if _journal_at < 0 or not e.is_action_released("journal"): return false
+	var short := Time.get_ticks_msec() - _journal_at < TAP_MS; _journal_at = -1; hud.goal_held = false; hud._layout()
+	if short and top() == null and Game.state == Game.State.PLAYING and has_window("journal") and Game.player: _done(); open("journal")
+	return true
 func _input(e: InputEvent) -> void:
+	if _journal_up(e): return
 	if not e.is_pressed() or e.is_echo() or not (e is InputEventKey or e is InputEventMouseButton): return
 	if e.is_action_pressed("pause"): _escape(); return
 	if Game.world == null and not is_open(): return
@@ -122,6 +132,7 @@ func _input(e: InputEvent) -> void:
 	if Game.state != Game.State.PLAYING or (Game.player and Game.player.get("dead")): return
 	for k: String in KEYS:
 		if e.is_action_pressed(k):
+			if k == "journal": _journal_at = Time.get_ticks_msec(); hud.goal_held = true; hud._layout(); _done(); return
 			if has_window(KEYS[k]) and Game.player: _done(); open(KEYS[k])
 			return
 	if e.is_action_pressed("overlay"): _done(); overlay.step(); hud.overlay_changed(overlay.MODES[overlay.mode])

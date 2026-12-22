@@ -1,102 +1,79 @@
 extends VBoxContainer
-## Bottom left: what you breathe, how long it lasts, and the body when it needs attention.
+## Bottom left, always there and nothing else is: the air gauge with the minutes it lasts, and the depth.
+## Above it, only while it matters: health after it dropped, and the depth your blood holds you to.
 const Show := preload("res://ui/widgets/show.gd")
 const Glyph := preload("res://ui/widgets/glyph.gd")
-const GasRow := preload("res://ui/widgets/gas_row.gd")
 const Trend := preload("res://ui/widgets/trend.gd")
-const WIDE := 372.0
+const Gauge := preload("res://ui/widgets/gauge.gd")
+const Lamp := preload("res://ui/widgets/lamp.gd")
+const NEAR_CEILING := 10.0              ## m: closer than this to it, the ceiling is worth a line
 
-var _needs := {}
+var _gauge: Control
 var _helmet: Control
 var _source: Label
-var _o2: Control
-var _co2: Control
-var _n2: Control
-var _bottles: Array[Control] = []
+var _air: Reading
+var _depth: Reading
+var _notes: PanelContainer
+var _health: Label
+var _hold: Label
 var _to2 := Trend.new()
 var _tco2 := Trend.new()
-var _tn2 := Trend.new()
 var _seen_health := 100.0
 var _show_health := 0.0
-var summary := {}                       ## the same numbers for the slim line under open windows
+var show_depth := true                  ## the helm has a depth gauge of its own
+var summary := {}                       ## what is breathed, as numbers
 
 func _init() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE; add_theme_constant_override("separation", 6); alignment = BoxContainer.ALIGNMENT_END; custom_minimum_size.x = WIDE
-	var needs := PanelContainer.new(); needs.add_theme_stylebox_override("panel", UITheme.plate()); needs.mouse_filter = Control.MOUSE_FILTER_IGNORE; needs.name = "Needs"; add_child(needs); var nv := UITheme.vbox(5); nv.mouse_filter = Control.MOUSE_FILTER_IGNORE; needs.add_child(nv)
-	for e: Array in [["health", "heart", "Health"], ["food", "food", "Food"], ["water", "water", "Water"], ["warmth", "warmth", "Warmth"], ["rest", "rest", "Rest"], ["bends", "gas", "Bends"], ["cns", "warn", "Oxygen dose"]]:
-		var n := Need.new(); n.setup(e[1], e[2]); n.visible = false; nv.add_child(n); _needs[e[0]] = n
-	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", UITheme.plate()); p.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(p); var v := UITheme.vbox(3); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; p.add_child(v)
-	var h := UITheme.hbox(9); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(h); _helmet = Glyph.make("helmet", 22, UITheme.DIM); h.add_child(_helmet); _source = UITheme.label("", "body", 17); h.add_child(_source)
-	_o2 = GasRow.make("o2", "O2"); _co2 = GasRow.make("co2", "CO2"); _n2 = GasRow.make("n2", "N2")
-	for r: Control in [_o2, _co2, _n2]: v.add_child(r)
-	for i in 2: var b := Bottle.new(); v.add_child(b); _bottles.append(b)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE; add_theme_constant_override("separation", 8); alignment = BoxContainer.ALIGNMENT_END
+	_notes = PanelContainer.new(); _notes.add_theme_stylebox_override("panel", UITheme.plate()); _notes.mouse_filter = Control.MOUSE_FILTER_IGNORE; _notes.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; _notes.visible = false; add_child(_notes)
+	var nv := UITheme.vbox(3); nv.mouse_filter = Control.MOUSE_FILTER_IGNORE; _notes.add_child(nv); _health = UITheme.label("", "bold", 20); nv.add_child(_health); _hold = UITheme.label("", "bold", 20); nv.add_child(_hold)
+	var p := PanelContainer.new(); p.mouse_filter = Control.MOUSE_FILTER_IGNORE; p.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; add_child(p)
+	var b := UITheme.Bevel.make(UITheme.Bevel.PLATE, UITheme.BG_2, 12, 8, 14); b.edge = Color("0a0b0a"); b.screws = 4.5; b.screw_in = Vector2(12, 12); b.content_margin_left = 16; b.content_margin_right = 26; p.add_theme_stylebox_override("panel", b)
+	var h := UITheme.hbox(18); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; p.add_child(h)
+	_gauge = Gauge.make("air", 0.0, 230.0, "bar", 146.0); h.add_child(_gauge)
+	var v := UITheme.vbox(0); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.alignment = BoxContainer.ALIGNMENT_CENTER; v.custom_minimum_size.x = 200; h.add_child(v)
+	var top := UITheme.hbox(8); top.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(top); _helmet = Glyph.make("helmet", 22, UITheme.DIM); top.add_child(_helmet); _source = UITheme.label("", "body", 18, UITheme.DIM); top.add_child(_source)
+	_air = Reading.new(); v.add_child(_air); _depth = Reading.new(); v.add_child(_depth)
 
-func refresh(p: Node, dt: float) -> void:
+func refresh(p: Node, dt: float, warned := {}) -> void:
 	var suit: Suit = p.suit; var body: Physiology = p.physio; var m: Medium = p.medium; var b := suit.breath(m)
 	var via: String = b.via; var none: bool = b.source == "none"; var tag := "%s%s%s" % [via, suit.active_tank if b.source == "tank" else "", m.comp.get_instance_id() if m.comp and b.source == "room" else 0]
-	_helmet.glyph = "helmet" if suit.helmet else "helmet_off"
-	var name_ := suit.bottle_name(suit.active_tank)
-	var t: String = {"room": "Breathing %s" % ("the room" if m.comp else "open air"), "open": "Breathing %s from the bottle" % _low(name_), "semi": "Rebreather on %s" % _low(name_), "loop": "Rebreather, closed loop", "ampoule": "Breathing the ampoule"}.get(via, "Nothing to breathe")
-	if via == "room" and suit.helmet: t = "Helmet valve open to the room"
-	_source.text = t; _source.add_theme_color_override("font_color", UITheme.BAD if none else UITheme.TEXT); _helmet.tint = UITheme.BAD if none else (UITheme.TEXT if suit.helmet else UITheme.DIM)
-	_o2.put(b.o2, _to2.feed(b.o2, dt, 0.12, tag), not none); _co2.put(b.co2, _tco2.feed(b.co2, dt, 0.012, tag), not none)
-	_n2.visible = not none and (float(b.n2) > 190.0 or body.narcosis > 0.12); var ntr := _tn2.feed(b.n2, dt, 4.0, tag)
-	if _n2.visible: _n2.put(b.n2, ntr)
-	var bottle_used: bool = b.source == "tank" and via != "ampoule"; var first := suit.active_tank; var mins := suit.gas_minutes(m)
-	_put_bottle(_bottles[0], suit, first, mins, bottle_used); _put_bottle(_bottles[1], suit, suit.other_tank(), suit.spare_minutes(m) if not suit.has_rebreather() else -1.0, false)
-	_refresh_needs(body, dt)
-	summary = {"o2": b.o2, "co2": b.co2, "o2_dir": _to2.dir, "co2_dir": _tco2.dir, "none": none, "minutes": mins if bottle_used else -1.0, "source": t, "health": body.health, "bottled": bottle_used}
-static func _low(t: String) -> String: return "air" if t == "Air" else ("oxygen" if t == "Oxygen" else t)
+	_to2.feed(b.o2, dt, 0.12, tag); _tco2.feed(b.co2, dt, 0.012, tag)
+	var t: String = {"room": "Breathing the room" if m.comp else "Open air", "open": "On the bottle", "semi": "On the rebreather", "loop": "On the rebreather", "ampoule": "On the ampoule"}.get(via, "Nothing to breathe")
+	if _source.text != t: _source.text = t
+	_tint(_source, UITheme.BAD if none else UITheme.DIM); _helmet.glyph = "helmet" if suit.helmet else "helmet_off"; _helmet.tint = UITheme.BAD if none else (UITheme.TEXT if suit.helmet else UITheme.DIM)
+	var used: bool = b.source == "tank" and via != "ampoule"; var slot := suit.active_tank; var has: bool = not (suit.gear[slot] as Dictionary).is_empty() and suit.bottle_volume(slot) > 0.0
+	var mins := suit.gas_minutes(m) if has or suit.has_rebreather() else 0.0; var kpa := suit.bottle_kpa(slot) if has else 0.0; var full := float(Registry.item(suit.gear[slot].id).get("max_kpa", 23000.0)) / 100.0 if has else float(_gauge.hi)
+	if used and float(warned.get("gas", -1.0)) > 0.0: mins = float(warned.gas) / 60.0      # the warning and the dial never disagree
+	_gauge.scale_to(0.0, full, [[0.0, full * 0.12, 2], [full * 0.12, full * 0.25, 1]]); _gauge.put(kpa / 100.0)
+	var lv := 0 if mins >= 4.0 else (1 if mins >= 1.25 else 2)
+	if has: _air.put(Show.minutes(mins), "" if mins < 10.0 else "min", UITheme.level_color(lv) if used else UITheme.TEXT.darkened(0.18))
+	else: _air.put("No bottle", "", UITheme.DIM)
+	var depth := maxf(0.0, -m.pos.y); _depth.visible = show_depth; _depth.put("%d" % roundi(depth), "m deep", UITheme.TEXT)
+	_refresh_notes(body, m, dt, depth, warned)
+	summary = {"o2": b.o2, "co2": b.co2, "o2_dir": _to2.dir, "co2_dir": _tco2.dir, "none": none, "minutes": mins if used else -1.0, "source": t, "health": body.health, "bottled": used, "depth": depth}
 
-func _put_bottle(row: Control, suit: Suit, slot: String, mins: float, used: bool) -> void:
-	var g: Dictionary = suit.gear[slot]; row.visible = not g.is_empty() and suit.bottle_volume(slot) > 0.0
-	if row.visible: row.put("A" if slot == "tank" else "B", suit.bottle_name(slot), suit.bottle_fraction(slot), suit.bottle_kpa(slot), mins, used)
+func _refresh_notes(b: Physiology, m: Medium, dt: float, depth: float, warned: Dictionary) -> void:
+	if b.health < _seen_health - 0.4: _show_health = 5.0
+	_seen_health = b.health; _show_health -= dt; _health.visible = b.health < 35.0 or _show_health > 0.0 and b.health < 99.0
+	if _health.visible: _health.text = "Health %d" % ceili(b.health); _tint(_health, UITheme.level_color(2 if b.health < 35.0 else (1 if b.health < 70.0 else 0)))
+	var c := b.ceiling_kpa(); var say := ""
+	if c > Defs.ATM * 1.02 and not warned.has("ceiling") and not warned.has("bends"):
+		var sea := m.in_sea() or m.in_pocket(); var at := b.ceiling_depth()
+		if sea and depth - at < NEAR_CEILING or not sea and m.pressure < c * 1.12:
+			var wait := b.wait_until_safe(); say = ("Stay below %d m" % ceili(at + 0.4) if sea else "Stay above %s" % Fmt.bar(c * 1.02)) + (", clear in %s" % Fmt.time(wait) if wait > 0.0 else "")
+			_tint(_hold, UITheme.WARN if m.pressure < c * 1.25 else UITheme.TEXT)
+	if _hold.text != say: _hold.text = say
+	_hold.visible = say != ""; _notes.visible = _hold.visible or _health.visible
+static func _tint(l: Label, c: Color) -> void: if l.get_theme_color("font_color") != c: l.add_theme_color_override("font_color", c)
 
-func _refresh_needs(b: Physiology, dt: float) -> void:
-	if absf(b.health - _seen_health) > 0.4: _show_health = 5.0; _seen_health = b.health
-	_show_health -= dt
-	var c := Defs.k_to_c(b.core_temp)
-	_need("health", b.health < 70.0 or (_show_health > 0.0 and b.health < 99.5), b.health / 100.0, "%d" % int(b.health), 2 if b.health < 30.0 else (1 if b.health < 60.0 else 0))
-	_need("food", b.food < 25.0, b.food / 100.0, "%d" % int(b.food), 2 if b.food < 5.0 else 1); _need("water", b.water < 25.0, b.water / 100.0, "%d" % int(b.water), 2 if b.water < 5.0 else 1)
-	_need("warmth", c < 36.3 or c > 38.0, clampf((c - 32.0) / 5.0, 0.0, 1.0), "%.1f °C" % c, 2 if c < 34.0 or c > 39.5 else 1); _need("rest", b.fatigue > 0.75, 1.0 - b.fatigue, "%d" % int((1.0 - b.fatigue) * 100.0), 1)
-	_need("bends", b.bends > 0.05, b.bends, "%d%%" % int(b.bends * 100.0), 2 if b.bends > 0.4 else 1); _need("cns", b.cns > 0.15, b.cns, "%d%%" % int(b.cns * 100.0), 2 if b.cns > 0.6 else 1)
-	var any := false
-	for k in _needs: any = any or _needs[k].visible
-	get_node("Needs").visible = any
-func _need(k: String, on: bool, part: float, t: String, level: int) -> void:
-	_needs[k].visible = on
-	if on: _needs[k].put(part, t, level)
-
-class Need extends HBoxContainer:
-	var _g: Control
-	var _v: Label
-	var _bar: Control
-	var _part := 0.0
-	var _c := UITheme.TEXT
-	func setup(glyph: String, t: String) -> void:
-		add_theme_constant_override("separation", 10); mouse_filter = Control.MOUSE_FILTER_IGNORE; _g = Glyph.make(glyph, 18, UITheme.TEXT); add_child(_g); var l := UITheme.label(t, "body", 16); l.custom_minimum_size.x = 104; add_child(l)
-		_bar = Control.new(); _bar.custom_minimum_size = Vector2(120, 8); _bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER; _bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _bar.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_bar)
-		_bar.draw.connect(func() -> void: _bar.draw_rect(Rect2(Vector2.ZERO, _bar.size), Color("4a5a58", 0.45)); _bar.draw_rect(Rect2(0, 0, _bar.size.x * _part, _bar.size.y), _c))
-		_v = UITheme.label("", "mono_bold", 17); _v.custom_minimum_size.x = 66; _v.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; add_child(_v)
-	func put(p: float, t: String, level: int) -> void:
-		_v.text = t; var c := UITheme.level_color(level)
-		if c != _c or absf(p - _part) > 0.004: _c = c; _part = clampf(p, 0.0, 1.0); _g.tint = c; _v.add_theme_color_override("font_color", c); _bar.queue_redraw()
-
-## Letter, mix, level, minutes.
-class Bottle extends Control:
-	var _s := []
-	func _init() -> void: custom_minimum_size = Vector2(344, 32); mouse_filter = Control.MOUSE_FILTER_IGNORE
-	func put(letter: String, mix: String, part: float, kpa: float, mins: float, used: bool) -> void:
-		var s := [letter, mix, snappedf(part, 0.005), int(kpa / 100.0), Show.minutes(mins) if mins >= 0.0 else "", used, 0 if mins < 0.0 or mins >= 4.0 else (1 if mins >= 1.25 else 2)]
-		if s != _s: _s = s; queue_redraw()
-	func _draw() -> void:
-		if _s.is_empty(): return
-		var used: bool = _s[5]; var lv: int = _s[6]; var c := UITheme.level_color(lv, UITheme.TEXT if used else UITheme.DIM); var y := size.y * 0.5
-		if not used and lv > 0: c = UITheme.level_color(lv).lerp(UITheme.DIM, 0.35)
-		Glyph.draw_on(self, "bottle", Rect2(0, y - 10, 20, 20), c); draw_string(UITheme.font("head"), Vector2(23, y + 7), _s[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20, c)
-		var num := UITheme.font("mono_bold") if used else UITheme.font("mono"); var x := 38.0
-		if _s[4] != "":
-			var clock: bool = (_s[4] as String).contains(":"); draw_string(num, Vector2(x, y + 9), _s[4], HORIZONTAL_ALIGNMENT_RIGHT, 72, 24 if used else 18, c); draw_string(UITheme.font("body"), Vector2(115, y + 8), "" if clock else "min", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.DIM)
-		var r := Rect2(176, y + 3, size.x - 176, 6); draw_rect(r, Color("4a5a58", 0.45)); draw_rect(Rect2(r.position, Vector2(r.size.x * float(_s[2]), r.size.y)), c if used or lv > 0 else UITheme.DIM.darkened(0.2))
-		var kpa := "%d bar" % _s[3]; var kw := UITheme.font("mono").get_string_size(kpa, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
-		draw_string(UITheme.font("body"), Vector2(176, y - 2), _s[1], HORIZONTAL_ALIGNMENT_LEFT, r.size.x - kw - 10.0, 15, UITheme.DIM); draw_string(UITheme.font("mono"), Vector2(176, y - 2), kpa, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x, 15, UITheme.DIM)
+## A large number with its unit.
+class Reading extends HBoxContainer:
+	var num: Label
+	var unit: Label
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE; add_theme_constant_override("separation", 7); num = UITheme.label("", "bold", 34, UITheme.TEXT); num.add_theme_constant_override("line_spacing", 0); add_child(num); unit = UITheme.label("", "body", 19, UITheme.DIM); unit.size_flags_vertical = Control.SIZE_SHRINK_END; add_child(unit)
+	func put(n: String, u: String, c: Color) -> void:
+		if num.text != n: num.text = n; num.add_theme_font_size_override("font_size", 34 if n.length() < 7 else 24)
+		if unit.text != u: unit.text = u
+		if num.get_theme_color("font_color") != c: num.add_theme_color_override("font_color", c)

@@ -192,8 +192,10 @@ func _pressure() -> void:
 # ------------------------------------------------------------------------------------------------- oxygen and lime
 func _electrolyser() -> void:
 	# against the far cell's north wall, facing into the room
-	var e := await place("electrolyzer", lw(Vector3(-3.75, 2.63, 1.95)), lw(Vector3(-3.75, 2.52, 0.45)))
+	var e := await place("electrolyzer", lw(Vector3(-3.75, 2.63, 1.95)), lw(Vector3(-3.75, 2.52, 0.45)), 0, false, true)
 	if e == null: return
+	await frames(150)                                # its parts go in one after another
+	T.check(e.finished(), "holding the button builds the electrolyser whole")
 	T.check(e.room() == room, "the electrolyser stands in the new room")
 	await lay("power", e, 0, lw(Vector3(-3.75, 2.63, 1.4)), dev("crank"), 0, lw(CORRIDOR))
 	# hydrogen: an overboard vent on the room's west wall, open sea behind it

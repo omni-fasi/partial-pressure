@@ -1,5 +1,5 @@
 extends Control
-## One gas on the HUD: name, partial pressure, trend arrow and a scale with coloured bands.
+## One gas on enamel: name, partial pressure, trend arrow and a scale with coloured bands.
 const Show := preload("res://ui/widgets/show.gd")
 const Glyph := preload("res://ui/widgets/glyph.gd")
 var gas := "o2"
@@ -18,13 +18,13 @@ func put(kpa_: float, dir_: int, known_ := true) -> void:
 	if now != _shown: _shown = now; queue_redraw()
 
 func _draw() -> void:
-	var lv := Show.level(gas, kpa) if known else 2; var col := UITheme.level_color(lv); var y := size.y * 0.5
-	draw_string(UITheme.font("head"), Vector2(0, y + 7), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 21, UITheme.DIM)
+	var lv := Show.level(gas, kpa) if known else 2; var col := UITheme.ink_level(lv); var y := size.y * 0.5
+	draw_string(UITheme.font("head"), Vector2(0, y + 7), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, UITheme.INK_DIM)
 	var num := UITheme.font("mono_bold")
 	draw_string(num, Vector2(38, y + 9), Show.pp(kpa) if known else "-", HORIZONTAL_ALIGNMENT_RIGHT, 72, 24, col)
-	draw_string(UITheme.font("body"), Vector2(115, y + 8), "kPa", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.DIM)
-	if dir != 0 and known: Glyph.draw_on(self, "up" if dir > 0 else "down", Rect2(151, y - 6, 13, 13), col if lv > 0 else UITheme.TEXT)
-	draw_scale(self, Rect2(176, y - 4, size.x - 176, 8), gas, kpa if known else -1.0, 0.8)
+	draw_string(UITheme.font("body"), Vector2(115, y + 8), "kPa", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UITheme.INK_DIM)
+	if dir != 0 and known: Glyph.draw_on(self, "up" if dir > 0 else "down", Rect2(151, y - 6, 13, 13), col if lv > 0 else UITheme.INK)
+	draw_scale(self, Rect2(176, y - 4, size.x - 176, 8), gas, kpa if known else -1.0)
 
 ## The band scale on its own, also used by windows. A negative value draws no marker.
 static func draw_scale(c: CanvasItem, r: Rect2, gas_: String, kpa_: float, alpha := 1.0) -> void:

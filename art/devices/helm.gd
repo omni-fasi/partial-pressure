@@ -1,5 +1,6 @@
 extends DeviceVisual
-## Pilot's console: yoke, big depth gauge, turning compass card, throttle, and a small amber terminal. Pilot sits on the +Z side.
+## Pilot's console: yoke, big depth gauge, turning compass card, throttle, a small amber terminal and a strip of six lamps on top.
+## Pilot sits on the +Z side. Until the boat is started only one lamp burns; the start wakes the strip lamp by lamp and swings the needles.
 const B := preload("res://art/devices/lib_b.gd")
 var _yoke: Node3D
 var _depth: DevDial
@@ -8,6 +9,8 @@ var _card: Node3D
 var _lever: Node3D
 var _lamp: DevLamp
 var _screen: DevScreen
+var _strip: Array[DevLamp] = []
+var _boat_state := ""
 var _yaw := 0.0
 var _turn := 0.0
 var _pos := Vector3.ZERO
@@ -29,24 +32,47 @@ func build() -> void:
 	_lever = B.part(self, "helm_lever", func(k: MeshKit) -> void: k.box(Vector3(0.016, 0.16, 0.012), Vector3(0, 0.08, 0), "steel", 0.003); k.sphere(0.024, Vector3(0, 0.17, 0), "paint_orange", 12), Vector3(0.43, 0.87, 0.16))
 	_lamp = B.lamp(self, Vector3(0.52, 1.22, -0.124), 0.015, Vector3(-8, 0, 0))
 	_screen = DevScreen.make(self, Vector2(0.27, 0.15), 14, 5, Vector3(0.09, 1.175, -0.107), Vector3(-8, 0, 0))
+	for i in 6: _strip.append(B.lamp(self, Vector3(-0.35 + 0.14 * i, 1.330, -0.113), 0.015, Vector3(-8, 0, 0)))
 	_print(0.0, 0.0, 0.0, 1.0)
 
 func _print(depth: float, heading: float, knots: float, volts: float) -> void:
 	_screen.pair(0, "DEPTH", "%d m" % int(depth), DevScreen.BRIGHT); _screen.pair(1, "HEADING", "%03d" % (int(heading) % 360)); _screen.pair(2, "SPEED", "%.1f m/s" % knots); _screen.pair(3, "POWER", "%d%%" % int(volts * 100.0), DevScreen.NORMAL if volts > 0.95 else DevScreen.C_RED); _screen.bar(4, 0, 14, volts); _screen.commit()
 
 func refresh(dt: float) -> void:
-	B.follow(_lamp, device, dt); _screen.step(dt); _depth.step(dt); _bar.step(dt)
+	if device == null: B.follow(_lamp, device, dt)
+	_screen.step(dt); _depth.step(dt); _bar.step(dt)
 	if device == null: return
 	var s := device.structure; var fwd := -s.xform.basis.z; var yaw := atan2(fwd.x, -fwd.z); var at := s.xform.origin
 	if not _primed: _primed = true; _yaw = yaw; _pos = at
 	var ease_ := 1.0 - exp(-4.0 * dt)
 	_turn = lerpf(_turn, clampf(angle_difference(_yaw, yaw) / maxf(dt, 0.001), -1.0, 1.0), ease_); _yaw = yaw
-	var v := (at - _pos) / maxf(dt, 0.001); _pos = at; _speed = lerpf(_speed, minf(v.length(), 20.0), ease_ * 0.6)
+	var v := (at - _pos) / maxf(dt, 0.001); _pos = at; _speed = lerpf(_speed, minf(v.length(), 20.0), ease_ * 0.6); var b := SubBody.of(s)
+	if b: _speed = absf(b.speed)
 	_yoke.rotation.z = -_turn * 1.1; _card.rotation.y = yaw + device.xform.basis.get_euler().y
 	_lever.rotation.x = lerpf(_lever.rotation.x, -clampf(v.dot(fwd) * 0.14, -0.6, 0.6), ease_ * 0.5)
-	var depth := maxf(0.0, -device.world_pos().y); _depth.value = depth / 1000.0; _bar.value = device.powered
-	_screen.lit = device.powered > 0.2; _wait -= dt
+	var depth := maxf(0.0, -device.world_pos().y); var up: bool = device.state.get("started", true); var going := b != null and b.starter.running()
+	var real := depth / 400.0
+	_depth.value = b.starter.needle(real) if going else (real if up else 0.0); _bar.value = b.starter.needle(device.powered) if going else (device.powered if up else 0.0)
+	_lamps(b, up, going, dt)
+	_screen.lit = device.powered > 0.2 and (up or going and b.starter.share() > 0.3); _wait -= dt
 	if _wait <= 0.0: _wait = 0.25; _print(depth, fposmod(rad_to_deg(yaw), 360.0), _speed, device.powered)
+
+## Power, hull, air, trim, drive, water: green when fine, amber when it wants looking at. Before the start one amber lamp asks for it.
+func _lamps(b: SubBody, up: bool, going: bool, dt: float) -> void:
+	if up or going: B.follow(_lamp, device, dt)
+	else: _lamp.set_state(DevKit.AMBER if device.powered > 0.2 else DevKit.OFF, true); _lamp.step(dt)
+	var lit := b.starter.lamps() if going else (6 if up and device.powered > 0.2 else 0)
+	for i in 6:
+		var l := _strip[i]; var good := true
+		if b and lit > i:
+			match i:
+				0: good = b.energy().charge > 0.15
+				1: good = minf(b.margin, b.margin_up) > 14.0
+				2: good = b._tanks.is_empty() or b._tanks.any(func(t: Device) -> bool: return t.call("can_blow"))
+				3: good = b.trim_angles().length() < 12.0
+				4: good = not b._engines.is_empty() and b._engines.all(func(e: RefCounted) -> bool: return e.dev.ready())
+				5: good = b.flood_kg < 500.0
+		l.set_state(DevKit.OFF if i >= lit else (DevKit.GREEN if good else DevKit.AMBER)); l.step(dt)
 
 func _make(k: MeshKit, d: MeshKit) -> void:
 	var side := Vector3(0, -90, 0)                       # outline drawn in (z, y)
@@ -58,6 +84,8 @@ func _make(k: MeshKit, d: MeshKit) -> void:
 	B.bolt_rect(d, Vector2(1.08, 0.25), 5, 2, Vector3(0, 1.16, -0.119), 0.007, "steel", Vector3(-8, 0, 0)); DevKit.frame(k, Vector2(0.31, 0.19), Vector3(0.09, 1.175, -0.115), Vector3(-8, 0, 0), 0.02, 0.016, "steel_dark")
 	B.plate(d, "DEPTH", Vector3(-0.47, 1.23, -0.12), 0.014, Vector3(-8, 0, 0)); B.plate(d, "BUS", Vector3(0.36, 1.095, -0.112), 0.012, Vector3(-8, 0, 0))
 	for i in 5: DevKit.toggle(d, Vector3(-0.51 + 0.02 * (i / 5) + 0.0, 1.07 + 0.0 * i, -0.105) + Vector3(0.028 * i, 0, 0), Vector3(-8, 0, 0), i != 2)
+	k.box(Vector3(0.94, 0.085, 0.05), Vector3(0, 1.330, -0.145), "paint_white", 0.012, Vector3(-8, 0, 0)); k.box(Vector3(0.96, 0.012, 0.056), Vector3(0, 1.370, -0.150), "paint_orange", 0.003, Vector3(-8, 0, 0))
+	for i in 6: B.text(d, ["POWER", "HULL", "AIR", "TRIM", "DRIVE", "DRY"][i], Vector3(-0.35 + 0.14 * i, 1.356, -0.1215), 0.014, Vector3(-8, 0, 0))
 	# desk: slope is 30 degrees back from flat
 	var o := k.xf; var o2 := d.xf; var desk := Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-60.1)), Vector3(0, 0.885, 0.1)); k.xf = o * desk; d.xf = o2 * desk
 	k.box(Vector3(1.06, 0.4, 0.012), Vector3(0, 0, 0.004), "paint_teal", 0.004)

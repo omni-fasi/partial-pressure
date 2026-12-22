@@ -41,7 +41,7 @@ func _starter() -> void:
 	T.near(room.partial(Defs.Gas.O2), 35.0, 0.5, "starter oxygen")
 	T.check(room.partial(Defs.Gas.N2) < 200.0 and room.partial(Defs.Gas.N2) > 150.0, "starter nitrogen below narcotic (%.0f kPa)" % room.partial(Defs.Gas.N2))
 	T.check(room.partial(Defs.Gas.HE) > 60.0, "the rest is helium (%.0f kPa)" % room.partial(Defs.Gas.HE))
-	T.check(s.devices.size() == 13, "13 machines (%d)" % s.devices.size())
+	T.check(s.devices.size() == 18, "13 machines and 5 keepsakes (%d)" % s.devices.size())
 	var unwired := []
 	for d: Device in s.devices.values():
 		for i in d.ports().size(): if (d.net(i) == null or d.net(i).lines.is_empty()) and not (d.def_id == "wall_monitor" and i == 1): unwired.append("%s:%d" % [d.def_id, i])
@@ -60,11 +60,10 @@ func _starter() -> void:
 		if d.def_id == "room_vent": vent = d
 	T.check(scrub.inventory().count("soda_lime") == Starter.LIME, "lime cartridges go in through the scrubber's own slots (%d)" % scrub.inventory().count("soda_lime"))
 	T.check(vent.settings.mode == "Hold oxygen" and is_equal_approx(float(vent.settings.o2_target), Starter.PP_O2) and vent.label == "Oxygen feed", "the oxygen feed holds %.0f kPa" % Starter.PP_O2)
-	var kit: Dictionary = Registry.device("turbine_small").get("cost", {})
-	var have := {}
-	for id: String in kit: have[id] = locker.inventory().count(id)
+	var kit := Assembly.frame_cost("turbine_small")
 	var spare := locker.inventory().count("copper_wire") - int(kit.get("copper_wire", 0))
-	T.check(locker.inventory().has_all(kit) and spare >= 12, "the locker pays for a turbine and %d m of cable %s" % [spare, str(have)])
+	T.check(locker.inventory().has_all(kit) and spare >= 12, "the locker pays for a turbine frame and %d m of cable" % spare)
+	T.check(locker.inventory().count("part_rotor") == 1 and locker.inventory().count("part_motor") == 1, "and holds its rotor and motor")
 	var j0: float = bat.state.charge; var o2_0 := tank.net(0).pressure(); var p0 := room.pressure()
 	# a diver living in the room for 25 minutes, the real metabolism of light work: oxygen in, CO2 out
 	var o2_rate := Physiology.REST_O2 * Physiology.met(0.2); var co2_rate := o2_rate * Physiology.RQ
@@ -311,9 +310,20 @@ func _story(fw: FakeWorld) -> void:
 	Events.device_used.emit(feed); st.facts["helmet"] = true; st._advance()
 	T.check(st.current.id == "dive", "opening the feed and the helmet: then the dive (%s)" % st.current.id)
 	st.facts["ore"] = true; st.facts["crafted_steel_plate"] = true; st.facts["dived"] = true; st._advance()
-	T.check(st.current.id == "turbine", "ore and smelting done early count at once (%s)" % st.current.id)
-	Sim.base.add_device("turbine_small", Transform3D(Basis.IDENTITY, Vector3(8, 0, 8))); st._advance()
-	T.check(st.current.id == "wire", "a real turbine is noticed (%s)" % st.current.id)
+	T.check(st.current.id == "stow", "ore and smelting done early count at once (%s)" % st.current.id)
+	Events.stowed.emit(3, 1); st._advance()
+	T.check(st.current.id == "frame" and str(st.current.text).contains("frame"), "put away: then the turbine frame (%s)" % st.current.id)
+	var turbine: Device = Sim.base.add_device("turbine_small", Transform3D(Basis.IDENTITY, Vector3(8, 0, 8))); Assembly.begin(turbine); st._advance()
+	T.check(st.current.id == "fit" and st.current.progress == 0.0 and st.current.goal == 2.0, "a frame stands: then fit it (%s %.0f/%.0f)" % [st.current.id, st.current.progress, st.current.goal])
+	T.check(str(st.current.text).contains("locker 04"), "it says where the parts are: " + str(st.current.text))
+	Assembly.fit(turbine, "part_rotor"); st._advance()
+	T.check(st.current.id == "fit" and st.current.progress == 1.0 and str(st.current.text).contains("motor"), "one in, one to go: " + str(st.current.text))
+	Assembly.fit(turbine, "part_motor"); st._advance()
+	T.check(st.current.id == "spin" and str(st.current.text).contains("welder"), "both in: then the weld (%s)" % st.current.id)
+	Assembly.weld(turbine, 1.0); st._advance()
+	T.check(st.current.id == "wire" and st.done.has("spin") and st._said.has("spin"), "welded: the blades turn, wire it (%s)" % st.current.id)
+	_old_save(st)
+	_boat_steps(st)
 	# a room built against the lander is found by looking at the rooms
 	for c in [Vector3i(0, 1, 1), Vector3i(1, 1, 1)]:
 		for d in Structure.DIRS:
@@ -330,6 +340,7 @@ func _story(fw: FakeWorld) -> void:
 	Sim.time = 0.0
 	# skipping the lessons goes straight to the first exploration
 	st.skip_tutorial(false)
+	T.check(not st.done.has("salvage"), "salvage is no lesson")
 	T.check(st._lessons_left() == 0 and st.done.has("logs") and st.done.has("junction"), "skipping the lessons; the letter and the closed breaker count")
 	T.check(st.done.has("journal") and st.done.has("reel"), "the journal and reel lessons are lessons too")
 	T.check(st.chapter == 2 and st.chapter_title() == "Look around" and st.current.id == "sink", "chapter 2 opens on the Sink (%d %s)" % [st.chapter, st.current.get("id")])
@@ -456,6 +467,36 @@ func _missing_systems(fw: FakeWorld) -> void:
 	fw.sys.erase("story"); st0.queue_free()
 	await get_tree().process_frame
 
+## A save from before the assemblies: "turbine" and "sub" count as all the steps they became.
+func _old_save(st: Node) -> void:
+	var was := {}; st._save(was)
+	var old := (was.story as Dictionary).duplicate(true); old.erase("v")
+	old.done = {"gauge": true, "turbine": true, "sub": true, "tape": true}
+	st._load({"story": old})
+	for id: String in ["stow", "frame", "fit", "spin", "hull", "drive", "start", "trial", "salvage"]: T.check(st.done.has(id), "old save: %s counts as done" % id)
+	st._load(was)
+	T.check(not st.done.has("hull"), "a new save keeps its own list")
+
+## Hull, drive, first start and trial, read off a boat put together in the simulation.
+func _boat_steps(st: Node) -> void:
+	var o := _ids(st)
+	T.check(not (o.hull.check as Callable).call(), "no boat yet")
+	var boat := Sim.add_structure("sub", "Test boat", Transform3D(Basis.IDENTITY, Vector3(40, -20, 40)))
+	for d in Structure.DIRS: boat.set_panel(Structure.face_key(Vector3i.ZERO, d), "hull")
+	T.check((o.hull.check as Callable).call(), "a hull in the yard")
+	var drive: Device = boat.add_device("thruster", Transform3D(Basis.IDENTITY, Vector3(1.25, 1.25, 2.6))); Assembly.begin(drive)
+	Assembly.fit(drive, "part_motor")
+	T.check(not (o.drive.check as Callable).call() and (o.drive.count as Callable).call() == [1, 3], "a thruster frame is not a drive yet")
+	Assembly.finish(drive)
+	T.check((o.drive.check as Callable).call(), "a finished thruster is")
+	T.check(str((o.start.text as Callable).call()).contains("helm"), "no helm: it says so")
+	boat.add_device("helm", Transform3D(Basis.IDENTITY, Vector3(1.25, 0, 1.25)))
+	T.check(not (o.start.check as Callable).call(), "not started")
+	Events.boat_started.emit(boat, true); Events.trial_done.emit(boat, {})
+	T.check((o.start.check as Callable).call() and (o.trial.check as Callable).call(), "started and tried")
+	Sim.remove_structure(boat)
+	st.facts.erase("started"); st.facts.erase("trial")
+
 ## The end stays reachable with the new locks: a titanium boat and heliox need no plans; composite needs Haldane's.
 func _reachable() -> void:
 	var was := Game.known; Game.known = {}
@@ -531,8 +572,14 @@ func _in_game() -> void:
 		var pois := Game.sys("pois")
 		if pois and pois.has_method("holding"):
 			for bp: String in st.NEAR_PLANS + st.DEEPER_PLANS: T.check(pois.holding(bp) != "", "a real wreck holds %s" % bp)
-			for id: String in ["sink", "diver", "bench"]: st.done[id] = true
+			for id: String in ["sink", "diver"]: st.done[id] = true
 			st._advance()
+			T.check(st.current.get("id") == "salvage" and st.current.get("pos") is Vector3 and str(st.current.text).contains("m down"), "the salvage step marks a real part: %s" % str(st.current.get("text")))
+			var part: Dictionary = st._nearest_part()
+			T.check(not part.is_empty() and -part.pos.y < 60.0 and pool.distance_to(part.pos) < 600.0, "the nearest pocket part is within a shelf swim (%s)" % str(part))
+			p.get("inventory").add(str(part.item), 1); st._advance()
+			T.check(st.done.has("salvage"), "carried home it counts")
+			st.done["bench"] = true; st._advance()
 			T.check(st.current.get("id") == "tape" and st.current.get("pos") is Vector3 and str(st.current.text).contains("bearing"), "the tape step points at a real wreck: %s" % str(st.current.get("text")))
 	Events.radio.disconnect(hear)
 	g.queue_free()

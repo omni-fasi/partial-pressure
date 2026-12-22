@@ -1,24 +1,45 @@
 class_name UITheme
 extends RefCounted
-## Look: a 1970s saturation-diving control room. Dark slate-green enamel panels, engraved off-white labels, safety orange for
-## "you can act here", amber = caution, red = danger. Numbers are B612 Mono (an aircraft cockpit face). No glow, no holograms.
-const BG := Color("0c1718")            ## window body
-const BG_2 := Color("142425")          ## raised blocks, slots
-const BG_3 := Color("1d3233")          ## hover
-const LINE := Color("35504f")
-const TEXT := Color("e6e3d6")
-const DIM := Color("93a5a0")
+## Look: the panels on the lander's wall. Two surfaces, and every colour belongs to one of them:
+##   enamel (windows)  cream sheet, dark ink, orange trim, raised keys:  FACE FACE_2 FACE_3 SEAM INK INK_DIM INK_OK INK_WARN INK_BAD
+##   bakelite (HUD, screens, slots)  near-black, cream lettering:        BG BG_2 BG_3 LINE TEXT DIM OK WARN BAD
+## Orange = you can act here. Green runs, amber waits, red stopped. How to use it all: docs/round4/UI_KIT.md
+const FACE := Color("e8dfc8")          ## enamel
+const FACE_2 := Color("ddd2b7")        ## a sheet or field set into it
+const FACE_3 := Color("f6f0df")        ## under the mouse, or chosen
+const SEAM := Color("9d947a")
+const INK := Color("1a1b18")
+const INK_DIM := Color("403d32")
+const INK_OK := Color("14462a")
+const INK_WARN := Color("5a3500")
+const INK_BAD := Color("7a1107")
+const INK_ACTION := Color("8a3204")    ## orange lettering
+const BG := Color("141716")            ## bakelite
+const BG_2 := Color("1f2322")
+const BG_3 := Color("2f3532")
+const LINE := Color("515a54")
+const TEXT := Color("efe7d2")
+const DIM := Color("b3b09c")
 const ACCENT := Color("f2762e")
-const OK := Color("7fc98f")
-const WARN := Color("f0b63a")
-const BAD := Color("ef5040")
-const PLATE := Color(0.031, 0.070, 0.074, 0.80)      ## behind HUD text, so it reads over sand and over black water
-const PLATE_LINE := Color(0.33, 0.47, 0.46, 0.34)
+const OK := Color("76d694")
+const WARN := Color("f4b93a")
+const BAD := Color("ff6a55")
+const TUBE_BG := Color("06130c")       ## the green screens
+const TUBE := Color("6df59b")
+const TUBE_DIM := Color("45b872")
+const BRASS := Color("c39a45")
+const PLATE := Color(0.055, 0.062, 0.058, 0.88)      ## behind HUD text, so it reads over sand and over black water
+const PLATE_LINE := Color(0.62, 0.60, 0.50, 0.30)
+const AUTO := Color(0, 0, 0, 0)        ## label colour: whatever the surface it stands on uses
+const SMALLEST := 18                   ## no text below this, whatever is asked for
 ## Line and port colours, the same hues as the pipes and cables in the world.
 const NET_COLORS := {"power": Color("eab13c"), "gas": Color("6ea6ee"), "water": Color("3fbfae"), "data": Color("b9bfc4")}
+const Bevel := preload("res://ui/widgets/bevel.gd")
 const F := "res://assets/fonts/"
 const FONTS := {"body": "B612-Regular.ttf", "bold": "B612-Bold.ttf", "mono": "B612-Regular.ttf", "mono_bold": "B612-Bold.ttf", "code": "B612Mono-Regular.ttf", "code_bold": "B612Mono-Bold.ttf", "head": "BarlowCondensed-SemiBold.ttf", "label": "BarlowCondensed-Medium.ttf"}
-static var _t: Theme
+static var _dark: Theme
+static var _light: Theme
+static var _tube: Theme
 static var _fonts := {}
 static var _boxes := {}
 
@@ -34,109 +55,158 @@ static func box2(bg: Color, border: Color, width: int, side: float, top: float, 
 	return s
 ## 0 fine, 1 caution, 2 danger.
 static func level_color(level: int, fine := TEXT) -> Color: return BAD if level >= 2 else (WARN if level == 1 else fine)
+## The same on enamel, where the bright colours cannot be read.
+static func ink_level(level: int, fine := INK) -> Color: return INK_BAD if level >= 2 else (INK_WARN if level == 1 else fine)
 
+## Dark surfaces: HUD, main menu, anything over the view.
 static func theme() -> Theme:
-	if _t: return _t
-	_t = Theme.new(); _t.default_font = font("body"); _t.default_font_size = 17
-	for c in ["Label", "Button", "CheckButton", "CheckBox", "OptionButton", "LineEdit", "TextEdit", "RichTextLabel"]: _t.set_color("font_color", c, TEXT)
-	_t.set_color("default_color", "RichTextLabel", TEXT)
-	for k in ["bold_font", "mono_font"]: _t.set_font(k, "RichTextLabel", font("bold" if k == "bold_font" else "code"))
-	for k in ["normal_font_size", "bold_font_size", "mono_font_size"]: _t.set_font_size(k, "RichTextLabel", 17)
-	_t.set_stylebox("panel", "PanelContainer", box(BG, LINE, 1, 4, 14))
+	if _dark == null: _dark = _make(false)
+	return _dark
+## Enamel: every UIWindow.
+static func enamel() -> Theme:
+	if _light == null: _light = _make(true)
+	return _light
+## Green screens set into a panel: the dark theme with green lettering.
+static func tube() -> Theme:
+	if _tube == null:
+		_tube = theme().duplicate() as Theme; _tube.set_color("font_color", "Label", TUBE); _tube.set_color("default_color", "RichTextLabel", TUBE); _tube.set_default_font(font("mono"))
+	return _tube
+
+const CAP := Color("f3ecd9")           ## a key cap, a little lighter than the panel
+const WELL := Color("1a1e1c")          ## the inside of a field or a slot
+static func key_box(face := CAP, down := false, ring := Color.TRANSPARENT, side := 14.0, top := 8.0) -> StyleBox:
+	var b := Bevel.make(Bevel.KEY, face, side, top); b.down = down; b.ring = ring
+	b.content_margin_top = top + (1.0 if down else -1.0); b.content_margin_bottom = top + (0.0 if down else 2.0)
+	return b
+static func well_box(face := WELL, side := 10.0, top := 8.0, ring := Color.TRANSPARENT) -> StyleBox:
+	var b := Bevel.make(Bevel.WELL, face, side, top, 4); b.ring = ring
+	return b
+## The line of a list: `on` chosen, `hot` under the mouse. Shared so that every list looks alike.
+static func row_box(on: bool, hot: bool, side := 10.0, top := 5.0) -> StyleBox:
+	var k := "row%d%d%d%d" % [int(on), int(hot), side, top]
+	if not _boxes.has(k):
+		var s := box2(FACE_3 if on else (Color(FACE_3, 0.6) if hot else Color(FACE_3, 0.0)), ACCENT, 0, side, top, 4)
+		if on: s.border_width_left = 6
+		_boxes[k] = s
+	return _boxes[k]
+
+static func _make(light: bool) -> Theme:
+	var t := Theme.new(); var ink := INK if light else TEXT; var soft := INK_DIM if light else DIM; var none := StyleBoxEmpty.new()
+	t.default_font = font("body"); t.default_font_size = SMALLEST
+	for c in ["Label", "CheckButton", "CheckBox"]: t.set_color("font_color", c, ink)
+	t.set_color("default_color", "RichTextLabel", ink)
+	for k in ["bold_font", "mono_font"]: t.set_font(k, "RichTextLabel", font("bold" if k == "bold_font" else "code"))
+	for k in ["normal_font_size", "bold_font_size", "mono_font_size"]: t.set_font_size(k, "RichTextLabel", SMALLEST)
+	t.set_stylebox("panel", "PanelContainer", block_box(14.0, FACE_2) if light else plate())
+	# raised keys, the same on both surfaces
 	for c in ["Button", "OptionButton"]:
-		_t.set_stylebox("normal", c, box2(BG_2, LINE, 1, 13, 8)); _t.set_stylebox("hover", c, box2(BG_3, ACCENT, 1, 13, 8))
-		_t.set_stylebox("pressed", c, box2(ACCENT, ACCENT, 1, 13, 8)); _t.set_stylebox("focus", c, box2(Color.TRANSPARENT, ACCENT, 2, 13, 8))
-		_t.set_stylebox("hover_pressed", c, box2(ACCENT.lightened(0.12), ACCENT, 1, 13, 8))
-		_t.set_stylebox("disabled", c, box2(BG, LINE.darkened(0.3), 1, 13, 8)); _t.set_color("font_disabled_color", c, DIM.darkened(0.25))
-		_t.set_color("font_pressed_color", c, BG); _t.set_color("font_hover_pressed_color", c, BG); _t.set_color("font_hover_color", c, Color.WHITE); _t.set_color("font_focus_color", c, TEXT)
+		t.set_stylebox("normal", c, key_box()); t.set_stylebox("hover", c, key_box(Color("fffaf0"), false, ACCENT)); t.set_stylebox("pressed", c, key_box(ACCENT, true)); t.set_stylebox("hover_pressed", c, key_box(ACCENT.lightened(0.12), true))
+		t.set_stylebox("disabled", c, box2(Color(SEAM, 0.28), Color(SEAM, 0.8 if light else 0.4), 1, 14, 8, 5)); t.set_stylebox("focus", c, _ring(5))
+		for k in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]: t.set_color(k, c, INK)
+		t.set_color("font_disabled_color", c, INK_DIM if light else DIM)
+	t.set_icon("arrow", "OptionButton", pic("arrow")); t.set_constant("arrow_margin", "OptionButton", 12)
+	# a key without a cap: links and small extras
+	t.set_type_variation("QuietButton", "Button")
+	t.set_stylebox("normal", "QuietButton", box2(Color.TRANSPARENT, Color.TRANSPARENT, 0, 10, 6, 5)); t.set_stylebox("hover", "QuietButton", box2(Color(FACE_3 if light else BG_3, 0.9), Color.TRANSPARENT, 0, 10, 6, 5)); t.set_stylebox("pressed", "QuietButton", box2(Color(FACE_3 if light else BG_3, 0.9), Color.TRANSPARENT, 0, 10, 6, 5)); t.set_stylebox("disabled", "QuietButton", box2(Color.TRANSPARENT, Color.TRANSPARENT, 0, 10, 6, 5))
+	for k in ["font_color", "font_disabled_color", "font_focus_color"]: t.set_color(k, "QuietButton", soft)
+	for k in ["font_hover_color", "font_pressed_color", "font_hover_pressed_color"]: t.set_color(k, "QuietButton", ink)
+	# fields are little screens
 	for c in ["LineEdit", "TextEdit"]:
-		_t.set_stylebox("normal", c, box(BG_2, LINE, 1, 3, 8)); _t.set_stylebox("focus", c, box(Color.TRANSPARENT, ACCENT, 1, 3, 8))
-		_t.set_color("caret_color", c, ACCENT); _t.set_color("selection_color", c, Color(ACCENT, 0.4)); _t.set_color("font_placeholder_color", c, DIM.darkened(0.15))
-	_t.set_font("font", "TextEdit", font("code"))
-	_t.set_stylebox("read_only", "LineEdit", box(BG, LINE.darkened(0.3), 1, 3, 8))
-	_t.set_stylebox("background", "ProgressBar", box(BG_2, LINE, 1, 2, 0)); _t.set_stylebox("fill", "ProgressBar", box(ACCENT, ACCENT, 0, 2, 0))
-	_t.set_stylebox("panel", "TooltipPanel", box2(BG, LINE.lightened(0.15), 1, 12, 9)); _t.set_font_size("font_size", "TooltipLabel", 16); _t.set_color("font_color", "TooltipLabel", TEXT)
-	_t.set_stylebox("panel", "PopupMenu", box(BG_2, LINE.lightened(0.15), 1, 3, 6)); _t.set_stylebox("hover", "PopupMenu", box(ACCENT, ACCENT, 0, 2, 4))
-	_t.set_color("font_color", "PopupMenu", TEXT); _t.set_color("font_hover_color", "PopupMenu", BG); _t.set_constant("v_separation", "PopupMenu", 10)
-	_t.set_stylebox("panel", "PopupPanel", box(BG_2, LINE.lightened(0.15), 1, 3, 10))
-	# sliders, scroll bars, switches
-	var track := box(BG_2, LINE, 1, 3, 0); track.content_margin_top = 4; track.content_margin_bottom = 4
-	var fill := box(ACCENT.darkened(0.25), ACCENT.darkened(0.25), 0, 3, 0); fill.content_margin_top = 4; fill.content_margin_bottom = 4
-	_t.set_stylebox("slider", "HSlider", track); _t.set_stylebox("grabber_area", "HSlider", fill); _t.set_stylebox("grabber_area_highlight", "HSlider", fill)
-	_t.set_icon("grabber", "HSlider", _pic("knob")); _t.set_icon("grabber_highlight", "HSlider", _pic("knob_hot")); _t.set_icon("grabber_disabled", "HSlider", _pic("knob_off"))
+		t.set_stylebox("normal", c, well_box(TUBE_BG)); t.set_stylebox("focus", c, _ring(4)); t.set_color("font_color", c, TUBE); t.set_color("font_placeholder_color", c, TUBE_DIM); t.set_color("caret_color", c, ACCENT); t.set_color("selection_color", c, Color(ACCENT, 0.45))
+		t.set_color("font_selected_color", c, Color.WHITE)
+	t.set_color("font_uneditable_color", "LineEdit", TUBE_DIM); t.set_color("clear_button_color", "LineEdit", TUBE); t.set_color("clear_button_color_pressed", "LineEdit", ACCENT)
+	t.set_font("font", "TextEdit", font("code")); t.set_stylebox("read_only", "LineEdit", well_box(TUBE_BG))
+	t.set_stylebox("background", "ProgressBar", well_box(WELL, 0, 0)); t.set_stylebox("fill", "ProgressBar", box(ACCENT, Color(0, 0, 0, 0.6), 1, 4, 0)); t.set_color("font_color", "ProgressBar", TEXT)
+	t.set_stylebox("panel", "TooltipPanel", box2(Color(BG, 0.97), LINE, 1, 13, 9, 5)); t.set_font_size("font_size", "TooltipLabel", SMALLEST); t.set_color("font_color", "TooltipLabel", TEXT)
+	t.set_stylebox("panel", "PopupMenu", box(BG, LINE, 1, 5, 7)); t.set_stylebox("hover", "PopupMenu", box(ACCENT, ACCENT, 0, 4, 4)); t.set_color("font_color", "PopupMenu", TEXT); t.set_color("font_hover_color", "PopupMenu", INK); t.set_constant("v_separation", "PopupMenu", 10)
+	t.set_stylebox("panel", "PopupPanel", box(BG, LINE, 1, 5, 10))
+	# a fader in its groove
+	var track := well_box(WELL, 0, 5); var fill := box(ACCENT, Color(0, 0, 0, 0.6), 1, 4, 0); fill.content_margin_top = 5; fill.content_margin_bottom = 5
+	t.set_stylebox("slider", "HSlider", track); t.set_stylebox("grabber_area", "HSlider", fill); t.set_stylebox("grabber_area_highlight", "HSlider", fill)
+	t.set_icon("grabber", "HSlider", pic("fader")); t.set_icon("grabber_highlight", "HSlider", pic("fader_hot")); t.set_icon("grabber_disabled", "HSlider", pic("fader"))
 	for c in ["VScrollBar", "HScrollBar"]:
-		_t.set_stylebox("scroll", c, box(Color(BG_2, 0.7), Color.TRANSPARENT, 0, 4, 4)); _t.set_stylebox("scroll_focus", c, box(Color(BG_2, 0.7), Color.TRANSPARENT, 0, 4, 4))
-		_t.set_stylebox("grabber", c, box(LINE, Color.TRANSPARENT, 0, 4, 4)); _t.set_stylebox("grabber_highlight", c, box(LINE.lightened(0.2), Color.TRANSPARENT, 0, 4, 4)); _t.set_stylebox("grabber_pressed", c, box(ACCENT, Color.TRANSPARENT, 0, 4, 4))
+		for k in ["scroll", "scroll_focus"]: t.set_stylebox(k, c, box(Color(0, 0, 0, 0.16 if light else 0.4), Color.TRANSPARENT, 0, 6, 6))
+		t.set_stylebox("grabber", c, box(Color("5f5a49") if light else LINE, Color.TRANSPARENT, 0, 6, 6)); t.set_stylebox("grabber_highlight", c, box(INK_DIM if light else DIM, Color.TRANSPARENT, 0, 6, 6)); t.set_stylebox("grabber_pressed", c, box(ACCENT, Color.TRANSPARENT, 0, 6, 6))
 	for c in ["CheckButton", "CheckBox"]:
 		var sw := "switch" if c == "CheckButton" else "tick"
-		_t.set_icon("checked", c, _pic(sw + "_on")); _t.set_icon("unchecked", c, _pic(sw + "_off")); _t.set_icon("checked_disabled", c, _pic(sw + "_on")); _t.set_icon("unchecked_disabled", c, _pic(sw + "_off"))
-		for st in ["normal", "pressed", "hover", "hover_pressed", "disabled"]: _t.set_stylebox(st, c, box2(Color(BG_3, 0.6) if st.begins_with("hover") else Color.TRANSPARENT, Color.TRANSPARENT, 0, 6, 5))
-		_t.set_stylebox("focus", c, box2(Color.TRANSPARENT, ACCENT, 2, 6, 5)); _t.set_color("font_pressed_color", c, TEXT); _t.set_color("font_hover_color", c, Color.WHITE); _t.set_color("font_hover_pressed_color", c, Color.WHITE)
-		_t.set_constant("h_separation", c, 12)
-	# tabs, lists
+		for k in ["checked", "unchecked"]: t.set_icon(k, c, pic(sw + ("_on" if k == "checked" else "_off"))); t.set_icon(k + "_disabled", c, pic(sw + ("_on" if k == "checked" else "_off")))
+		for st in ["normal", "pressed", "hover", "hover_pressed", "disabled"]: t.set_stylebox(st, c, box2(Color(FACE_3 if light else BG_3, 0.8 if st.begins_with("hover") else 0.0), Color.TRANSPARENT, 0, 6, 4, 5))
+		t.set_stylebox("focus", c, _ring(5)); t.set_constant("h_separation", c, 12); t.set_color("font_disabled_color", c, soft)
+		for k in ["font_pressed_color", "font_hover_color", "font_hover_pressed_color", "font_focus_color"]: t.set_color(k, c, ink)
+	t.set_type_variation("BigSwitch", "CheckButton")
+	for k in ["checked", "unchecked"]: t.set_icon(k, "BigSwitch", pic("lever_on" if k == "checked" else "lever_off")); t.set_icon(k + "_disabled", "BigSwitch", pic("lever_off"))
+	t.set_font("font", "BigSwitch", font("head")); t.set_font_size("font_size", "BigSwitch", 26)
 	for c in ["TabBar", "TabContainer"]:
-		_t.set_stylebox("tab_selected", c, box2(BG_3, ACCENT, 0, 16, 9)); _t.set_stylebox("tab_unselected", c, box2(BG, LINE, 0, 16, 9)); _t.set_stylebox("tab_hovered", c, box2(BG_2, LINE, 0, 16, 9)); _t.set_stylebox("tab_focus", c, box2(Color.TRANSPARENT, ACCENT, 2, 16, 9))
-		_t.set_color("font_selected_color", c, TEXT); _t.set_color("font_unselected_color", c, DIM); _t.set_color("font_hovered_color", c, TEXT)
-	_t.set_stylebox("panel", "TabContainer", box(BG, LINE, 1, 3, 12))
+		t.set_stylebox("tab_selected", c, key_box(ACCENT, true)); t.set_stylebox("tab_unselected", c, key_box()); t.set_stylebox("tab_hovered", c, key_box(Color("fffaf0"), false, ACCENT)); t.set_stylebox("tab_focus", c, _ring(5))
+		for k in ["font_selected_color", "font_unselected_color", "font_hovered_color"]: t.set_color(k, c, INK)
+	t.set_stylebox("panel", "TabContainer", none)
 	for c in ["ItemList", "Tree"]:
-		_t.set_stylebox("panel", c, box(BG_2, LINE, 1, 3, 6)); _t.set_stylebox("focus", c, box(Color.TRANSPARENT, ACCENT, 1, 3, 6)); _t.set_color("font_color", c, TEXT); _t.set_color("font_selected_color", c, BG); _t.set_color("font_hovered_color", c, Color.WHITE)
-		for k in ["selected", "selected_focus"]: _t.set_stylebox(k, c, box(ACCENT, ACCENT, 0, 2, 4))
-		_t.set_stylebox("hovered", c, box(BG_3, BG_3, 0, 2, 4))
-	var rule_box := StyleBoxLine.new(); rule_box.color = Color(LINE, 0.7); rule_box.thickness = 1
+		t.set_stylebox("panel", c, well_box(WELL)); t.set_stylebox("focus", c, _ring(4)); t.set_color("font_color", c, TEXT); t.set_color("font_selected_color", c, INK); t.set_color("font_hovered_color", c, Color.WHITE)
+		for k in ["selected", "selected_focus"]: t.set_stylebox(k, c, box(ACCENT, ACCENT, 0, 3, 4))
+		t.set_stylebox("hovered", c, box(BG_3, BG_3, 0, 3, 4))
+	var rule_box := StyleBoxLine.new(); rule_box.color = Color(SEAM if light else LINE, 0.9); rule_box.thickness = 2
 	var vrule := rule_box.duplicate() as StyleBoxLine; vrule.vertical = true
-	_t.set_stylebox("separator", "HSeparator", rule_box); _t.set_stylebox("separator", "VSeparator", vrule); _t.set_constant("separation", "HSeparator", 9); _t.set_constant("separation", "VSeparator", 9)
-	return _t
+	t.set_stylebox("separator", "HSeparator", rule_box); t.set_stylebox("separator", "VSeparator", vrule); t.set_constant("separation", "HSeparator", 9); t.set_constant("separation", "VSeparator", 9)
+	return t
+static func _ring(radius: int) -> StyleBoxFlat:
+	var s := box2(Color.TRANSPARENT, ACCENT, 3, 14, 8, radius + 1); s.set_expand_margin_all(2.0)
+	return s
 
-## Small pictures for controls that need a texture, drawn from distance fields at twice their size.
-static func _pic(id: String) -> ImageTexture:
-	match id:
-		"knob": return _plot(22, 22, func(p: Vector2) -> Color: return _knob(p, TEXT))
-		"knob_hot": return _plot(22, 22, func(p: Vector2) -> Color: return _knob(p, Color.WHITE))
-		"knob_off": return _plot(22, 22, func(p: Vector2) -> Color: return _knob(p, DIM.darkened(0.3)))
-		"switch_on": return _plot(46, 24, func(p: Vector2) -> Color: return _switch(p, true))
-		"switch_off": return _plot(46, 24, func(p: Vector2) -> Color: return _switch(p, false))
-		"tick_on": return _plot(22, 22, func(p: Vector2) -> Color: return _tick(p, true))
-	return _plot(22, 22, func(p: Vector2) -> Color: return _tick(p, false))
-static func _plot(w: int, h: int, f: Callable) -> ImageTexture:
-	var img := Image.create_empty(w * 2, h * 2, false, Image.FORMAT_RGBA8)
-	for y in h * 2: for x in w * 2: img.set_pixel(x, y, f.call(Vector2(x + 0.5, y + 0.5) * 0.5))
-	img.resize(w, h, Image.INTERPOLATE_LANCZOS)
-	return ImageTexture.create_from_image(img)
-static func _round(p: Vector2, c: Vector2, half: Vector2, r: float) -> float:
-	var q := (p - c).abs() - half + Vector2(r, r)
-	return q.max(Vector2.ZERO).length() + minf(maxf(q.x, q.y), 0.0) - r
-static func _ink(c: Color, d: float) -> Color: return Color(c, c.a * clampf(0.5 - d * 1.6, 0.0, 1.0))
-static func _knob(p: Vector2, c: Color) -> Color:
-	var d := _round(p, Vector2(11, 11), Vector2(6.5, 10), 2.5)
-	return _ink(BG if absf(p.x - 11.0) < 0.9 and absf(p.y - 11.0) < 5.0 else c, d)
-static func _switch(p: Vector2, on: bool) -> Color:
-	var out := _round(p, Vector2(23, 12), Vector2(22, 11), 4.0); var k := _round(p, Vector2(33 if on else 13, 12), Vector2(9, 8), 2.5)
-	if k < 0.0: return TEXT if on else DIM
-	return _ink(ACCENT if on else (LINE if out > -1.6 else BG_2), out)
-static func _tick(p: Vector2, on: bool) -> Color:
-	var d := _round(p, Vector2(11, 11), Vector2(10, 10), 3.0)
-	if on: return _ink(TEXT if _round(p, Vector2(11, 11), Vector2(5, 5), 1.5) < 0.0 else ACCENT, d)
-	return _ink(LINE if d > -1.6 else BG_2, d)
+## Pictures for controls that need a texture. Vector, so they follow the window's scale.
+const _PICS := {
+	"arrow": [16, 16, "<path d='M3 5 L8 11 L13 5' fill='none' stroke='#1a1b18' stroke-width='2.6' stroke-linecap='round'/>"],
+	"fader": [24, 32, "<rect x='1' y='2' width='22' height='29' rx='4' fill='#000' opacity='.4'/><rect x='1' y='1' width='22' height='28' rx='4' fill='#0f1110'/><rect x='2.5' y='2.5' width='19' height='23' rx='3' fill='#3a3f3c'/><path d='M4 7H20M4 10H20M4 18H20M4 21H20' stroke='#1a1d1b' stroke-width='1.6'/><rect x='3' y='12.6' width='18' height='3' fill='#f3ecd9'/>"],
+	"fader_hot": [24, 32, "<rect x='1' y='2' width='22' height='29' rx='4' fill='#000' opacity='.4'/><rect x='1' y='1' width='22' height='28' rx='4' fill='#f2762e'/><rect x='2.5' y='2.5' width='19' height='23' rx='3' fill='#4a504c'/><path d='M4 7H20M4 10H20M4 18H20M4 21H20' stroke='#1a1d1b' stroke-width='1.6'/><rect x='3' y='12.6' width='18' height='3' fill='#f2762e'/>"],
+	"tick_on": [28, 28, "<rect x='1' y='1' width='26' height='26' rx='5' fill='#2b2820'/><rect x='2.5' y='2.5' width='23' height='23' rx='4' fill='#1a1e1c'/><path d='M7 14.5 L12 20 L21 8' fill='none' stroke='#f2762e' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/>"],
+	"tick_off": [28, 28, "<rect x='1' y='1' width='26' height='26' rx='5' fill='#2b2820'/><rect x='2.5' y='2.5' width='23' height='23' rx='4' fill='#1a1e1c'/>"],
+}
+static func pic(id: String) -> Texture2D:
+	if _boxes.has("pic_" + id): return _boxes["pic_" + id]
+	var p: Array = _PICS[id] if _PICS.has(id) else (_switch(id.ends_with("on")) if id.begins_with("switch") else _lever(id.ends_with("on")))
+	var svg := "<svg xmlns='http://www.w3.org/2000/svg' width='%d' height='%d' viewBox='0 0 %d %d'>%s</svg>" % [p[0], p[1], p[0], p[1], p[2]]
+	_boxes["pic_" + id] = DPITexture.create_from_string(svg)
+	return _boxes["pic_" + id]
+## A slide switch: orange shows when it is on.
+static func _switch(on: bool) -> Array:
+	var x := 31 if on else 3
+	return [58, 30, "<rect x='0' y='0' width='58' height='30' rx='6' fill='#2b2820'/><rect x='1.5' y='1.5' width='55' height='27' rx='5' fill='%s'/><rect x='1.5' y='1.5' width='55' height='5' rx='3' fill='#000' opacity='.35'/><rect x='%d' y='3' width='24' height='25' rx='4' fill='#6b6554'/><rect x='%d' y='3' width='24' height='22' rx='4' fill='#fffaf0'/><rect x='%d' y='4.5' width='24' height='20.5' rx='3.5' fill='#ded5bd'/><path d='M%d 9V20M%d 9V20M%d 9V20' stroke='#8d8570' stroke-width='2'/>" % ["#f2762e" if on else "#1a1e1c", x, x, x, x + 7, x + 12, x + 17]]
+## The main switch of a machine: a steel lever in a black plate, thrown up when on.
+static func _lever(on: bool) -> Array:
+	var tip := "<path d='M27.5 34 L24 12 Q32 5 40 12 L36.5 34 Z' fill='#8b9091'/><path d='M29.5 32 L27 13 Q30 10 32 10 L32 33 Z' fill='#e9ecea'/><ellipse cx='32' cy='11' rx='9' ry='6.5' fill='#c9cecc'/><ellipse cx='31' cy='9.6' rx='6' ry='3.6' fill='#ffffff'/>" if on else "<path d='M27.5 38 L24 60 Q32 67 40 60 L36.5 38 Z' fill='#6f7475'/><path d='M29.5 40 L27 59 Q30 62 32 62 L32 39 Z' fill='#c5c9c7'/><ellipse cx='32' cy='61' rx='9' ry='6.5' fill='#a9aeac'/><ellipse cx='31' cy='59.8' rx='6' ry='3.6' fill='#e3e6e4'/>"
+	return [64, 72, "<rect x='1' y='2' width='62' height='69' rx='8' fill='#000' opacity='.3'/><rect x='1' y='1' width='62' height='69' rx='8' fill='#0e100f'/><rect x='2.5' y='2.5' width='59' height='65' rx='7' fill='#2a2e2c'/><rect x='6' y='6' width='52' height='4' rx='2' fill='%s'/><circle cx='32' cy='36' r='15' fill='#0b0c0b'/><circle cx='32' cy='36' r='13' fill='#b98f3d'/><circle cx='32' cy='36' r='13' fill='none' stroke='#7a5c22' stroke-width='2'/><circle cx='32' cy='36' r='8' fill='#141615'/>%s" % ["#f2762e" if on else "#4a4f4c", tip]]
 
 # ---- building blocks ----------------------------------------------------------------------------------------------
-static func label(text: String, kind := "body", size := 17, color := TEXT) -> Label:
-	var l := Label.new(); l.text = text; l.add_theme_font_override("font", font(kind)); l.add_theme_font_size_override("font_size", size); l.add_theme_color_override("font_color", color)
+## Without a colour the label takes the one of its surface: ink on enamel, cream on bakelite, green on a tube.
+static func label(text: String, kind := "body", size := 18, color := AUTO) -> Label:
+	var l := Label.new(); l.text = text; l.add_theme_font_override("font", font(kind)); l.add_theme_font_size_override("font_size", maxi(size, SMALLEST))
+	if color.a > 0.0: l.add_theme_color_override("font_color", color)
 	return l
 ## Text that breaks into lines.
-static func text(t: String, size := 17, color := TEXT, kind := "body") -> Label:
+static func text(t: String, size := 18, color := AUTO, kind := "body") -> Label:
 	var l := label(t, kind, size, color); l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return l
-static func heading(t: String) -> Label: return label(t, "head", 22, TEXT)
+## Stencilled heading of a group.
+static func heading(t: String) -> Label: var l := label(t, "head", 26); l.uppercase = true; return l
+## Black plate with cream letters, as on the machines.
+static func nameplate(t: String, size := 28) -> Label:
+	var l := label(t, "head", size, TEXT); l.uppercase = true
+	if not _boxes.has("name"): var b := Bevel.make(Bevel.PLATE, BG, 16, 3, 3); b.edge = Color("0a0b0a"); b.content_margin_top = 2; b.content_margin_bottom = 5; _boxes["name"] = b
+	l.add_theme_stylebox_override("normal", _boxes["name"]); l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return l
 static func hbox(sep := 8) -> HBoxContainer:
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", sep)
 	return h
 static func vbox(sep := 8) -> VBoxContainer:
 	var v := VBoxContainer.new(); v.add_theme_constant_override("separation", sep)
 	return v
-## Raised block inside a window.
-static func block(pad := 14.0, bg := BG_2) -> PanelContainer:
-	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", box(bg, Color(LINE, 0.55), 1, 3, pad))
+## A sheet set into the panel, to hold things that belong together.
+static func block(pad := 14.0, bg := FACE_2) -> PanelContainer:
+	var p := PanelContainer.new(); p.add_theme_stylebox_override("panel", block_box(pad, bg))
 	return p
+static func block_box(pad: float, bg: Color) -> StyleBox:
+	if bg.a < 0.5 or bg.v < 0.4: return box(bg, Color(LINE, 0.7), 1, 4, pad)
+	var b := Bevel.make(Bevel.WELL, bg, pad, pad, 5); b.edge = SEAM
+	return b
 static func rule() -> HSeparator: return HSeparator.new()
 static func gap() -> Control:
 	var c := Control.new(); c.size_flags_horizontal = Control.SIZE_EXPAND_FILL; c.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -151,29 +221,26 @@ static func scroll(child: Control) -> ScrollContainer:
 static func button(t: String, on_press := Callable(), kind := "normal", tip := "") -> Button:
 	var b := Button.new(); b.text = t; b.tooltip_text = tip
 	match kind:
-		"primary":
-			b.add_theme_stylebox_override("normal", box2(ACCENT, ACCENT, 1, 16, 8)); b.add_theme_stylebox_override("hover", box2(ACCENT.lightened(0.15), ACCENT.lightened(0.3), 1, 16, 8))
-			b.add_theme_stylebox_override("focus", box2(Color.TRANSPARENT, TEXT, 2, 16, 8)); b.add_theme_stylebox_override("pressed", box2(ACCENT.darkened(0.2), ACCENT, 1, 16, 8))
-			for c in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]: b.add_theme_color_override(c, Color("140a04"))
-			b.add_theme_font_override("font", font("bold"))
-		"danger":
-			b.add_theme_stylebox_override("normal", box2(BG_2, BAD.darkened(0.35), 1, 13, 8)); b.add_theme_stylebox_override("hover", box2(BAD.darkened(0.55), BAD, 1, 13, 8)); b.add_theme_color_override("font_color", BAD.lightened(0.25))
-		"quiet":
-			b.add_theme_stylebox_override("normal", box2(Color.TRANSPARENT, Color.TRANSPARENT, 0, 9, 5)); b.add_theme_stylebox_override("hover", box2(BG_3, Color.TRANSPARENT, 0, 9, 5)); b.add_theme_color_override("font_color", DIM)
-			b.add_theme_stylebox_override("disabled", box2(Color.TRANSPARENT, Color.TRANSPARENT, 0, 9, 5)); b.add_theme_stylebox_override("focus", box2(Color.TRANSPARENT, ACCENT, 2, 9, 5))
+		"primary": _caps(b, ACCENT, INK); b.add_theme_font_override("font", font("bold"))
+		"danger": _caps(b, Color("a3261a"), Color("fff4e4"))
+		"quiet": b.theme_type_variation = "QuietButton"
 	b.pressed.connect(func() -> void: Sfx.play("ui_click"))
 	if on_press.is_valid(): b.pressed.connect(on_press)
 	return b
+static func _caps(b: Button, c: Color, ink: Color) -> void:
+	var k := "caps" + c.to_html()
+	if not _boxes.has(k): _boxes[k] = [key_box(c, false, Color.TRANSPARENT, 18), key_box(c.lightened(0.12), false, INK, 18), key_box(c.darkened(0.12), true, Color.TRANSPARENT, 18)]
+	var three: Array = _boxes[k]; b.add_theme_stylebox_override("normal", three[0]); b.add_theme_stylebox_override("hover", three[1]); b.add_theme_stylebox_override("pressed", three[2])
+	for x in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]: b.add_theme_color_override(x, ink)
 ## A key as it looks on the keyboard.
-static func keycap(key: String, size := 15) -> Label:
-	var l := label(key, "bold", size, TEXT); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.custom_minimum_size.x = size + 11
-	if not _boxes.has("key"):
-		var s := box2(Color(BG_3, 0.95), Color("5d7a77"), 1, 6, 1); s.border_width_bottom = 2; _boxes["key"] = s
+static func keycap(key: String, size := 18) -> Label:
+	var l := label(key, "bold", size, INK); l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; l.custom_minimum_size.x = size + 13
+	if not _boxes.has("key"): var b := key_box(CAP, false, Color.TRANSPARENT, 7, 2); b.content_margin_top = 0; b.content_margin_bottom = 4; _boxes["key"] = b
 	l.add_theme_stylebox_override("normal", _boxes["key"])
 	return l
-## Shared style behind HUD blocks.
+## Shared style behind HUD blocks: a black engraved plate.
 static func plate() -> StyleBoxFlat:
-	if not _boxes.has("plate"): _boxes["plate"] = box2(PLATE, PLATE_LINE, 1, 14, 10)
+	if not _boxes.has("plate"): _boxes["plate"] = box2(PLATE, PLATE_LINE, 1, 14, 9, 6)
 	return _boxes["plate"]
 ## Removes all children now, so a rebuilt list can be measured in the same frame.
 static func clear(n: Node) -> void:

@@ -33,11 +33,11 @@ class Toast extends PanelContainer:
 	var _l: Label
 	func setup(key_: String, text: String, kind: String, item: String, n: int) -> void:
 		key = key_; _item = item; _n = n; _text = text; mouse_filter = Control.MOUSE_FILTER_IGNORE; size_flags_horizontal = Control.SIZE_SHRINK_END; left = clampf(2.6 + text.length() * 0.05, 3.5, 8.0)
-		var c: Color = {"good": UITheme.OK, "warn": UITheme.WARN, "bad": UITheme.BAD, "item": UITheme.LINE.lightened(0.2)}.get(kind, UITheme.DIM)
-		var s := UITheme.box2(UITheme.PLATE, UITheme.PLATE_LINE, 1, 12, 6); s.border_width_right = 4; s.border_color = Color(c, 0.9); s.border_width_left = 0; s.border_width_top = 0; s.border_width_bottom = 0; add_theme_stylebox_override("panel", s)
+		var c: Color = {"good": UITheme.OK, "warn": UITheme.WARN, "bad": UITheme.BAD, "item": UITheme.BRASS}.get(kind, UITheme.DIM)
+		var s := UITheme.box2(UITheme.PLATE, UITheme.PLATE_LINE, 1, 12, 6); s.border_width_right = 5; s.border_color = Color(c, 0.9); s.border_width_left = 0; s.border_width_top = 0; s.border_width_bottom = 0; add_theme_stylebox_override("panel", s)
 		var h := UITheme.hbox(9); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(h)
 		if item != "": h.add_child(IconView.make("item", item, 28))
-		_l = UITheme.label("", "body", 16); h.add_child(_l); _write()
-		if text.length() > 46: _l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _l.custom_minimum_size.x = 400
+		_l = UITheme.label("", "body", 18); h.add_child(_l); _write()
+		if text.length() > 42: _l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _l.custom_minimum_size.x = 430
 	func again(n: int) -> void: _n += n; left = maxf(left, 3.0); _write()
 	func _write() -> void: _l.text = ("+%d  %s" % [_n, _text]) if _item != "" else (_text + ("  × %d" % _n if _n > 1 else ""))

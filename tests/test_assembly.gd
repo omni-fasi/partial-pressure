@@ -279,7 +279,7 @@ func _view() -> void:
 		Assembly.begin(d); T.check(n.visual == null and n.frame is AssemblyView, "%s: a frame looks like a frame" % id)
 		var m := n.find_children("*", "MeshInstance3D", true, false).size(); T.check(m <= 8 and n.find_children("*", "Light3D", true, false).is_empty(), "%s: %d meshes and no light" % [id, m])
 		T.check(n.find_children("*", "CollisionShape3D", true, false).size() == 1, "%s: one box to aim at" % id)
-		var info: Dictionary = n.interact_info(null); T.check(info.lines == [Assembly.needs_text(d)] and info.actions.is_empty(), "%s says %s" % [id, info.lines]); n.interact(self, "interact")
+		var info: Dictionary = n.interact_info(null); T.check(info.lines[0] == Assembly.needs_text(d) and info.lines.size() == 2 and info.actions.is_empty(), "%s says %s" % [id, info.lines]); n.interact(self, "interact")
 		var v: AssemblyView = n.frame; var t: String = Assembly.slots(id)[0]; v.highlight(0, 0); v.highlight(7, 0)
 		T.check(v.sockets[0].material_override != null, "an empty socket glows"); Assembly.fit(d, Assembly.standard(t)); T.check(v.sockets[0].material_override == null and v.sockets[0].mesh == PartArt.mesh(Assembly.standard(t)), "a full one shows the part")
 		for p: String in Assembly.missing(d): Assembly.fit(d, Assembly.standard(p))

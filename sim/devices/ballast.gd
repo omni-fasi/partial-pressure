@@ -45,7 +45,7 @@ func tick(dt: float) -> void:
 		if why == "": why = power_fault()
 		if why != "" : status = "Valves shut. " + why; return
 	status = ""
-	if o < -0.01 and state.water < cap: _flood(-o * FLOOD_RATE * dt, cap, dt)
+	if o < -0.01 and state.water < cap: _flood(-o * FLOOD_RATE * mod("rate") * dt, cap, dt)
 	elif o > 0.01 and state.water > 0.0: _blow(o, sea, dt)
 	elif o > 0.01: status = "Blown dry"
 	elif o < -0.01: status = "Full"
@@ -62,7 +62,7 @@ func _blow(o: float, sea: float, dt: float) -> void:
 	if p <= sea + HEAD: status = "Air is at %s, the sea at %s" % [Fmt.bar(p), Fmt.bar(sea)]; return
 	var per := sea / (Defs.R * Ocean.temperature(world_pos().y))      # mol to push out one m3
 	var most := minf(orifice(p, sea, VALVE, n.mix) * dt, (p - sea) / kpa_per_mol(n))
-	var q := minf(minf(o * BLOW_RATE * dt, most / per), state.water)
+	var q := minf(minf(o * BLOW_RATE * mod("rate") * dt, most / per), state.water)
 	n.mix.take(q * per); state.air += q * per; state.water -= q
 	active = true; flow = q * per / dt; status = "Blowing"
 

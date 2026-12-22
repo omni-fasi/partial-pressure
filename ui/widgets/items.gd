@@ -1,8 +1,10 @@
 extends RefCounted
 ## What windows do with item slots: move, split, sort, describe. All of it works on Inventory and Suit directly.
 const Show := preload("res://ui/widgets/show.gd")
-const CAT_ORDER := ["tool", "gear", "gas", "medical", "food", "material", "raw"]
-const CAT_NAMES := {"tool": "Tool", "gear": "Gear", "gas": "Breathing gas", "medical": "Medical", "food": "Food", "material": "Material", "raw": "Raw material"}
+const CAT_ORDER := ["tool", "gear", "gas", "medical", "food", "part", "material", "raw"]
+const CAT_NAMES := {"tool": "Tool", "gear": "Gear", "gas": "Breathing gas", "medical": "Medical", "food": "Food", "part": "Machine part", "material": "Material", "raw": "Raw material"}
+
+const MODS := {"watts": "Power it draws", "rate": "Moves", "output": "Power it makes", "capacity": "Holds", "thrust": "Thrust", "speed": "Speed", "noise": "Noise"}
 
 # ---- bottles ------------------------------------------------------------------------------------------------------------
 static func is_bottle(s: Dictionary) -> bool: return s.has("id") and Registry.item(s.id).has("litres")
@@ -120,6 +122,12 @@ static func facts(s: Dictionary) -> Array:
 	if float(d.get("sick", 0.0)) > 0.0: out.append(["Risk", "May make you sick", 1])
 	if d.has("heal"): out.append(["Heals", "%d" % int(d.heal), 0])
 	if d.has("power"): out.append(["Cutting power", "%.1f" % float(d.power), 0])
+	if d.has("part"):
+		var into := []
+		for id: String in Assembly.SPECS: if Assembly.slots(id).has(d.part): into.append(Registry.device(id).name.to_lower())
+		out.append(["Goes into", ", ".join(PackedStringArray(into.slice(0, 3))) + (" and more" if into.size() > 3 else ""), 0])
+		for m: String in d.mods: out.append([MODS.get(m, m.capitalize()), "%+d%%" % roundi((float(d.mods[m]) - 1.0) * 100.0), 0])
+		if d.get("heavy", false): out.append(["Weight", "Too heavy to swim with", 1])
 	if int(d.get("stack", 1)) > 1: out.append(["Stack", "%d of %d" % [int(s.count), int(d.stack)], 0])
 	return out
 ## Depths where the oxygen of a mix neither starves nor poisons: x to y in metres, 16 to 140 kPa. y is 0 when there is no such depth.

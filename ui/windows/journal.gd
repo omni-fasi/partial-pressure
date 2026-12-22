@@ -6,7 +6,8 @@ extends UIWindow
 ##   Logs        what was read, filed by the place it was found
 ##   Life        creatures, plants and minerals scanned (Game.flags.scanned, kept by the finds banner)
 ## Keys 1 to 5 change the page; the journal key or Esc closes. open("journal", {tab, log}) opens a page or a log.
-const Kit := preload("res://main/menu_kit.gd")
+const Kit := preload("res://ui/widgets/kit.gd")
+const Pilot := preload("res://ui/widgets/lamp.gd")
 const Glyph := preload("res://ui/widgets/glyph.gd")
 const IconView := preload("res://ui/widgets/icon_view.gd")
 const Progress := preload("res://data/items/progress.gd")
@@ -35,13 +36,13 @@ func open(args: Dictionary) -> void:
 	Progress.ensure_locks()
 	if args.has("tab"): _tab = String(args.tab)
 	if args.has("log"): _tab = "logs"; _log = String(args.log)
-	_sum = UITheme.label("", "body", 16, UITheme.DIM); add_header(_sum)
+	_sum = UITheme.label("", "body", 16, UITheme.INK_DIM); add_header(_sum)
 	var cols := UITheme.hbox(20); cols.size_flags_vertical = Control.SIZE_EXPAND_FILL; content.add_child(cols)
 	var side := UITheme.vbox(3); side.custom_minimum_size.x = 260; cols.add_child(side)
 	for i in TABS.size():
 		var t: Array = TABS[i]; var b := Tab.new(); b.setup(t[1], str(i + 1)); b.pressed.connect(func() -> void: _go(t[0]); Sfx.play("ui_click")); side.add_child(b); _tabs[t[0]] = b
 	var fill := Control.new(); fill.size_flags_vertical = Control.SIZE_EXPAND_FILL; side.add_child(fill)
-	side.add_child(UITheme.text("Keys 1 to 5 change the page.", 15, UITheme.DIM))
+	side.add_child(UITheme.text("Keys 1 to 5 change the page.", 15, UITheme.INK_DIM))
 	_body = UITheme.vbox(12); Kit.grow(_body, true, true); cols.add_child(_body)
 	_go(_tab if _tabs.has(_tab) else "goals")
 	if _tabs.has(_tab): (_tabs[_tab] as Control).grab_focus()
@@ -103,13 +104,13 @@ func _goals() -> void:
 	var story := Game.sys("story"); var cur: Dictionary = story.get("current") if story and story.get("current") is Dictionary else {}
 	var ch := chapter(story, cur)
 	if not ch.is_empty():
-		v.add_child(UITheme.label(("Chapter %d" % ch[0]) if int(ch[0]) > 0 else "Chapter", "label", 20, UITheme.ACCENT))
+		v.add_child(UITheme.label(("Chapter %d" % ch[0]) if int(ch[0]) > 0 else "Chapter", "label", 20, UITheme.INK_ACTION))
 		if String(ch[1]) != "": v.add_child(UITheme.label(String(ch[1]), "head", 36))
 	var b := UITheme.block(18.0); v.add_child(b); var bv := UITheme.vbox(8); b.add_child(bv)
 	if cur.is_empty() or String(cur.get("title", "")) == "":
-		bv.add_child(UITheme.label("No objective", "head", 26)); bv.add_child(UITheme.text("Nothing asks anything of you right now. The sea is yours.", 18, UITheme.DIM))
+		bv.add_child(UITheme.label("No objective", "head", 26)); bv.add_child(UITheme.text("Nothing asks anything of you right now. The sea is yours.", 18, UITheme.INK_DIM))
 	else:
-		var h := UITheme.hbox(10); bv.add_child(h); h.add_child(Glyph.make("goal", 18, UITheme.ACCENT)); var t := UITheme.text(String(cur.title), 28, UITheme.TEXT, "head"); h.add_child(t)
+		var h := UITheme.hbox(10); bv.add_child(h); h.add_child(Glyph.make("goal", 22, UITheme.INK_ACTION)); var t := UITheme.text(String(cur.title), 28, UITheme.INK, "head"); h.add_child(t)
 		bv.add_child(UITheme.text(String(cur.get("text", "")), 18))
 		var goal := float(cur.get("goal", 0.0))
 		if goal > 1.0:
@@ -117,17 +118,17 @@ func _goals() -> void:
 			bar.value = clampf(float(cur.get("progress", 0.0)) / goal, 0.0, 1.0); ph.add_child(bar); ph.add_child(UITheme.label("%d of %d" % [int(cur.get("progress", 0.0)), int(goal)], "mono", 16))
 		if cur.get("pos") is Vector3:
 			var at: Vector3 = cur.pos; var wh := UITheme.hbox(12); bv.add_child(wh)
-			wh.add_child(UITheme.label("%s, %s down" % [far_text(me(), at), Fmt.depth(at.y)], "mono", 16, UITheme.DIM)); wh.add_child(_map_button(at))
+			wh.add_child(UITheme.label("%s, %s down" % [far_text(me(), at), Fmt.depth(at.y)], "mono", 16, UITheme.INK_DIM)); wh.add_child(_map_button(at))
 	# leads: what the journal can point at
 	v.add_child(Kit.section("Leads", 22)); var leads := _leads()
-	if leads.is_empty(): v.add_child(UITheme.text("Nothing open. Listen to the radio, read what you find, and watch the sonar.", 17, UITheme.DIM))
+	if leads.is_empty(): v.add_child(UITheme.text("Nothing open. Listen to the radio, read what you find, and watch the sonar.", 17, UITheme.INK_DIM))
 	for l: Dictionary in leads:
-		var h := UITheme.hbox(12); v.add_child(h); h.add_child(Kit.Lamp.new(l.color, 14.0)); h.add_child(UITheme.text(l.text, 17))
+		var h := UITheme.hbox(12); v.add_child(h); h.add_child(Pilot.make(22.0, l.lamp)); h.add_child(UITheme.text(l.text, 17))
 		if l.has("at"): h.add_child(_map_button(l.at))
 	var done := _done_titles()
 	if not done.is_empty():
 		v.add_child(Kit.section("Done", 22)); var g := HFlowContainer.new(); g.add_theme_constant_override("h_separation", 22); g.add_theme_constant_override("v_separation", 6); v.add_child(g)
-		for t: String in done: g.add_child(UITheme.label(t, "body", 16, UITheme.DIM))
+		for t: String in done: g.add_child(UITheme.label(t, "body", 16, UITheme.INK_DIM))
 
 ## [number, title] of the story's chapter, from whatever the story offers; [] when it says nothing about chapters.
 static func chapter(story: Node, cur: Dictionary) -> Array:
@@ -149,15 +150,15 @@ func _leads() -> Array:
 	var heard := Progress.places().filter(func(x: Dictionary) -> bool: return not x.found)
 	heard.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return flat(at, a.pos) < flat(at, b.pos))
 	for x: Dictionary in heard.slice(0, 4):
-		out.append({"text": "Heard of: %s. %s, about %s down." % [x.name, far_text(at, x.pos), Fmt.depth(x.pos.y)], "color": UITheme.WARN, "at": x.pos})
+		out.append({"text": "Heard of: %s. %s, about %s down." % [x.name, far_text(at, x.pos), Fmt.depth(x.pos.y)], "lamp": 1, "at": x.pos})
 	var p: Node = Game.player; var inv: Inventory = p.get("inventory") as Inventory if p and is_instance_valid(p) else null
 	var tapes := inv.count(Progress.TAPE) if inv else 0; var bench := _has_bench()
 	if tapes > 0:
-		out.append({"text": "You carry %d data %s. %s" % [tapes, "tape" if tapes == 1 else "tapes", "The research bench reads them." if bench else "A research bench reads them: build menu, Making things."], "color": UITheme.ACCENT})
+		out.append({"text": "You carry %d data %s. %s" % [tapes, "tape" if tapes == 1 else "tapes", "The research bench reads them." if bench else "A research bench reads them: build menu, Making things."], "lamp": 0})
 	var left := Progress.research_left()
-	if left > 0 and (bench or tapes > 0): out.append({"text": "Tapes still hold %d plans and fragments." % left, "color": UITheme.DIM})
+	if left > 0 and (bench or tapes > 0): out.append({"text": "Tapes still hold %d plans and fragments." % left, "lamp": -1})
 	var missing := Progress.all_blueprints().filter(func(b: String) -> bool: return not Game.known.has(b)).size()
-	if missing > 0: out.append({"text": "%d blueprints still to find. The Blueprints page says where such plans turn up." % missing, "color": UITheme.DIM})
+	if missing > 0: out.append({"text": "%d blueprints still to find. The Blueprints page says where such plans turn up." % missing, "lamp": -1})
 	return out
 static func _has_bench() -> bool:
 	for s: Structure in Sim.structures.values():
@@ -179,19 +180,19 @@ func _places() -> void:
 	var found := ps.filter(func(x: Dictionary) -> bool: return x.found).size()
 	_head_row("%d found, %d heard of" % [found, ps.size() - found])
 	if ps.is_empty():
-		_body.add_child(UITheme.text("Nothing yet. Wrecks, caves and old works are listed here once you have seen them, or heard where they are on the radio, in a log or on the sonar.", 18, UITheme.DIM)); return
+		_body.add_child(UITheme.text("Nothing yet. Wrecks, caves and old works are listed here once you have seen them, or heard where they are on the radio, in a log or on the sonar.", 18, UITheme.INK_DIM)); return
 	var hdr := UITheme.hbox(12); _body.add_child(hdr); hdr.add_child(Kit.pad(16))
-	for c: Array in [["Place", 380], ["Kind", 210], ["Depth", 90], ["Distance", 110], ["Bearing", 90]]: hdr.add_child(Kit.cell(c[0], c[1], "body", 15, UITheme.DIM, HORIZONTAL_ALIGNMENT_RIGHT if c[0] in ["Depth", "Distance", "Bearing"] else HORIZONTAL_ALIGNMENT_LEFT))
+	for c: Array in [["Place", 380], ["Kind", 210], ["Depth", 90], ["Distance", 110], ["Bearing", 90]]: hdr.add_child(Kit.cell(c[0], c[1], "body", 18, UITheme.INK_DIM, HORIZONTAL_ALIGNMENT_RIGHT if c[0] in ["Depth", "Distance", "Bearing"] else HORIZONTAL_ALIGNMENT_LEFT))
 	var v := UITheme.vbox(4); _body.add_child(UITheme.scroll(v))
 	for x: Dictionary in ps:
 		var h := UITheme.hbox(12); v.add_child(h)
 		if x.found: h.add_child(Kit.Lamp.new(Progress.place_color(x), 16.0))
-		else: var q := UITheme.label("?", "head", 20, UITheme.WARN); q.custom_minimum_size.x = 16; q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; h.add_child(q)
-		h.add_child(Kit.cell(String(x.name), 380, "body", 17, UITheme.TEXT if x.found else UITheme.WARN))
-		h.add_child(Kit.cell(kind_name(String(x.kind)) + ("" if x.found else ", heard of"), 210, "body", 16, UITheme.DIM))
-		h.add_child(Kit.cell(Fmt.depth(x.pos.y), 90, "mono", 16, UITheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT))
-		h.add_child(Kit.cell("%d m" % int(flat(at, x.pos)), 110, "mono", 16, UITheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT))
-		h.add_child(Kit.cell("%03d" % bearing(at, x.pos), 90, "mono", 16, UITheme.TEXT, HORIZONTAL_ALIGNMENT_RIGHT))
+		else: var q := UITheme.label("?", "head", 20, UITheme.INK_WARN); q.custom_minimum_size.x = 16; q.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; h.add_child(q)
+		h.add_child(Kit.cell(String(x.name), 380, "body", 18, UITheme.INK if x.found else UITheme.INK_WARN))
+		h.add_child(Kit.cell(kind_name(String(x.kind)) + ("" if x.found else ", heard of"), 210, "body", 18, UITheme.INK_DIM))
+		h.add_child(Kit.cell(Fmt.depth(x.pos.y), 90, "mono", 18, UITheme.INK, HORIZONTAL_ALIGNMENT_RIGHT))
+		h.add_child(Kit.cell("%d m" % int(flat(at, x.pos)), 110, "mono", 18, UITheme.INK, HORIZONTAL_ALIGNMENT_RIGHT))
+		h.add_child(Kit.cell("%03d" % bearing(at, x.pos), 90, "mono", 18, UITheme.INK, HORIZONTAL_ALIGNMENT_RIGHT))
 		h.add_child(Kit.pad(6)); h.add_child(_map_button(x.pos))
 
 # ------------------------------------------------------------------------------------------------- blueprints
@@ -200,18 +201,18 @@ func _blueprints() -> void:
 	var top := UITheme.hbox(16); _body.add_child(top); top.add_child(UITheme.label("%d of %d known" % [known, all.size()], "head", 26))
 	var bar := ProgressBar.new(); bar.max_value = 1.0; bar.value = known / maxf(all.size(), 1.0); bar.show_percentage = false; bar.custom_minimum_size = Vector2(260, 8); bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER; top.add_child(bar)
 	var left := Progress.research_left(); top.add_child(UITheme.gap())
-	top.add_child(UITheme.label("Still on data tapes: %d" % left if left > 0 else "The tapes hold nothing more", "body", 16, UITheme.DIM))
+	top.add_child(UITheme.label("Still on data tapes: %d" % left if left > 0 else "The tapes hold nothing more", "body", 16, UITheme.INK_DIM))
 	var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 10); _body.add_child(UITheme.scroll(g))
 	var order: Array[String] = []                       # known first, both halves in table order
 	for k in 2: for bp: String in all: if Game.known.has(bp) == (k == 0): order.append(bp)
 	for bp: String in order:
-		var b := UITheme.block(12.0, UITheme.BG_2 if Game.known.has(bp) else UITheme.BG); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size.x = 540; g.add_child(b)
+		var b := UITheme.block(12.0, UITheme.FACE_2 if Game.known.has(bp) else UITheme.FACE); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size.x = 540; g.add_child(b)
 		var h := UITheme.hbox(14); b.add_child(h); var v := UITheme.vbox(3); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if Game.known.has(bp):
 			var u := Progress.unlocks(bp); var first := String(u[0]) if not u.is_empty() else ""
 			if first != "": h.add_child(IconView.make(_icon_kind(first), first, 56))
 			h.add_child(v); var e: Dictionary = Game.known[bp]
-			var th := UITheme.hbox(8); v.add_child(th); var n := UITheme.label(Progress.name_of(bp), "head", 22); n.size_flags_horizontal = Control.SIZE_EXPAND_FILL; th.add_child(n); th.add_child(UITheme.label("Day %d" % (int(float(e.get("t", 0.0)) / Defs.DAY_LENGTH) + 1), "body", 15, UITheme.DIM))
+			var th := UITheme.hbox(8); v.add_child(th); var n := UITheme.label(Progress.name_of(bp), "head", 22); n.size_flags_horizontal = Control.SIZE_EXPAND_FILL; th.add_child(n); th.add_child(UITheme.label("Day %d" % (int(float(e.get("t", 0.0)) / Defs.DAY_LENGTH) + 1), "body", 15, UITheme.INK_DIM))
 			var names := u.map(func(id: String) -> String: return Progress.thing_name(id)); var made := Progress.made_at(bp)
 			if names.size() == 1 and String(names[0]).to_lower() == Progress.name_of(bp).to_lower(): v.add_child(UITheme.text(made, 16))
 			elif not names.is_empty():
@@ -219,10 +220,10 @@ func _blueprints() -> void:
 				for i in range(1, names.size()): line += ", " + String(names[i]).to_lower()
 				v.add_child(UITheme.text("%s. %s" % [line, made], 16))
 			var from := String(e.get("from", ""))
-			v.add_child(UITheme.text("Read off a data tape." if from == Progress.TAPE_FROM else ("Found: %s." % from.trim_suffix(".") if from != "" else "Known."), 15, UITheme.DIM))
+			v.add_child(UITheme.text("Read off a data tape." if from == Progress.TAPE_FROM else ("Found: %s." % from.trim_suffix(".") if from != "" else "Known."), 15, UITheme.INK_DIM))
 		else:
-			var lk := Control.new(); lk.custom_minimum_size = Vector2(56, 56); lk.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(lk); var gl := Glyph.make("lock", 26, UITheme.DIM); gl.position = Vector2(15, 15); lk.add_child(gl)
-			h.add_child(v); v.add_child(UITheme.label("Unknown", "head", 22, UITheme.DIM)); v.add_child(UITheme.text(Progress.hint_of(bp), 16))
+			var lk := Control.new(); lk.custom_minimum_size = Vector2(56, 56); lk.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(lk); var gl := Glyph.make("lock", 26, UITheme.INK_DIM); gl.position = Vector2(15, 15); lk.add_child(gl)
+			h.add_child(v); v.add_child(UITheme.label("Unknown", "head", 22, UITheme.INK_DIM)); v.add_child(UITheme.text(Progress.hint_of(bp), 16))
 static func _icon_kind(id: String) -> String:
 	if Registry.devices.has(id): return "device"
 	if Registry.panels.has(id): return "panel"
@@ -258,7 +259,7 @@ func _logs() -> void:
 	var logs := _all_logs()
 	_head_row("%d of %d read" % [logs.size(), maxi(_log_total(), logs.size())])
 	if logs.is_empty():
-		_body.add_child(UITheme.text("Nothing read yet. Papers, boards and tapes in the wrecks are logs. What they say is kept here.", 18, UITheme.DIM)); return
+		_body.add_child(UITheme.text("Nothing read yet. Papers, boards and tapes in the wrecks are logs. What they say is kept here.", 18, UITheme.INK_DIM)); return
 	var cols := UITheme.hbox(18); cols.size_flags_vertical = Control.SIZE_EXPAND_FILL; _body.add_child(cols)
 	var list := UITheme.vbox(2); var sc := UITheme.scroll(list); sc.custom_minimum_size.x = 440; sc.size_flags_horizontal = Control.SIZE_FILL; cols.add_child(sc)
 	var by := {}; var order: Array[String] = []
@@ -269,8 +270,8 @@ func _logs() -> void:
 		list.add_child(Kit.section(place_name(site), 19, 8))
 		for e: Dictionary in by[site]:
 			var id := String(e.get("id", "")); var b := UITheme.button(String(e.get("title", id)), func() -> void: _show_log(id), "quiet"); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true
-			b.add_theme_color_override("font_color", UITheme.TEXT); b.add_theme_font_size_override("font_size", 17); list.add_child(b); _log_buttons[id] = b
-	var card := PanelContainer.new(); card.add_theme_stylebox_override("panel", UITheme.box(PAPER, Color(0.55, 0.5, 0.4), 1, 2, 28.0)); Kit.grow(card, true, true); cols.add_child(card)
+			b.add_theme_color_override("font_color", UITheme.INK); b.add_theme_font_size_override("font_size", 18); list.add_child(b); _log_buttons[id] = b
+	var card := PanelContainer.new(); card.add_theme_stylebox_override("panel", UITheme.box(PAPER, Color(0.55, 0.5, 0.4), 1, 2, 28.0)); Kit.grow(card, true, false); card.size_flags_vertical = Control.SIZE_SHRINK_BEGIN; card.custom_minimum_size.y = 460; cols.add_child(card)      # a sheet as long as its text
 	_paper = UITheme.vbox(10); card.add_child(_paper)
 	if not _log_buttons.has(_log): _log = String(logs[-1].get("id", ""))
 	_show_log(_log)
@@ -278,7 +279,7 @@ func _show_log(id: String) -> void:
 	if _paper == null: return
 	_log = id; UITheme.clear(_paper); var e: Dictionary = {}
 	for x: Dictionary in _all_logs(): if String(x.get("id", "")) == id: e = x
-	for k: String in _log_buttons: (_log_buttons[k] as Button).add_theme_color_override("font_color", UITheme.ACCENT if k == id else UITheme.TEXT)
+	for k: String in _log_buttons: (_log_buttons[k] as Button).add_theme_color_override("font_color", UITheme.INK_ACTION if k == id else UITheme.INK)
 	if e.is_empty(): return
 	_paper.add_child(UITheme.label(String(e.get("title", "")), "head", 30, PAPER_INK))
 	_paper.add_child(UITheme.label("%s  ·  %s  ·  %s" % [e.get("author", ""), e.get("date", ""), place_name(String(e.get("site", "")))], "body", 15, PAPER_DIM))
@@ -313,20 +314,20 @@ static func _scanned_count() -> int:
 func _life() -> void:
 	var s: Dictionary = Game.flags.get("scanned", {})
 	var v := UITheme.vbox(12); _body.add_child(UITheme.scroll(v))
-	v.add_child(UITheme.text("Hold the scanner on anything for a moment. What it learns is kept here.", 16, UITheme.DIM))
+	v.add_child(UITheme.text("Hold the scanner on anything for a moment. What it learns is kept here.", 16, UITheme.INK_DIM))
 	for part: Array in [["Life", life_table(), "item"], ["Minerals", mineral_table(), "item"]]:
 		var table: Dictionary = part[1]; var have: Array = table.keys().filter(func(id: String) -> bool: return s.has(id))
 		have.sort_custom(func(a: String, b: String) -> bool: return float(s[a]) < float(s[b]))
 		v.add_child(Kit.section("%s   %d of %d" % [part[0], have.size(), table.size()], 22))
-		if have.is_empty(): v.add_child(UITheme.text("Nothing scanned yet.", 16, UITheme.DIM))
+		if have.is_empty(): v.add_child(UITheme.text("Nothing scanned yet.", 16, UITheme.INK_DIM))
 		var g := GridContainer.new(); g.columns = 2; g.add_theme_constant_override("h_separation", 10); g.add_theme_constant_override("v_separation", 8); v.add_child(g)
 		for id: String in have:
 			var b := UITheme.block(10.0); b.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.custom_minimum_size.x = 540; g.add_child(b); var h := UITheme.hbox(12); b.add_child(h)
 			if part[0] == "Minerals": h.add_child(IconView.make("item", id, 44))
 			var tv := UITheme.vbox(2); tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(tv)
-			tv.add_child(UITheme.label(String(table[id][0]), "head", 20)); tv.add_child(UITheme.text(String(table[id][1]), 15, UITheme.DIM))
+			tv.add_child(UITheme.label(String(table[id][0]), "head", 20)); tv.add_child(UITheme.text(String(table[id][1]), 15, UITheme.INK_DIM))
 		var unknown := table.size() - have.size()
-		if unknown > 0 and not have.is_empty(): v.add_child(UITheme.label("%d not yet scanned." % unknown, "body", 16, UITheme.DIM))
+		if unknown > 0 and not have.is_empty(): v.add_child(UITheme.label("%d not yet scanned." % unknown, "body", 16, UITheme.INK_DIM))
 
 # ------------------------------------------------------------------------------------------------- keys
 func _unhandled_key_input(e: InputEvent) -> void:
@@ -338,12 +339,12 @@ class Tab extends Button:
 	var _count: Label
 	func setup(t: String, key: String) -> void:
 		alignment = HORIZONTAL_ALIGNMENT_LEFT; text = "%s   %s" % [key, t]; focus_mode = Control.FOCUS_ALL; custom_minimum_size.y = 46
-		_count = UITheme.label("", "mono", 15, UITheme.DIM); _count.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT); _count.position.x -= 14; _count.mouse_filter = Control.MOUSE_FILTER_IGNORE; _count.grow_horizontal = Control.GROW_DIRECTION_BEGIN; add_child(_count)
+		_count = UITheme.label("", "mono", 15, UITheme.INK_DIM); _count.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT); _count.position.x -= 14; _count.mouse_filter = Control.MOUSE_FILTER_IGNORE; _count.grow_horizontal = Control.GROW_DIRECTION_BEGIN; add_child(_count)
 		set_on(false)
 	func count(n: String) -> void: _count.text = n; _count.reset_size(); _count.position.x = size.x - _count.size.x - 14.0 if size.x > 0.0 else _count.position.x
 	func set_on(on: bool) -> void:
-		var s := UITheme.box2(UITheme.BG_3 if on else Color.TRANSPARENT, UITheme.ACCENT, 0, 14, 8); s.border_width_left = 3 if on else 0
-		add_theme_stylebox_override("normal", s); add_theme_stylebox_override("hover", s if on else UITheme.box2(UITheme.BG_2, Color.TRANSPARENT, 0, 14, 8)); add_theme_stylebox_override("focus", UITheme.box2(Color.TRANSPARENT, Color(UITheme.ACCENT, 0.7), 1, 14, 8))
-		add_theme_color_override("font_color", UITheme.TEXT if on else UITheme.DIM.lightened(0.15))
+		var s := UITheme.box2(UITheme.FACE_3 if on else Color.TRANSPARENT, UITheme.ACCENT, 0, 14, 8); s.border_width_left = 3 if on else 0
+		add_theme_stylebox_override("normal", s); add_theme_stylebox_override("hover", s if on else UITheme.box2(UITheme.FACE_2, Color.TRANSPARENT, 0, 14, 8)); add_theme_stylebox_override("focus", UITheme.box2(Color.TRANSPARENT, Color(UITheme.ACCENT, 0.7), 1, 14, 8))
+		add_theme_color_override("font_color", UITheme.INK if on else UITheme.INK_DIM)
 	func _notification(what: int) -> void:
 		if what == NOTIFICATION_RESIZED and _count: _count.position.x = size.x - _count.size.x - 14.0

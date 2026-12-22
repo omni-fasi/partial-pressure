@@ -4,7 +4,7 @@ extends "res://sim/devices/_machine.gd"
 const Monitor := preload("res://sim/devices/monitor.gd")
 ## How a status starts when a machine merely has nothing to do.
 const CALM := ["Switched off", "Nothing", "Ready", "Hold", "Slack", "Night", "At ", "Floor is dry", "Water is below", "Warm enough", "Full", "Waiting", "Open the", "Open circuit", "Shut", "Steady",
-	"Set to", "Pipe and room", "Rods are in", "Program finished", "Released", "Heating up", "Too thick"]
+	"Set to", "Keeping", "Pipe and room", "Rods are in", "Program finished", "Released", "Heating up", "Too thick"]
 
 func demand(port: int) -> float: return super.demand(port) if port == 0 else 0.0
 func tick(_dt: float) -> void: status = fault() if fault() != "" else power_fault(); active = status == ""
@@ -89,6 +89,9 @@ func readouts() -> Array:
 		{"key": "demand", "label": "Power wanted", "value": need, "unit": "W", "warn": need > supply and stored <= 0.0},
 		{"key": "battery", "label": "Batteries", "value": 100.0 * stored / room_for if room_for > 0.0 else 0.0, "unit": "%", "kind": "bar", "min": 0.0, "max": 100.0},
 	]
+	var next := Forecast.base(structure)
+	out.append({"key": "runs_out", "label": "Runs out first", "value": "%s, %s" % [next[0].label, Fmt.time(next[0].eta)] if not next.is_empty() else "Nothing within three days",
+		"unit": "", "kind": "text", "warn": not next.is_empty() and next[0].level > 0})
 	for r in rs:
 		out.append({"key": "room_%d" % (r.room as Compartment).id, "label": r.name, "kind": "text", "unit": "", "warn": r.level > 0,
 			"value": "Flooded" if (r.room as Compartment).flooded() else "%s, O2 %.1f, CO2 %.2f, %s. %s" % [Fmt.bar(r.pressure), r.o2, r.co2, Fmt.temp(r.temp), r.verdict]})

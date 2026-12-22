@@ -5,6 +5,8 @@ extends CharacterBody3D
 ## For the places that hide them (pois, the town):
 ##   HeavyCrate.place(parent, floor_point, {"data_tape": 2, "salvage": 6}, "poi_12_crate", "Survey crate")
 ## loot is item id -> count, or an Array of slots {id, count, meta}; a "blueprint" key in the Dictionary is learned when it opens.
+## A salvage part too heavy to carry (loot is that one item) is the same thing without the crate: it shows itself, hangs where it was
+## unbolted until a bag takes it, and by a moon pool, a locker or the yard it becomes the item (docs/ROUND4.md 4C).
 ## Give a stable crate_id and GearWorld keeps what happened to it (raised, towed away, opened) across streaming and saves.
 ## While moved() is true the crate is not where it was placed: do not free it when its place streams out.
 
@@ -23,6 +25,9 @@ const WAKE_RANGE := 70.0                      ## further from the diver a crate 
 const FLOOR_MASK := Defs.L_TERRAIN | Defs.L_STRUCTURE
 
 var crate_id := ""
+var part := ""                                ## the item id when this is a heavy salvage part
+var hanging := false                          ## off its bolts but not yet on a bag: it stays put
+var _home_in := 0.0
 var title := "Heavy crate"
 var loot: Variant = {}
 var state := REST
@@ -51,12 +56,19 @@ static func live(id: String) -> HeavyCrate:
 static func place(parent: Node, floor_point: Vector3, loot_: Variant = {}, id := "", title_ := "") -> HeavyCrate:
 	var there := live(id)
 	if there: return there
-	var c := HeavyCrate.new(); c.crate_id = id; c.loot = loot_
+	var c := HeavyCrate.new(); c.crate_id = id; c.loot = loot_; c.part = _part_of(loot_)
 	if title_ != "": c.title = title_
 	c.home_pos = floor_point + Vector3(0, SIZE.y * 0.5, 0)
 	parent.add_child(c); c.global_position = c.home_pos
 	if GearWorld.it and id != "" and GearWorld.it.crates.has(id): c.apply_state(GearWorld.it.crates[id])
 	return c
+
+static func _part_of(l: Variant) -> String:
+	if l is Dictionary and (l as Dictionary).size() == 1:
+		var id := String((l as Dictionary).keys()[0])
+		var d := Registry.item(id)
+		if d.get("cat", "") == "part" and d.get("heavy", false): return id
+	return ""
 
 static func shell(k: MeshKit, m: Callable) -> void:
 	var h := SIZE * 0.5
@@ -84,7 +96,7 @@ static func bag_shell(k: MeshKit, m: Callable) -> void:
 
 ## The meshes are modelled once and shared by every crate. The pois system calls warm() while the game loads.
 static var _parts := {}
-static func warm() -> void: for id: String in ["shell", "lid", "sling", "bag", "rope"]: _mesh_of(id)
+static func warm() -> void: for id: String in ["shell", "lid", "sling", "slings", "bag", "rope"]: _mesh_of(id)
 static func _mesh_of(id: String) -> Mesh:
 	if _parts.has(id): return _parts[id]
 	var k := MeshKit.new(); var out: Mesh
@@ -94,6 +106,10 @@ static func _mesh_of(id: String) -> Mesh:
 		"bag": bag_shell(k, ToolShapes.world)
 		"sling":
 			for x: float in [-0.36, 0.36]: for z: float in [-0.24, 0.24]: k.tube(PackedVector3Array([Vector3(x, SIZE.y * 0.5 - 0.02, z), Vector3(0, SIZE.y * 0.5 + 0.55, 0)]), 0.012, "rubber_orange", 6, 0.0)
+			k.ring(0.04, 0.01, Vector3(0, SIZE.y * 0.5 + 0.57, 0), "steel", Vector3(90, 0, 0), 14, 6)
+		"slings":                                    # two straps round a bare part, up to the same ring
+			for x: float in [-0.14, 0.14]:
+				k.tube(PackedVector3Array([Vector3(x, -0.2, -0.16), Vector3(x, 0.14, -0.2), Vector3(0, SIZE.y * 0.5 + 0.55, 0), Vector3(x, 0.14, 0.2), Vector3(x, -0.2, 0.16), Vector3(x, -0.2, -0.16)]), 0.014, "rubber_orange", 6, 0.0)
 			k.ring(0.04, 0.01, Vector3(0, SIZE.y * 0.5 + 0.57, 0), "steel", Vector3(90, 0, 0), 14, 6)
 		"rope":
 			var rc := CylinderMesh.new(); rc.top_radius = 0.006; rc.bottom_radius = 0.006; rc.height = 1.0; rc.radial_segments = 6; rc.rings = 1
@@ -110,11 +126,13 @@ func _ready() -> void:
 	add_to_group("liftable"); collision_layer = Defs.L_DEVICE; collision_mask = FLOOR_MASK
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING; safe_margin = 0.02
 	var c := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = SIZE; c.shape = b; add_child(c)
-	add_child(_part("shell"))
 	_lid = Node3D.new(); _lid.position = Vector3(0, SIZE.y * 0.5 - 0.05, -SIZE.z * 0.5 + 0.01); add_child(_lid)
-	_lid.add_child(_part("lid"))
 	_sling = Node3D.new(); add_child(_sling)
-	_sling.add_child(_part("sling"))
+	if part == "":
+		add_child(_part("shell")); _lid.add_child(_part("lid")); _sling.add_child(_part("sling"))
+	else:
+		var m := MeshInstance3D.new(); m.mesh = PartArt.mesh(part); m.name = "Part"; add_child(m)
+		_sling.add_child(_part("slings"))
 	_bag = Node3D.new(); _bag.position = Vector3(0, SIZE.y * 0.5 + 0.58, 0); add_child(_bag)
 	_bag.add_child(_part("bag"))
 	_rope = _part("rope"); _rope.top_level = true; _rope.visible = false; _rope.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_rope)
@@ -162,7 +180,7 @@ func lift(by: Node) -> bool:
 	var p := Ocean.pressure(global_position.y); var need := gas_needed()
 	if bottle_free(pl, p) < need: _say("Not enough gas in %s to fill the bag here." % Suit.SLOT_NAMES.get(pl.suit.active_tank, "the bottle")); return false
 	pl.inventory.remove("lift_bag", 1)
-	bag_mol = draw_gas(pl, need, p); state = LIFTED; _slipped = false
+	bag_mol = draw_gas(pl, need, p); state = LIFTED; _slipped = false; hanging = false; global_basis = Basis(Vector3.UP, global_rotation.y)
 	Sfx.play("valve", global_position); _bubbles(0.8)
 	if pl.suit.bottle_fraction(pl.suit.active_tank) < 0.25: _say("%s is low." % Suit.SLOT_NAMES.get(pl.suit.active_tank, "The bottle"), "warn")
 	_rehome(); _wake(); _show()
@@ -182,7 +200,7 @@ func release() -> void:
 	towed_by = null
 	if _rope: _rope.visible = false
 func can_lift() -> bool: return state == REST
-func moved() -> bool: return state == LIFTED or (home_pos != Vector3.INF and global_position.distance_to(home_pos) > 0.5)
+func moved() -> bool: return not hanging and state == LIFTED or (home_pos != Vector3.INF and global_position.distance_to(home_pos) > 0.5)
 
 # ---- motion ----------------------------------------------------------------------------------------------------------
 func _wake() -> void: set_physics_process(true)
@@ -191,6 +209,12 @@ func _physics_process(dt: float) -> void:
 	if state == OPEN or state == GONE: set_physics_process(false); return
 	if towed_by != null and not is_instance_valid(towed_by): release()
 	var me := global_position
+	if hanging: velocity = Vector3.ZERO; set_physics_process(false); return
+	if part != "" and state != GONE:                              # home: it becomes the item by itself
+		_home_in -= dt
+		if _home_in <= 0.0:
+			_home_in = 0.5
+			if Game.player and is_instance_valid(Game.player) and base_near().ok: take_in(Game.player); return
 	if state == REST and towed_by == null and _far(me): set_physics_process(false); return
 	_floor_in -= dt
 	if _floor_in <= 0.0: _floor_in = 0.25; _floor = _floor_y(me)
@@ -271,12 +295,14 @@ func _bubbles(scale_: float) -> void:
 func base_near() -> Dictionary:
 	var me := global_position; var out := {"ok": false, "locker": null}
 	for s: Structure in Sim.structures.values():
-		if s.panels.is_empty(): continue
+		if s.panels.is_empty() and s.devices.is_empty(): continue
 		if s.xform.origin.distance_to(me) > 400.0: continue
 		for d: Device in s.devices.values():
-			if String(d.def.get("script", "")).contains("locker") and d.world_pos().distance_to(me) < BASE_REACH:
+			var sc := String(d.def.get("script", ""))
+			if not (sc.contains("locker") or (part != "" and (sc.ends_with("parts_rack.gd") or sc.ends_with("sub_keel.gd")))): continue
+			if d.world_pos().distance_to(me) < BASE_REACH:
 				out.ok = true
-				if out.locker == null: out.locker = d.inventory()
+				if out.locker == null and sc.contains("locker"): out.locker = d.inventory()
 		if out.ok: return out
 		for k: Vector4i in s.panels:
 			if (s.panels[k] as Panel3).type == "moonpool" and s.to_world(Structure.face_center(k)).distance_to(me) < BASE_REACH: out.ok = true; return out
@@ -294,7 +320,28 @@ func items() -> Array:
 			if e is Dictionary and (e as Dictionary).has("id"): out.append([String(e.id), int(e.get("count", 1)), e.get("meta", {})])
 	return out
 
+## A heavy part that has come home: into the pockets, or a locker when they are full. The bag comes back.
+func take_in(by: Node) -> bool:
+	if part == "" or state == GONE: return false
+	var base := base_near()
+	if not base.ok: return false
+	var pl := by as Player
+	if state == LIFTED and by and by.has_method("give"): by.give("lift_bag", 1)
+	var where := " It is in your pockets."
+	if pl and pl.inventory.add(part, 1) > 0:
+		var into: Inventory = base.locker
+		if into and into.add(part, 1) == 0: where = " It is in the locker."
+		else: pl.give(part, 1); where = ""
+	elif pl == null and by and by.has_method("give"): by.give(part, 1)
+	release(); bag_mol = 0.0; state = GONE; Sfx.play("stow", global_position)
+	if GearWorld.it and crate_id != "": GearWorld.it.crates[crate_id] = to_state()
+	_say("%s is home.%s" % [title, where], "good")
+	Events.salvage_taken.emit(part, crate_id.get_slice(":", 2))
+	queue_free()
+	return true
+
 func open_crate(by: Node) -> bool:
+	if part != "": return take_in(by)
 	if state == OPEN or state == GONE: return false
 	var base := base_near()
 	if not base.ok: _say("Banded shut. Open it at a base: by a moon pool or a locker."); return false
@@ -327,13 +374,15 @@ func interact_info(by: Node) -> Dictionary:
 	if state == REST:
 		lines.append("Too heavy to swim with: about %d kg in the water." % int(NET_KG))
 		if pl and pl.inventory.count("lift_bag") > 0: first = {"text": "Fit a lift bag", "hold": 1.2, "do": "lift"}
-		else: lines.append("A lift bag would raise it.")
+		else:
+			lines.append("A lift bag would raise it.")
+			if part != "" and not Game.known.has("bp_lift_bag"): lines.append("The salvage barge has the drawings.")
 	else:
 		lines.append("On a lift bag.")
 		first = {"text": "Let go of the line", "do": "release"} if towed_by == by else {"text": "Take the line", "do": "tow"}
 		second = {"text": "Dump the bag", "do": "dump"}
-	if base_near().ok: second = first; first = {"text": "Open it here", "hold": 1.2, "do": "open"}
-	else: lines.append("Open it at a base: by a moon pool or a locker.")
+	if base_near().ok: second = first; first = {"text": "Take it in" if part != "" else "Open it here", "hold": 1.2, "do": "open"}
+	else: lines.append("Tow it to a base: a moon pool, a locker or the yard." if part != "" else "Open it at a base: by a moon pool or a locker.")
 	if not first.is_empty(): first["action"] = "interact"; acts.append(first)
 	if not second.is_empty(): second["action"] = "alt_interact"; acts.append(second)
 	return {"title": title, "lines": lines, "actions": acts}
@@ -351,6 +400,7 @@ func interact(by: Node, action: String) -> void:
 		return
 
 func scan_info() -> Dictionary:
+	if part != "": return {"id": "part:" + part, "title": title, "lines": [String(Registry.item(part).get("desc", "")), ["Off its bolts.", "On a lift bag.", "", ""][state]]}
 	return {"id": "heavy_crate", "title": title, "lines": ["Steel crate, banded shut.", "About %d kg in the water." % int(NET_KG), ["On the bottom.", "On a lift bag.", "Opened.", ""][state]]}
 
 func _say(text: String, kind := "info") -> void: Events.toast.emit(text, kind)
@@ -359,6 +409,7 @@ func _say(text: String, kind := "info") -> void: Events.toast.emit(text, kind)
 ## A crate that has left its place carries all it needs to be put back without it.
 func to_state() -> Dictionary:
 	var d := {"pos": global_position, "state": state, "bag": bag_mol}
+	if hanging: d["hang"] = true
 	if moved() and state != GONE: d["loot"] = loot; d["home"] = home_pos; d["title"] = title; d["yaw"] = rotation.y
 	return d
 func apply_state(d: Dictionary) -> void:
@@ -366,5 +417,6 @@ func apply_state(d: Dictionary) -> void:
 	if state == GONE: queue_free(); return
 	if d.get("pos") is Vector3: global_position = d.pos
 	if d.has("yaw"): rotation.y = float(d.yaw)
+	hanging = bool(d.get("hang", false))
 	if is_node_ready(): _show()
 	_wake()

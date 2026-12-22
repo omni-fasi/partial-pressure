@@ -3,13 +3,18 @@ extends Node3D
 ##   select("panel", "hull")   select("device", "battery_small")   select("line", "gas", 0)   select("remove", "")
 ##   select("set", "set_room") places a ready-made room (build/tool_set.gd); add_job(job) lets one of Sets build itself, saved with the game
 ##   cancel()   active   hint: {title, valid, reason, cost (text), cost_items, state (0 ok, 1 warning, 2 no), hold (0..1), count, lines}
+## Big machines (Assembly) go down as a frame with a click and whole with a hold, the other way round with Quick building.
+## Everything is paid from the pockets first, then from the lockers of the base or boat beside: can_pay, pay, missing, have, stores.
 ## Primary places (hold and drag for rows and rooms), secondary steps back, "rotate" turns, "alt_interact" switches plate / room.
 const Base := preload("res://build/tool_base.gd")
+const DeviceNode := preload("res://build/device_node.gd")
 const Progress := preload("res://data/items/progress.gd")
 const TOOLS := {"panel": "res://build/tool_panel.gd", "device": "res://build/tool_device.gd", "line": "res://build/tool_line.gd", "remove": "res://build/tool_remove.gd", "set": "res://build/tool_set.gd"}
 const REACH := 8.0
 const HOTBAR := 8                                 ## player slots 0-7
 const CONFIRM := 0.8                              ## seconds to hold when something bad would happen
+const RISE := 1.2                                 ## seconds a machine built whole takes to go together
+const FIDDLY := 3                                 ## after so many machines by hand, say once that there is a quicker way
 const COLORS: Array[Color] = [Color("8fd89f"), Color("f0b63a"), Color("ef5040")]
 
 signal changed()                                  ## selection changed
@@ -24,6 +29,7 @@ var loose := {}                                   ## "uid key" of frames left be
 
 var jobs: Array = []                              ## sets under construction, see Sets.begin()
 
+var _rising: Array = []                           ## machines built whole that are still going together: [structure uid, device uid, seconds left]
 var _parts := 0.0                                 ## share of the next part of the jobs
 var _tool: Base
 var _held := 0.0                                  ## confirmation progress
@@ -34,10 +40,11 @@ static var _ghost: Array[ShaderMaterial] = []
 
 func _ready() -> void:
 	set_physics_process(false)
-	Events.game_saving.connect(func(d: Dictionary) -> void: d["builder"] = {"loose": loose.keys(), "jobs": jobs.duplicate(true)})
+	Events.game_saving.connect(func(d: Dictionary) -> void: d["builder"] = {"loose": loose.keys(), "jobs": jobs.duplicate(true), "rising": _rising.duplicate(true)})
 	Events.game_loading.connect(func(d: Dictionary) -> void:
-		loose.clear(); jobs = ((d.get("builder", {}) as Dictionary).get("jobs", []) as Array).duplicate(true)
+		loose.clear(); _rising = ((d.get("builder", {}) as Dictionary).get("rising", []) as Array).duplicate(true); jobs = ((d.get("builder", {}) as Dictionary).get("jobs", []) as Array).duplicate(true)
 		for k: String in (d.get("builder", {}) as Dictionary).get("loose", []): loose[k] = true)
+	Events.assembly_finished.connect(_on_assembled)
 	Events.structure_removed.connect(func(_s: Structure) -> void: if active: var l := _last; cancel(); select.callv(l))
 
 # ------------------------------------------------------------------------------------------------- selection
@@ -107,9 +114,9 @@ func _physics_process(dt: float) -> void:
 	var p := Game.player; var act: bool = p != null and p.has_method("can_act") and p.can_act() and _holding()
 	if p == null and aim_override.is_empty(): return
 	if not act: _need_release = true               # a click on a menu is not a click on the seabed
-	step(dt, {"primary": act and p.pressed("primary"), "just": act and p.just_pressed("primary"), "rotate": act and p.just_pressed("rotate"), "alt": act and p.just_pressed("alt_interact"), "back": act and p.just_pressed("secondary")})
+	step(dt, {"off": not act, "primary": act and p.pressed("primary"), "just": act and p.just_pressed("primary"), "rotate": act and p.just_pressed("rotate"), "alt": act and p.just_pressed("alt_interact"), "back": act and p.just_pressed("secondary")})
 
-## One tick with explicit buttons {primary, just, rotate, alt, back}.
+## One tick with explicit buttons {primary, just, rotate, alt, back}. off: the hands are busy, so a button that comes up was not let go.
 func step(dt: float, input: Dictionary) -> void:
 	if not active: return
 	if _need_release:
@@ -155,8 +162,13 @@ func show_hint(state: int, reason: String, cost: Dictionary, lines: Array, count
 
 # ------------------------------------------------------------------------------------------------- parts and pockets
 func _pockets() -> Inventory: return Game.player.inventory if Game.player and "inventory" in Game.player else null
-func can_pay(cost: Dictionary) -> bool: return Game.creative or (_pockets() != null and _pockets().has_all(cost))
-func pay(cost: Dictionary) -> bool: return Game.creative or (_pockets() != null and _pockets().pay(cost))
+## Lockers and racks that pay too: those of the base or boat the player is in, or stands within 12 m of.
+func stores() -> Array[Inventory]:
+	var none: Array[Inventory] = []; var p := Game.player
+	return Stores.near(p.global_position) if p and is_instance_valid(p) and p.is_inside_tree() else none
+func have(item: String) -> int: return Stores.count(_pockets(), stores(), item)
+func can_pay(cost: Dictionary) -> bool: return Game.creative or Stores.missing(_pockets(), stores(), cost).is_empty()
+func pay(cost: Dictionary) -> bool: return Game.creative or Stores.pay(_pockets(), stores(), cost)
 func give(cost: Dictionary) -> void:
 	if Game.creative or Game.player == null: return
 	for i: String in cost:
@@ -165,10 +177,8 @@ func give(cost: Dictionary) -> void:
 		else: _pockets().add(i, cost[i])
 ## "Need 6 more steel plate."
 func missing(cost: Dictionary) -> String:
-	var out := []
-	for i: String in cost:
-		var n: int = cost[i] - (_pockets().count(i) if _pockets() else 0)
-		if n > 0: out.append("%d more %s" % [n, Registry.item_name(i).to_lower()])
+	var out := []; var short := Stores.missing(_pockets(), stores(), cost)
+	for i: String in short: out.append("%d more %s" % [short[i], Registry.item_name(i).to_lower()])
 	return "Need " + ", ".join(out)
 static func times(cost: Dictionary, n: int) -> Dictionary:
 	var o := {}
@@ -186,6 +196,38 @@ func panel_value(s: Structure, k: Vector4i) -> Dictionary:
 
 func built(what: String, part: String, s: Structure, _at: Vector3) -> void: Events.built.emit(what, part, s)     # the sound comes with the event
 
+## Building a machine whole: {parts: [one item per socket], pay: {everything it takes, those parts among it}}.
+## Parts that lie in the pockets or lockers are used, best first; the others are paid as what they are made of.
+func whole(device_id: String) -> Dictionary:
+	if Game.creative: return {"parts": Assembly.standard_fit(device_id), "pay": {}}
+	var bill := Assembly.whole_bill(device_id, _pockets(), stores()); var cost: Dictionary = bill.cost; var left: Array = bill.parts; var parts: Array[String] = []
+	for t: String in Assembly.slots(device_id):
+		var found := left.filter(func(i: String) -> bool: return Assembly.part_type(i) == t)
+		if found.is_empty(): parts.append(Assembly.standard(t))
+		else: parts.append(found[0]); left.erase(found[0]); cost[found[0]] = int(cost.get(found[0], 0)) + 1
+	return {"parts": parts, "pay": cost}
+## Stands the paid machine up as a frame; with parts it then goes together by itself. They are all in it from the first moment, so nothing
+## can get lost on the way: what the player sees arriving one by one is only the picture.
+func stand(s: Structure, device_id: String, xf: Transform3D, parts: Array[String] = []) -> Device:
+	var d := s.add_device(device_id, xf); Assembly.begin(d)
+	var n := DeviceNode.of(d)
+	if n: n.drop(parts, RISE)
+	for p in parts: Assembly.fit(d, p)
+	Sfx.play("frame_down", s.to_world(xf.origin))
+	if not parts.is_empty(): _rising.append([s.uid, d.uid, RISE])
+	return d
+func _rise(dt: float) -> void:
+	for e: Array in _rising:
+		e[2] -= dt; var q: Structure = Sim.structures.get(e[0]); var n := DeviceNode.of(q.devices.get(e[1])) if q and q.devices.has(e[1]) else null
+		if n and e[2] < 0.4: n.close(1.0 - e[2] / 0.4)
+	for e: Array in _rising.filter(func(x: Array) -> bool: return x[2] <= 0.0):
+		_rising.erase(e); var s: Structure = Sim.structures.get(e[0]); var d: Device = s.devices.get(e[1]) if s else null
+		if d == null or d.finished() or not Assembly.missing(d).is_empty(): continue         # taken apart meanwhile
+		Assembly.finish(d, false); Sfx.play("casing_shut", d.world_pos(), -5.0)
+func _on_assembled(_d: Device) -> void:
+	if Game.flags.get("quick_hint", false) or Assembly.quick() or int(Game.flags.get("hand_built", 0)) < FIDDLY: return
+	Game.flags["quick_hint"] = true; Events.toast.emit("Too fiddly? Hold the button to build it whole.", "info")
+
 ## Ready-made sets go up by themselves, whatever is in hand meanwhile.
 func add_job(job: Dictionary) -> void: if not job.is_empty(): jobs.append(job)
 func _work(dt: float) -> void:
@@ -197,6 +239,7 @@ var _watch := {}
 func watch_rooms(s: Structure, before: int) -> void: _watch = {"s": s, "before": before, "left": 12}
 func _process(dt: float) -> void:
 	if not jobs.is_empty() and Sim.running: _work(dt)
+	if not _rising.is_empty(): _rise(dt)
 	if _watch.is_empty(): return
 	var s: Structure = _watch.s; _watch.left -= 1
 	if s._dirty_rooms and _watch.left > 0: return

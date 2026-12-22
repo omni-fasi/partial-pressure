@@ -1,7 +1,7 @@
 extends Device
 ## Every lamp: wall, ceiling, floodlight, hull lamp. Potted, so it also works under water.
 ## `level()` is the light it gives now, 0..1 of def.lumens.
-func _setup() -> void: settings = {"brightness": 100.0}
+func _setup() -> void: settings = {"brightness": 100.0}; priority = 0          # a few watts, and nobody finds the fuse in the dark
 func demand(port: int) -> float: return super.demand(port) * float(settings.brightness) / 100.0
 func level() -> float: return float(settings.brightness) / 100.0 * powered if active else 0.0
 

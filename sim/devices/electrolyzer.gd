@@ -15,7 +15,7 @@ func _setup() -> void:
 
 func demand(_port: int) -> float:
 	if not on or hp <= 0.0: return 0.0
-	return standby_watts() if idle else maxf(standby_watts(), def.watts * settings.rate * 0.01)
+	return standby_watts() if idle else maxf(standby_watts(), def.watts * settings.rate * 0.01 * mod("watts"))
 
 ## Electrolysis is a little more efficient when it is not rushed.
 static func gas_factor(x: float) -> float: return x * (1.35 - 0.35 * x)
@@ -36,13 +36,13 @@ func tick(dt: float) -> void:
 	if stopped(why): return
 	if rested: status = ""; return                       # this step only paid for standby
 	var share: float = settings.rate * 0.01 * powered * clampf(hp * 1.5, 0.0, 1.0)
-	o2_rate = O2_PER_S * gas_factor(share)
+	o2_rate = O2_PER_S * gas_factor(share) * mod("rate")
 	var made := o2_rate * dt
 	put(o2 if o2_piped else r, GasMix.make(made, 0.0, 0.0, 0.0, 0.0, r.temp))
 	put(h2 if h2_piped else r, GasMix.make(0.0, 0.0, 0.0, 0.0, made * 2.0, r.temp))
 	state.made += made
 	flow = o2_rate * 3.0
-	add_waste_heat(maxf(0.0, def.watts * settings.rate * 0.01 * powered - o2_rate * 2.0 * J_PER_MOL_H2) * dt)
+	add_waste_heat(maxf(0.0, def.watts * mod("watts") * settings.rate * 0.01 * powered - o2_rate * 2.0 * J_PER_MOL_H2) * dt)
 	active = true
 	leaking = not h2_piped
 	if leaking:

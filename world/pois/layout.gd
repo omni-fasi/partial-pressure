@@ -44,12 +44,12 @@ const BANDS := {
 }
 const REPEATER_DEPTHS := [30.0, 95.0, 230.0, 460.0, 770.0]
 const NAMES := {
-	"trawler": ["Trawler Kittiwake", "Trawler Solan", "Trawler Arran Lass", "Trawler Brightwater"],
+	"trawler": ["Trawler Kittiwake", "Trawler Solan", "Trawler Arran Lass", "Trawler Brightwater", "Trawler Morven"],
 	"aircraft": ["Survey aircraft G-AWNT", "Aircraft G-BCRX", "Aircraft N2291M"],
 	"lifeboat": ["Lifeboat, MV Strathmore", "Lifeboat, Ross Tern", "Lifeboat, Northline Venturer", "Lifeboat, MV Corrie", "Lifeboat, Ellen Vane"],
 	"containers": ["Lost containers", "Containers, Haldane stores", "Lost containers", "Containers, deep", "Lost containers", "Containers, Northline"],
 	"survey_camp": ["Survey camp 3", "Survey camp 5", "Survey camp 6"],
-	"research_lander": ["Lander BENTHOS 2", "Lander BENTHOS 4", "Lander ORCA", "Lander BENTHOS 1"],
+	"research_lander": ["Lander BENTHOS 2", "Lander BENTHOS 4", "Lander ORCA", "Lander BENTHOS 1", "Lander BENTHOS 5"],
 	"sonar_array": ["Hydrophone line A", "Hydrophone line C", "Hydrophone line D"],
 	"salvage_barge": ["Barge Brekke 7", "Barge Haldane 2"],
 	"dive_ship": ["Dive ship Halcyon"],
@@ -60,6 +60,12 @@ const NAMES := {
 	"car": ["Sunken car", "Sunken car", "Sunken car"],
 	"debris": ["Debris field"],
 }
+## One more trawler and lander lie shallow and near home: the hosts of the salvage parts a diver fetches in his pockets. They are added
+## after the plan is laid (extras), so no other find moves, and saves from before them get them too.
+const SHALLOW := {"trawler": 4, "research_lander": 4}       ## kind -> its number
+## The salvage parts, one of each in every world (docs/ROUND4.md 4C), and the kind of find that carries it.
+const SALVAGE := {"part_gearbox_trawler": "trawler", "part_cells_lander": "research_lander", "part_pump_dive": "dive_ship",
+	"part_propeller_brass": "trawler", "part_motor_winch": "salvage_barge", "part_rotor_aircraft": "aircraft"}
 const HOME_CLEAR := 135.0                 ## m: nothing in the first base's back yard
 const GAP := 34.0                         ## m between the edges of two finds
 const SAME_GAP := 140.0                   ## m between two finds of one kind
@@ -100,6 +106,54 @@ static func plan(seed_: int, avoid: Array, caves: Array = [], old := false) -> A
 			var names: Array = NAMES.get(kind, [kind.capitalize()])
 			out.append({"id": "%s_%d" % [kind, i], "kind": kind, "i": i, "name": names[i % names.size()], "pos": p, "yaw": yaw, "r": r,
 				"depth": -p.y, "age": int(spec.age), "seed": rng.randi(), "variant": rng.randi() % int(spec.get("v", 1)), "bp": bp, "big": bool(spec.get("big", false))})
+	if not old: out.append_array(extras(seed_, out, avoid))
+	return out
+
+## The shallow finds that `pois` does not have yet (SHALLOW). Each pass gives up a little more: depth, distance, level ground.
+static func extras(seed_: int, pois: Array, avoid: Array) -> Array:
+	var out: Array = []
+	var taken := pois.duplicate()
+	for kind: String in SHALLOW:
+		var i: int = SHALLOW[kind]; var id := "%s_%d" % [kind, i]
+		if pois.any(func(e: Dictionary) -> bool: return e.id == id): continue
+		var spec: Dictionary = KINDS[kind]; var r: float = spec.r; var flat: float = spec.flat
+		var rng := RandomNumberGenerator.new(); rng.seed = hash("%d/%s/%d" % [seed_, kind, i])
+		var p := Vector3.INF
+		for pass_: Array in [[28.0, 48.0, 430.0, flat, 1.0], [24.0, 55.0, 500.0, flat * 1.6, 0.7], [18.0, 58.0, 580.0, flat * 3.0, 0.4], [12.0, 59.0, 590.0, 99.0, 0.2]]:
+			var room := -1.0; var seen := 0
+			for t in 1500:
+				var a := rng.randf() * TAU; var d := sqrt(rng.randf_range(140.0 * 140.0, float(pass_[2]) * float(pass_[2])))
+				var x := cos(a) * d; var z := sin(a) * d
+				if z < WorldGen.Z_MIN + 30.0: continue
+				var h := WorldGen.height(x, z)
+				if -h < float(pass_[0]) or -h > float(pass_[1]) or not _clear(x, z, r, kind, taken, avoid, float(pass_[4])): continue
+				if slope(x, z) > float(pass_[3]) or rough(x, z, h, maxf(r * 0.55, 3.0)) > float(pass_[3]) * 2.4: continue
+				var free := _room(x, z, taken, avoid); seen += 1
+				if free > room: room = free; p = Vector3(x, h, z)
+				if seen >= CHOICES: break
+			if p != Vector3.INF: break
+		if p == Vector3.INF: continue
+		var n := WorldGen.normal(p.x, p.z); var yaw := rng.randf() * TAU
+		if kind == "trawler" and Vector2(n.x, n.z).length() > 0.05: yaw = atan2(n.x, n.z) + PI * 0.5 + rng.randf_range(-0.35, 0.35)
+		var names: Array = NAMES[kind]
+		var e := {"id": id, "kind": kind, "i": i, "name": names[i % names.size()], "pos": p, "yaw": yaw, "r": r, "depth": -p.y, "age": int(spec.age),
+			"seed": rng.randi(), "variant": 0, "bp": "", "big": bool(spec.get("big", false)), "extra": true}
+		out.append(e); taken.append(e)
+	return out
+
+## Which find carries which salvage part: item -> find id. From the finds alone, so a saved world keeps its answer. The pocket
+## parts take the nearest find of their kind a diver can reach on his first gear, the heavy ones the shallowest.
+static func salvage(pois: Array) -> Dictionary:
+	var out := {}
+	for item: String in SALVAGE:
+		var best := {}; var score := INF
+		for e: Dictionary in pois:
+			if e.kind != SALVAGE[item] or out.values().has(e.id): continue
+			var p: Vector3 = e.pos; var s := float(e.depth)
+			if item in ["part_gearbox_trawler", "part_cells_lander"]: s = Vector2(p.x, p.z).length() + (0.0 if float(e.depth) <= 60.0 else 10000.0 + float(e.depth) * 10.0)
+			elif item == "part_motor_winch": s = 0.0 if str(e.bp) == "bp_lift_bag" else float(e.depth)
+			if s < score: score = s; best = e
+		if not best.is_empty(): out[item] = best.id
 	return out
 
 ## The z range where the depth profile can reach `band` (the contours wander by WorldGen.WARP).
@@ -192,7 +246,7 @@ const CACHES_ROUTE := 12                  ## along the cable and the old survey 
 static func caches(seed_: int, pois: Array, avoid: Array) -> Array:
 	var out: Array = []
 	var rng := RandomNumberGenerator.new(); rng.seed = hash("%d/caches" % seed_)
-	var hosts: Array = pois.filter(func(e: Dictionary) -> bool: return float(e.depth) < 420.0)
+	var hosts: Array = pois.filter(func(e: Dictionary) -> bool: return float(e.depth) < 420.0 and not e.get("extra", false))
 	var tries := 0; var j := 0
 	while out.size() < CACHES_NEAR and tries < 900 and not hosts.is_empty():
 		tries += 1

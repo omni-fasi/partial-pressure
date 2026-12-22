@@ -72,16 +72,16 @@ static func ask(host: Control, title: String, text: String, yes: String, act: Ca
 	var layer := CanvasLayer.new(); layer.layer = 90; layer.name = "Ask"; layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	var shade := ColorRect.new(); shade.color = Color(0, 0.01, 0.015, 0.72); shade.set_anchors_preset(Control.PRESET_FULL_RECT); layer.add_child(shade)
 	var mid := CenterContainer.new(); mid.set_anchors_preset(Control.PRESET_FULL_RECT); shade.add_child(mid)
-	var p := UITheme.block(26.0, UITheme.BG); p.theme = UITheme.theme(); p.custom_minimum_size = Vector2(560, 0); mid.add_child(p)
+	var p := PanelContainer.new(); p.theme = UITheme.enamel(); var face := UITheme.Bevel.make(UITheme.Bevel.PLATE, UITheme.FACE, 40.0, 30.0, 7); face.screws = 7.0; p.add_theme_stylebox_override("panel", face); p.custom_minimum_size = Vector2(620, 0); mid.add_child(p)
 	var v := UITheme.vbox(14); p.add_child(v)
-	v.add_child(UITheme.label(title, "head", 28)); v.add_child(UITheme.text(text, 17, UITheme.TEXT)); v.add_child(pad(2))
+	v.add_child(UITheme.label(title, "head", 30, UITheme.INK)); v.add_child(UITheme.text(text, 18, UITheme.INK)); v.add_child(pad(2))
 	var h := UITheme.hbox(10); h.alignment = BoxContainer.ALIGNMENT_END; v.add_child(h)
 	var no := UITheme.button("Cancel", layer.queue_free); h.add_child(no)
 	h.add_child(UITheme.button(yes, func() -> void: layer.queue_free(); act.call(), "danger" if danger else "primary"))
 	if alt_text != "": h.add_child(UITheme.button(alt_text, func() -> void: layer.queue_free(); alt.call(), "primary"))
 	shade.gui_input.connect(func(e: InputEvent) -> void: if e is InputEventMouseButton and e.pressed: layer.queue_free())
 	var esc := EscCatcher.new(); esc.act = layer.queue_free; layer.add_child(esc)
-	host.get_tree().root.add_child(layer); host.tree_exiting.connect(func() -> void: if is_instance_valid(layer): layer.queue_free())
+	host.get_tree().root.add_child(layer); host.tree_exiting.connect(layer.queue_free)
 	no.grab_focus()
 	return p
 class EscCatcher extends Node:

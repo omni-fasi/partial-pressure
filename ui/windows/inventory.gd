@@ -23,7 +23,7 @@ var _breathe: Button
 var _body := {}
 var _tick := 0.0
 
-func _init() -> void: super(); window_title = "Pockets and suit"; min_size = Vector2(1330, 0); toggle_action = "inventory"
+func _init() -> void: super(); window_title = "Pockets and suit"; min_size = Vector2(1500, 0); toggle_action = "inventory"
 
 func open(_args: Dictionary) -> void:
 	player = Game.player
@@ -36,12 +36,12 @@ func open(_args: Dictionary) -> void:
 	_pick(_hot.views[player.held_slot]); _hot.views[player.held_slot].grab_focus(); _refresh()
 
 func _build_suit(cols: Container) -> void:
-	var v := UITheme.vbox(12); v.custom_minimum_size.x = 390; cols.add_child(v); v.add_child(UITheme.heading("Suit"))
+	var v := UITheme.vbox(12); v.custom_minimum_size.x = 500; cols.add_child(v); v.add_child(UITheme.heading("Suit"))
 	var h := UITheme.hbox(14); v.add_child(h); var fig := Figure.new(); fig.put(player.suit); h.add_child(fig)
 	var list := UITheme.vbox(10); list.size_flags_horizontal = Control.SIZE_EXPAND_FILL; list.alignment = BoxContainer.ALIGNMENT_CENTER; h.add_child(list)
 	for g: String in Suit.SLOTS:
 		var row := UITheme.hbox(10); list.add_child(row); var s := Slot.worn(player.suit, g, 66.0); s.ghost = GHOST[g]; row.add_child(s); s.picked.connect(_pick); s.quick.connect(_quick); s.used.connect(_quick)
-		var t := UITheme.vbox(0); t.alignment = BoxContainer.ALIGNMENT_CENTER; t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(t); t.add_child(UITheme.label(Suit.SLOT_NAMES[g], "body", 15, UITheme.DIM)); var l := UITheme.text("", 15); t.add_child(l)
+		var t := UITheme.vbox(0); t.alignment = BoxContainer.ALIGNMENT_CENTER; t.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(t); t.add_child(UITheme.label(Suit.SLOT_NAMES[g], "body", 15, UITheme.INK_DIM)); var l := UITheme.text("", 15); t.add_child(l)
 		_worn[g] = {"slot": s, "text": l}
 	var b := UITheme.hbox(8); v.add_child(b)
 	_helmet = UITheme.button("", func() -> void: player.toggle_helmet(); _refresh()); _helmet.size_flags_horizontal = Control.SIZE_EXPAND_FILL; b.add_child(_helmet)
@@ -51,7 +51,7 @@ func _build_pockets(cols: Container) -> void:
 	var v := UITheme.vbox(10); cols.add_child(v)
 	var h := UITheme.hbox(8); v.add_child(h); h.add_child(UITheme.heading("Pockets")); h.add_child(UITheme.gap()); h.add_child(UITheme.button("Sort", func() -> void: Items.sort(player.inventory, HOTBAR); Sfx.play("ui_click")))
 	_grid = Grid.new(); v.add_child(_grid); _grid.setup(player.inventory, 8, 70.0, HOTBAR)
-	var t := UITheme.label("In reach, keys 1 to 8", "body", 15, UITheme.DIM); v.add_child(t)
+	var t := UITheme.label("In reach, keys 1 to 8", "body", 15, UITheme.INK_DIM); v.add_child(t)
 	_hot = Grid.new(); v.add_child(_hot); _hot.setup(player.inventory, 8, 70.0, 0, HOTBAR)
 	for i in HOTBAR: _hot.views[i].key_text = str(i + 1)
 	v.add_child(UITheme.rule())
@@ -60,10 +60,10 @@ func _build_pockets(cols: Container) -> void:
 		var b := BodyRow.new(); b.setup(e[1], e[2]); g.add_child(b); _body[e[0]] = b
 
 func _build_card(cols: Container) -> void:
-	var v := UITheme.vbox(14); v.custom_minimum_size.x = 270; v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cols.add_child(v)
+	var v := UITheme.vbox(14); v.custom_minimum_size.x = 320; v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; cols.add_child(v)
 	_card = Card.new(); v.add_child(_card); _acts = HFlowContainer.new(); _acts.add_theme_constant_override("h_separation", 8); _acts.add_theme_constant_override("v_separation", 8); v.add_child(_acts)
 	var fill := Control.new(); fill.size_flags_vertical = Control.SIZE_EXPAND_FILL; v.add_child(fill)
-	v.add_child(UITheme.text("Right-click uses. Shift-click moves to and from the hotbar. Ctrl-drag takes half. Drag it out of the window to drop it.", 15, UITheme.DIM))
+	v.add_child(UITheme.text("Right-click uses. Shift-click moves to and from the hotbar. Ctrl-drag takes half. Drag it out of the window to drop it.", 15, UITheme.INK_DIM))
 
 # ---- what the clicks do ---------------------------------------------------------------------------------------------------
 func _pick(s: Control) -> void:
@@ -145,7 +145,7 @@ func _refresh() -> void:
 		elif g == "breather" and not s.is_empty(): t = "Soda lime %d%%" % int(100.0 * st.lime() / Suit.LIME_MOL)
 		elif not s.is_empty(): t = Registry.item_name(s.id)
 		elif g == "body": t = "Plain suit"
-		l.text = t; l.add_theme_color_override("font_color", UITheme.DIM if s.is_empty() else UITheme.TEXT)
+		l.text = t; l.add_theme_color_override("font_color", UITheme.INK_DIM if s.is_empty() else UITheme.INK)
 	_helmet.text = "Open helmet" if st.helmet else "Close helmet"; _breathe.text = "Breathe from %s" % ("B" if st.active_tank == "tank" else "A"); _breathe.disabled = (st.gear[st.other_tank()] as Dictionary).is_empty()
 	var b: Physiology = player.physio
 	_body.health.put(b.health / 100.0, "%d" % int(b.health), 0 if b.health > 60.0 else (1 if b.health > 30.0 else 2))
@@ -160,13 +160,13 @@ class BodyRow extends VBoxContainer:
 	var _v: Label
 	var _name: Label
 	var _part := 0.0
-	var _col := UITheme.OK
+	var _col := UITheme.INK_OK
 	var _bar: Control
 	func setup(glyph: String, name_: String) -> void:
 		custom_minimum_size.x = 176; add_theme_constant_override("separation", 5); mouse_filter = Control.MOUSE_FILTER_STOP
-		var h := UITheme.hbox(7); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(h); h.add_child(Glyph.make(glyph, 17, UITheme.DIM)); _name = UITheme.label(name_, "body", 16); _name.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(_name)
+		var h := UITheme.hbox(7); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(h); h.add_child(Glyph.make(glyph, 17, UITheme.INK_DIM)); _name = UITheme.label(name_, "body", 16); _name.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(_name)
 		_v = UITheme.label("", "mono", 16); h.add_child(_v); _bar = Control.new(); _bar.custom_minimum_size.y = 6; _bar.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(_bar)
-		_bar.draw.connect(func() -> void: _bar.draw_rect(Rect2(Vector2.ZERO, _bar.size), UITheme.BG_3); _bar.draw_rect(Rect2(0, 0, _bar.size.x * _part, _bar.size.y), _col))
+		_bar.draw.connect(func() -> void: _bar.draw_rect(Rect2(Vector2.ZERO, _bar.size), UITheme.FACE_3); _bar.draw_rect(Rect2(0, 0, _bar.size.x * _part, _bar.size.y), _col))
 	func put(p: float, t: String, level: int) -> void:
-		_v.text = t; _v.add_theme_color_override("font_color", UITheme.level_color(level)); var c := UITheme.level_color(level, UITheme.OK.darkened(0.15))
+		_v.text = t; _v.add_theme_color_override("font_color", UITheme.ink_level(level)); var c := UITheme.ink_level(level, UITheme.INK_OK)
 		if absf(p - _part) > 0.004 or c != _col: _part = p; _col = c; _bar.queue_redraw()

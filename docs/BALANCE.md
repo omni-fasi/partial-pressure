@@ -136,3 +136,20 @@ The longest step is the boat, 16 to 17 min (18 to 19 before titanium got cheaper
 ## For a human to judge
 
 Whether the dark is tense or tiring, whether being drunk at 80 m is fun, how hard the boat is to build and steer, the real pace, and whether two minutes in the lock feel tense or idle.
+
+## Salvage parts and encounters (round 4)
+
+Measured by `tests/test_salvage.gd` on 12 worlds, gear as issued, 30 s of work at the part.
+
+| Part | On | Depth, 12 worlds | From the lander | How it comes home |
+|---|---|---|---|---|
+| Trawler gearbox | the shallow trawler | 26 to 42 m | 147 to 424 m, 64 to 180 s | pockets, home with over 23 min of gas |
+| Lander cell pack | the shallow lander | 27 to 48 m | 197 to 423 m, 83 to 180 s | pockets, home with over 21 min |
+| Dive ship pump | Halcyon | 69 to 139 m | as the ship | pockets |
+| Brass propeller | a second trawler, stern | 35 to 48 m | - | lift bag |
+| Winch motor | the barge with the lift bag drawings | 38 to 49 m | - | lift bag |
+| Aircraft propeller | the shallowest aircraft | 64 to 156 m | - | lift bag |
+
+One trawler and one lander were added to every world (28 to 48 m preferred, within 430 m) so the two first parts are in reach. No
+other find moved. A part takes 4 s to unbolt. The drifter passes once a game day within 125 m of the lander for 8 minutes and holds
+what a survey crate holds, with a data tape on half the days.

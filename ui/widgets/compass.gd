@@ -23,15 +23,15 @@ func _draw() -> void:
 	for i in int(WIDE / 5.0) + 1:
 		var b := posmod(first + i * 5, 360); var x := _x(b); var a := _fade(x)
 		if a <= 0.0 or absf(x - size.x * 0.5) < 33.0: continue
-		if NAMES.has(b): draw_string(f, Vector2(x - 20.0, 25.0), NAMES[b], HORIZONTAL_ALIGNMENT_CENTER, 40.0, 22 if b % 90 == 0 else 17, Color(UITheme.TEXT if b % 90 == 0 else UITheme.DIM, a))
+		if NAMES.has(b): draw_string(f, Vector2(x - 20.0, 25.0), NAMES[b], HORIZONTAL_ALIGNMENT_CENTER, 40.0, 22 if b % 90 == 0 else 18, Color(UITheme.TEXT if b % 90 == 0 else UITheme.DIM, a))
 		elif b % 15 == 0: draw_line(Vector2(x, 12), Vector2(x, 24), Color(UITheme.DIM, a * 0.9), 1.5)
 		else: draw_line(Vector2(x, 16), Vector2(x, 21), Color(UITheme.DIM, a * 0.55), 1.0)
-	draw_rect(Rect2(size.x * 0.5 - 30.0, 1, 60, tape - 2), Color(UITheme.BG, 0.92)); draw_string(UITheme.font("mono_bold"), Vector2(size.x * 0.5 - 30.0, 24), "%03d" % (roundi(heading) % 360), HORIZONTAL_ALIGNMENT_CENTER, 60, 20, UITheme.TEXT)
+	draw_rect(Rect2(size.x * 0.5 - 30.0, 1, 60, tape - 2), Color(UITheme.BG, 0.92)); draw_string(UITheme.font("mono_bold"), Vector2(size.x * 0.5 - 30.0, 24), "%03d" % (roundi(heading) % 360), HORIZONTAL_ALIGNMENT_CENTER, 60, 21, UITheme.TEXT)
 	draw_rect(Rect2(size.x * 0.5 - 1.0, tape - 1.0, 2.0, 5.0), UITheme.ACCENT)
 	for m: Dictionary in marks:
 		var off := rad_to_deg(angle_difference(deg_to_rad(heading), deg_to_rad(m.bearing))); var out := absf(off) > WIDE * 0.46
 		var x := size.x * 0.5 + clampf(off / WIDE, -0.46, 0.46) * size.x; var c := Color(m.color, 0.55 if out else 1.0); var r := Rect2(x - 7.0, tape + 6.0, 14.0, 14.0)
 		Glyph.draw_on(self, m.glyph, r.grow(1.6), Color(0, 0, 0, 0.5)); Glyph.draw_on(self, m.glyph, r, c)
 		if m.get("text", "") != "" and not out:
-			var w := mono.get_string_size(m.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x; var tx := x + 12.0 if x + 14.0 + w < size.x else x - 12.0 - w
-			draw_string_outline(mono, Vector2(tx, tape + 19.0), m.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, 5, Color(0, 0, 0, 0.6)); draw_string(mono, Vector2(tx, tape + 19.0), m.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, c)
+			var w := mono.get_string_size(m.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x; var tx := x + 12.0 if x + 14.0 + w < size.x else x - 12.0 - w
+			draw_string_outline(mono, Vector2(tx, tape + 19.0), m.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 5, Color(0, 0, 0, 0.6)); draw_string(mono, Vector2(tx, tape + 19.0), m.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, c)

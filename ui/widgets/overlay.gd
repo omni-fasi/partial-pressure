@@ -121,4 +121,4 @@ func _draw() -> void:
 		taken.append(r.grow(3.0)); var a := clampf(1.25 - l.near / REACH, 0.35, 1.0)
 		draw_rect(r, Color(UITheme.PLATE, 0.86 * a)); draw_rect(Rect2(r.position, Vector2(3.0, r.size.y)), Color(l.color, a)); var y := r.position.y + 3.0
 		for t: Array in l.lines: var fs := _fs(t[2]); y += fs + 3.0; draw_string(UITheme.font(t[2]), Vector2(r.position.x + 10.0, y - 1.0), t[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(t[1], a)); y += 2.0
-static func _fs(kind: String) -> int: return 19 if kind == "head" or kind == "label" else 15
+static func _fs(kind: String) -> int: return 21 if kind == "head" or kind == "label" else 18

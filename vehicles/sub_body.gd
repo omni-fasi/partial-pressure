@@ -25,6 +25,9 @@ const Drill := preload("res://sim/devices/drill_arm.gd")
 const Thruster := preload("res://sim/devices/thruster.gd")
 const Ballast := preload("res://sim/devices/ballast.gd")
 const Helm := preload("res://sim/devices/helm.gd")
+const Start := preload("res://vehicles/boat_start.gd")
+const Trial := preload("res://vehicles/sea_trial.gd")
+const Stencil := preload("res://vehicles/name_stencil.gd")
 
 static var _all := {}                         ## structure uid -> SubBody
 
@@ -124,6 +127,10 @@ var _lean := Vector2.ZERO
 var _loop: AudioStreamPlayer3D
 var _query := PhysicsShapeQueryParameters3D.new()
 var _alarm := 0
+var starter := Start.new(self)
+var trials := Trial.new(self)
+var _name_board: Node3D                       ## the painted name, only where there is something to see it
+var _voice := Vector2.ONE                     ## pitch and loudness the fitted parts give the drive
 var guard_flow := 0.0                         ## mol/s going into the moon pool room
 
 static func of(s: Structure) -> SubBody:
@@ -136,7 +143,9 @@ func setup(s: Structure) -> void:
 	s.panel_changed.connect(_on_panel); s.compartments_changed.connect(_mark)
 	s.device_added.connect(_on_device); s.device_removed.connect(_on_device)
 
-func _ready() -> void: _loop = Sfx.attach_loop("thruster", self, -60.0)
+func _ready() -> void:
+	_loop = Sfx.attach_loop("thruster", self, -60.0)
+	if DisplayServer.get_name() != "headless": _name_board = Stencil.new(); add_child(_name_board)
 
 func detach() -> void:
 	if structure == null: return
@@ -144,7 +153,7 @@ func detach() -> void:
 		if (c[0] as Signal).is_connected(c[1]): (c[0] as Signal).disconnect(c[1])
 	if _all.get(structure.uid) == self: _all.erase(structure.uid)
 	if _alarm > 0: Events.alarm.emit("sub_hull_%d" % structure.uid, "", 0)
-	structure = null; helm = null; pilot = null; _dock = null; _engines.clear(); _tanks.clear(); _docks.clear(); _drills.clear(); _helms.clear(); _stores.clear(); _rooms.clear()
+	starter.stop(); structure = null; helm = null; pilot = null; _dock = null; _engines.clear(); _tanks.clear(); _docks.clear(); _drills.clear(); _helms.clear(); _stores.clear(); _rooms.clear()
 func _exit_tree() -> void: if structure and _all.get(structure.uid) == self: _all.erase(structure.uid)
 
 func _mark() -> void: _dirty = true
@@ -152,8 +161,24 @@ func _on_panel(_k: Vector4i) -> void: _dirty = true
 func _on_device(_d: Device) -> void: _dirty = true
 ## A machine became a frame or the other way round. Parts going in and the weld change nothing for the hull.
 func _on_assembly(d: Device) -> void: if d.finished() == _frames.has(d.uid): _dirty = true
-## The sea trial: {running, step, lines: [{key, label, ok, text}]}. Never runs yet.
-func trial() -> Dictionary: return {"running": false, "step": 0, "lines": []}
+## The sea trial: {running, step, lines: [{key, label, ok, text, done, share}]}. Empty until one has been run.
+func trial() -> Dictionary: return trials.view()
+
+## The first start is over: one line from the surface for the first boat ever, then the trial watches by itself.
+func on_started(first: bool) -> void:
+	hold_y = (structure.xform * _com).y; hold_heading = heading(); _anchor = Vector3.INF
+	Events.boat_started.emit(structure, first)
+	if not first: return
+	if not Game.flags.get("boat_ran", false):
+		Game.flags["boat_ran"] = true; var story := Game.sys("story")
+		if story and story.has_method("_moment"): story.call("_moment", "boat_ran", "She runs. Take her out slowly.")
+	if not is_docked(): trials.begin()
+## A thruster catching shakes the hull a little.
+func shiver(at: Vector3) -> void:
+	var arm := at - _com; tilt_rate += Vector2(signf(arm.z), -signf(arm.x)) * 0.012
+	if player_aboard() and Game.player.has_method("shake"): Game.player.shake(0.09)
+## What the fitted parts do to the sound: a quiet propeller is lower and softer, a fast motor higher.
+static func voice(d: Device) -> float: return (0.5 + 0.5 * d.mod("noise")) * pow(d.mod("speed"), 0.35)
 
 ## Takes yaw and tilt from the structure's transform (after loading or being placed).
 func _read_pose() -> void:
@@ -183,7 +208,9 @@ func is_docked() -> bool: return _dock != null
 func docked_to() -> Structure:
 	var o := _dock.partner() if _dock else null
 	return o.structure if o else null
-func has_power() -> bool: return helm != null and helm.on and helm.hp > 0.0 and helm.powered > 0.3
+## Can the pilot steer? A helm nobody has started is as dead as one without a cable.
+func has_power() -> bool: return live() and helm.state.started
+func live() -> bool: return helm != null and helm.on and helm.hp > 0.0 and helm.powered > 0.3
 func setting(key: String, fallback: Variant) -> Variant: return helm.settings.get(key, fallback) if helm else fallback
 func size() -> Vector3: return _hi - _lo
 ## Nose-up and starboard-down angles in degrees.
@@ -233,7 +260,7 @@ func launch_check() -> Array:
 	for g in _engines:
 		if g.dev.ready(): ahead += g.dev.rated() * absf(g.push.dot(_fwd))
 		else: idle += 1
-	out.append({"key": "thrust", "label": "Thrust", "ok": ahead > 0.0, "text": "%.0f kN ahead" % (ahead / 1000.0) if ahead > 0.0 else ("No thruster pushes fore and aft" if _engines.size() > idle else (_unfitted("thruster", "No thruster fitted") if _engines.is_empty() else "Thrusters are not wired"))})
+	out.append({"key": "thrust", "label": "Thrust", "ok": ahead > 0.0, "text": "%.0f kN ahead%s" % [ahead / 1000.0, "" if idle == 0 else ", %d of %d not wired" % [idle, _engines.size()]] if ahead > 0.0 else ("No thruster pushes fore and aft" if _engines.size() > idle else (_unfitted("thruster", "No thruster fitted") if _engines.is_empty() else "Thrusters are not wired"))})
 	var piped := _tanks.filter(func(t: Ballast) -> bool: return t.can_blow()).size()
 	out.append({"key": "ballast", "label": "Ballast", "ok": piped > 0, "text": "%d tank%s with air" % [piped, "" if piped == 1 else "s"] if piped > 0 else (_unfitted("ballast", "No ballast tank") if _tanks.is_empty() else "Ballast tanks have no compressed air")})
 	out.append({"key": "weight", "label": "Weight", "ok": lead >= 0.0 and _vol > 0.0, "text": ("%.1f t of trim lead fitted" % (lead / 1000.0) if lead >= 0.0 else "%.1f t too heavy. Add sealed volume" % (-lead / 1000.0)) if _vol > 0.0 else "Nothing floats yet"})
@@ -281,6 +308,9 @@ func survey() -> void:
 		elif d is Helm: _helms.append(d)
 		elif d.inventory() != null: _stores.append(d)
 	if helm == null or not _helms.has(helm): helm = _helms[0] if not _helms.is_empty() else null
+	_voice = Vector2.ZERO; var pull := 0.0
+	for e in _engines: var w := e.dev.rated(); pull += w; _voice += Vector2(voice(e.dev), e.dev.mod("noise")) * w
+	_voice = _voice / pull if pull > 0.0 else Vector2.ONE
 	_find_bow(); _measure(cells); _fit_lead(); _weigh_cargo(); _weigh()
 	_rid_view = null
 
@@ -365,7 +395,9 @@ func sim_step(dt: float) -> void:
 	survey(); _weigh()
 	_slow -= dt; _slower -= dt
 	if _slow <= 0.0: _slow = 0.5; _check_hull(); _look_down(); _look_for_docks()
-	if _slower <= 0.0: _slower = 2.0; _weigh_cargo()
+	if _slower <= 0.0:
+		_slower = 2.0; _weigh_cargo()
+		if _name_board: _name_board.call("sync", self)
 	if _dock and _dock.partner() == null: _let_go()
 	_run_valves(dt); _guard_pools(dt); _sweep()
 	for d in _drills: d.trigger = drilling and has_power() and not clamped
@@ -377,7 +409,10 @@ func sim_step(dt: float) -> void:
 	if Sim.time - float(sonar.time) < 1.5: loud = maxf(loud, 0.95)
 	if bool(setting("silent", false)): loud *= 0.6
 	noise = move_toward(noise, clampf(loud, 0.0, 1.0), dt * (3.0 if loud > noise else 0.4))
-	if _loop: _loop.volume_db = linear_to_db(clampf(work * 0.8, 0.0001, 1.0)); _loop.pitch_scale = 0.7 + 0.5 * work
+	trials.step(dt)
+	if _loop:                                             # a boat that runs hums, also at rest; what is bolted to the shaft gives it its voice
+		var hum := (0.045 if has_power() and not clamped else 0.0) + work * 0.8
+		_loop.volume_db = linear_to_db(clampf(hum * _voice.y, 0.0001, 1.0)); _loop.pitch_scale = (0.7 + 0.5 * work) * _voice.x
 
 func _check_hull() -> void:
 	margin = INF; margin_up = INF
@@ -509,6 +544,7 @@ func _contacts(far: float) -> Array:
 func tick(dt: float) -> void:
 	if structure == null: return
 	survey()
+	starter.step(dt)
 	_stick_t -= dt; _bump_t -= dt; _away = maxf(0.0, _away - dt)
 	if _stick_t <= 0.0: stick = Vector3.ZERO; boost = false; drilling = false
 	if clamped:
@@ -609,6 +645,9 @@ func _hold_station(c: Vector3, water: Vector3) -> Vector3:
 # ---- helm orders to thruster orders. Leaves force, moment and the wanted lean in _f, _m, _lean, all in hull space.
 func _drive(dt: float, c: Vector3) -> void:
 	var f := Vector3.ZERO; var m := Vector3.ZERO; _f = f; _m = m; _lean = Vector2.ZERO
+	if starter.running():                                 # coughing thrusters push like any other, only hardly
+		for e in _engines: if e.dev.powered > 0.02: var p := e.push * e.dev.ask * minf(e.dev.powered, 1.0) * e.dev.rated(); f += p; m += (e.at - _com).cross(p)
+		_f = f; _m = m; _dv = 0.0; return
 	if not has_power(): _quiet(); _dv = 0.0; return
 	var quiet := bool(setting("silent", false)); var most: float = 0.3 if quiet else (1.0 if boost else 0.8)
 	var cruise := float(setting("cruise", 0.0)) / 100.0

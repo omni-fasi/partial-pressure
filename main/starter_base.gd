@@ -20,6 +20,7 @@ const CHARGE := 0.42e6              ## J at normal difficulty: about 35 minutes 
 const LIME := 3                     ## cartridges in the scrubber: one in use, two spare; about 270 mol of CO2
 ## Enough for a current turbine and a cable to it; the electrolyser and everything after it wants a few minutes of mining.
 const LOCKER := {
+	"part_rotor": 1, "part_motor": 1,      ## the first turbine's two parts, so the first assembly asks for no fabricator
 	"steel_plate": 4, "copper_wire": 24, "pipe": 8, "mechanical_parts": 2, "electronics": 1, "glass": 2,
 	"soda_lime": 2, "ration": 4, "water_bottle": 4, "medkit": 1, "flare": 2,
 }
@@ -64,6 +65,7 @@ static func build(s: Structure) -> void:
 	var intake := _dev(s, "passive_vent", _f(2, Vector3i(0, 0, 1)), -1, 0.72, 0.86)
 	for d: Device in [crank, reg, vent, locker, bat, mon, fab, lamp, smelt, tank, filler, intake, scrub]:
 		if d == null: return                               # missing definition: leave the shell rather than half a wiring job
+	_furnish(s)
 	for d: Device in [lamp, mon, scrub, vent, fab, smelt, filler, crank]: _link(s, "power", bat, 0, d, 0)
 	_link(s, "gas", tank, 0, reg, 0); _link(s, "gas", reg, 1, vent, 1); _link(s, "gas", intake, 0, filler, 1)
 	s.rebuild_nets()
@@ -85,6 +87,15 @@ static func build(s: Structure) -> void:
 	if inv:
 		for id: String in LOCKER: inv.add(id, LOCKER[id])
 		inv.add("bottle_small", 1, Suit.filled("bottle_small", mix_for(kpa), 20000.0).meta)
+
+## Somebody lives here: a jacket by the pool, mugs, a photo of the crew, a few books and the company flag. All on the walls,
+## the floor is too tight for a bunk. New games only, like everything in build().
+static func _furnish(s: Structure) -> void:
+	_dev(s, "decor_coat_hooks", _f(0, Vector3i(0, 0, 1)), -1, -1.1, -0.25)
+	_dev(s, "decor_kettle", _f(0, Vector3i(0, 0, -1)), 1, 1.17, -0.05)
+	_dev(s, "decor_photo", _f(1, Vector3i(0, 0, -1)), 1, 1.03, 0.4)
+	_dev(s, "decor_books", _f(1, Vector3i(0, 0, 1)), -1, 0.0, 0.86)
+	_dev(s, "decor_flag", _f(2, Vector3i(0, 0, 1)), -1, -0.45, 0.32)
 
 static func _f(i: int, d: Vector3i) -> Vector4i: return Structure.face_key(CELLS[i], d)
 static func _dev(s: Structure, id: String, key: Vector4i, side: int, u: float, v: float, turns := 0) -> Device:

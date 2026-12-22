@@ -47,8 +47,8 @@ func check_layout(name_: String) -> void:
 	var small := 0
 	for l: Node in w.find_children("*", "Label", true, false):
 		var lab := l as Label
-		if lab.is_visible_in_tree() and lab.get_theme_font_size("font_size") < 15: small += 1
-	T.check(small == 0, "%s %s has no text under 15 px (%d)" % [tag, name_, small])
+		if lab.is_visible_in_tree() and lab.get_theme_font_size("font_size") < 18: small += 1
+	T.check(small == 0, "%s %s has no text under 18 px (%d)" % [tag, name_, small])
 
 func run() -> void:
 	DirAccess.make_dir_recursive_absolute(OUT)

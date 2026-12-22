@@ -14,6 +14,7 @@ var _used_theirs: Label
 var _picked: Control
 var _take_only := false
 var _accept: Array = []
+var _locker := false                      ## a locker or rack of the base: can put everything away
 
 func _init() -> void: super(); min_size = Vector2(1160, 0)
 
@@ -24,15 +25,18 @@ func open(args: Dictionary) -> void:
 		var script: String = device.def.get("script", ""); _take_only = script.ends_with("crafter.gd") or script.ends_with("auto_miner.gd") or script.ends_with("algae_tank.gd")
 		var c: Dictionary = (device.get_script() as GDScript).get_script_constant_map()
 		if c.get("ITEM") is String: _accept = [c.ITEM]               # a scrubber takes cartridges, a reactor pellets
+		if Stores.is_rack(device):
+			for id: String in Registry.items: if Assembly.part_type(id) != "": _accept.append(id)
+	_locker = device != null and device.has_method("on_use") and device in Stores.devices(device.structure)
 	super.open(args)
 	if device == null: set_title(args.get("title", store.title if store else "Storage"))
 	toggle_action = "interact"
 
 func _build() -> void:
-	if store == null or pockets() == null: content.add_child(UITheme.text("Nothing in here.", 17, UITheme.DIM)); return
+	if store == null or pockets() == null: content.add_child(UITheme.text("Nothing in here.", 17, UITheme.INK_DIM)); return
 	var cols := UITheme.hbox(28); content.add_child(cols)
 	var opts := {"take_only": _take_only, "accept": _accept}
-	var a := UITheme.vbox(10); cols.add_child(a); _used_mine = _head(a, "Pockets", [["Store matching", func() -> void: _all(pockets(), store, true), "Puts away everything this already holds some of."], ["Store all", func() -> void: _store_all(), "Everything except your hotbar."]] if not _take_only else [])
+	var a := UITheme.vbox(10); cols.add_child(a); _used_mine = _head(a, "Pockets", [["Put everything away", _stow, "Everything outside the hotbar goes to the locker where it belongs, anywhere in the base."], ["All in here", func() -> void: _store_all(), "Everything except your hotbar goes into this one."]] if _locker else [["Store matching", func() -> void: _all(pockets(), store, true), "Puts away everything this already holds some of."], ["Store all", func() -> void: _store_all(), "Everything except your hotbar."]] if not _take_only else [])
 	_mine = Grid.new(); a.add_child(_mine); _mine.setup(pockets(), 8, 66.0)
 	for i in HOTBAR: _mine.views[i].key_text = str(i + 1)
 	var line := VSeparator.new(); cols.add_child(line)
@@ -41,15 +45,26 @@ func _build() -> void:
 	_theirs = Grid.new(); b.add_child(_theirs); _theirs.setup(store, per, 66.0, 0, -1, opts)
 	for g: Control in [_mine, _theirs]: g.picked.connect(_pick); g.quick.connect(_send); g.used.connect(_send)
 	content.add_child(UITheme.rule())
-	var foot := UITheme.hbox(24); foot.custom_minimum_size.y = 96; content.add_child(foot)
+	var foot := UITheme.hbox(28); foot.custom_minimum_size.y = 150; content.add_child(foot)
 	_card = Card.new(); _card.empty_text = "Shift-click or right-click sends a stack across. Drag to place it, hold Ctrl to drag half."; foot.add_child(_card); _card.put({})
-	if device and device.def.get("script", "").ends_with("locker.gd"): content.add_child(footer())
+	if _locker and not device.controls().is_empty(): foot.add_child(_labels())
+	if _locker: content.add_child(footer())
 	pockets().changed.connect(_counts); store.changed.connect(_counts); _counts(); _theirs.views[0].grab_focus()
+
+## The painted word on the door, and where "Put everything away" sends that kind of thing.
+func _labels() -> Control:
+	var v := UITheme.vbox(6); v.custom_minimum_size.x = 500; v.add_child(UITheme.heading("Label on the door"))
+	var g := GridContainer.new(); g.columns = 5; g.add_theme_constant_override("h_separation", 5); g.add_theme_constant_override("v_separation", 5); v.add_child(g); var group := ButtonGroup.new(); var now: String = device.get_control("keep")
+	for w: String in device.controls()[0].options:
+		var b := Button.new(); b.text = w; b.toggle_mode = true; b.button_group = group; b.button_pressed = w == now; b.custom_minimum_size.x = 96; g.add_child(b)
+		b.pressed.connect(func() -> void: device.set_control("keep", w); Sfx.play("ui_click"); set_title(device.display_name()))
+	return v
+func _stow() -> void: device.call("on_use", Game.player, "alt_interact")
 
 func _head(to: Container, title: String, acts: Array) -> Label:
 	var h := UITheme.hbox(8); to.add_child(h); h.add_child(UITheme.heading(title))
-	var l := UITheme.label("", "mono", 16, UITheme.DIM); l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(l)
-	for a: Array in acts: h.add_child(UITheme.button(a[0], a[1], "normal", a[2]))
+	var l := UITheme.label("", "mono", 18, UITheme.INK_DIM); l.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(l)
+	for a: Array in acts: h.add_child(UITheme.button(a[0], a[1], "primary" if a[1] == _stow else "normal", a[2]))
 	return l
 static func _used(inv: Inventory) -> String:
 	var n := 0

@@ -24,7 +24,9 @@ func run() -> void:
 	var used := {}; _used_ids("res://", used)
 	T.check(used.size() > 25, "found the sounds the code uses (%d)" % used.size())
 	for id: String in used:
-		if id != "no_such_sound": T.check(Sfx.stream(id) != null, "used by %s: %s exists" % [used[id], id])
+		if id.ends_with("_"):                                    # the code adds the rest: "fit_" + part type
+			if id == "fit_": for t: String in ["motor", "gearbox", "propeller", "pump", "rotor", "cells", "board", "gauges"]: T.check(Sfx.stream(id + t) != null, "%s%s exists" % [id, t])
+		elif id != "no_such_sound": T.check(Sfx.stream(id) != null, "used by %s: %s exists" % [used[id], id])
 	for id: String in IDS:
 		var s := Sfx.stream(id)
 		T.check(s != null, "stream exists: " + id)

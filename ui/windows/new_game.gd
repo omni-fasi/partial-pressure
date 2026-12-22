@@ -1,6 +1,7 @@
 extends UIWindow
 ## Seed, difficulty, creative, lessons. The descriptions say what the numbers in Game.need_scale really do.
-const Kit := preload("res://main/menu_kit.gd")
+const Kit := preload("res://ui/widgets/kit.gd")
+const Pilot := preload("res://ui/widgets/lamp.gd")
 const LEVELS := [
 	["relaxed", "Relaxed", 0.55, "Bad air works on you slowly and wounds heal faster. Animals and storms come less often and hit softer. A hull that is too weak still fails.", "Nothing"],
 	["standard", "Standard", 1.0, "The way it was tuned. One person makes a small sealed room dangerous in 10 to 40 minutes. That is normal. Bring a scrubber.", "Nothing"],
@@ -13,7 +14,7 @@ var _skip := false                     ## start without the lessons: Game.flags.
 var _cards := {}
 
 func _init() -> void:
-	super(); window_title = "New game"; min_size = Vector2(1120, 600); show_strip = false
+	super(); window_title = "New game"; min_size = Vector2(1240, 680); show_strip = false
 
 func open(_args: Dictionary) -> void:
 	content.add_child(Kit.section("Difficulty"))
@@ -22,15 +23,15 @@ func open(_args: Dictionary) -> void:
 	_pick(_level)
 	content.add_child(Kit.section("World"))
 	var r := UITheme.hbox(10); content.add_child(r)
-	r.add_child(Kit.cell("Seed", 150, "body", 17)); _seed = LineEdit.new(); _seed.custom_minimum_size.x = 260; _seed.max_length = 24; _seed.text = str(randi() % 1000000); _seed.add_theme_font_override("font", UITheme.font("mono")); r.add_child(_seed)
+	r.add_child(Kit.cell("Seed", 150, "body", 18)); _seed = LineEdit.new(); _seed.custom_minimum_size.x = 260; _seed.max_length = 24; _seed.text = str(randi() % 1000000); _seed.add_theme_font_override("font", UITheme.font("mono")); r.add_child(_seed)
 	r.add_child(UITheme.button("Another", func() -> void: _seed.text = str(randi() % 1000000)))
-	r.add_child(UITheme.text("The same seed gives the same seabed. Words work too.", 16, UITheme.DIM))
+	r.add_child(UITheme.text("The same seed gives the same seabed. Words work too.", 16, UITheme.INK_DIM))
 	var c := UITheme.hbox(10); content.add_child(c)
-	c.add_child(Kit.cell("Creative", 150, "body", 17)); var sw := Kit.toggle(false, func(on: bool) -> void: _creative = on; h.modulate.a = 0.45 if on else 1.0); c.add_child(sw)
-	c.add_child(UITheme.text("Building is free and nothing can hurt you. Rooms, gas and power still behave. Good for trying things out.", 16, UITheme.DIM))
+	c.add_child(Kit.cell("Creative", 150, "body", 18)); var sw := Kit.toggle(false, func(on: bool) -> void: _creative = on; h.modulate.a = 0.45 if on else 1.0); c.add_child(sw)
+	c.add_child(UITheme.text("Building is free and nothing can hurt you. Rooms, gas and power still behave. Good for trying things out.", 16, UITheme.INK_DIM))
 	var k := UITheme.hbox(10); content.add_child(k)
-	k.add_child(Kit.cell("Skip the lessons", 150, "body", 17)); var ks := Kit.toggle(false, func(on: bool) -> void: _skip = on); ks.name = "Skip"; k.add_child(ks)
-	k.add_child(UITheme.text("The first hour teaches one system at a time. Skip it if you have been down before.", 16, UITheme.DIM))
+	k.add_child(Kit.cell("Skip the lessons", 150, "body", 18)); var ks := Kit.toggle(false, func(on: bool) -> void: _skip = on); ks.name = "Skip"; k.add_child(ks)
+	k.add_child(UITheme.text("The first hour teaches one system at a time. Skip it if you have been down before.", 16, UITheme.INK_DIM))
 	content.add_child(Kit.pad(2))
 	var b := UITheme.hbox(10); b.alignment = BoxContainer.ALIGNMENT_END; content.add_child(b)
 	b.add_child(UITheme.button("Back", close))
@@ -38,21 +39,21 @@ func open(_args: Dictionary) -> void:
 	go.grab_focus.call_deferred()
 
 func _card(l: Array) -> Button:
-	var b := Button.new(); b.toggle_mode = true; Kit.grow(b, true, true); b.custom_minimum_size.y = 236
-	b.add_theme_stylebox_override("pressed", UITheme.box(UITheme.BG_3, UITheme.ACCENT, 2, 4, 14)); b.add_theme_stylebox_override("hover_pressed", UITheme.box(UITheme.BG_3, UITheme.ACCENT.lightened(0.2), 2, 4, 14))
+	var b := Button.new(); b.toggle_mode = true; Kit.grow(b, true, true); b.custom_minimum_size.y = 290
+	b.add_theme_stylebox_override("pressed", UITheme.key_box(UITheme.FACE_3, false, UITheme.ACCENT)); b.add_theme_stylebox_override("hover_pressed", UITheme.key_box(UITheme.FACE_3, false, UITheme.ACCENT))
 	var m := MarginContainer.new(); m.set_anchors_preset(Control.PRESET_FULL_RECT); m.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for s in ["left", "right", "top", "bottom"]: m.add_theme_constant_override("margin_" + s, 18)
 	var v := UITheme.vbox(8); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; m.add_child(v); b.add_child(m)
-	var t := UITheme.hbox(10); t.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(t); var lamp := Kit.Lamp.new(UITheme.ACCENT); t.add_child(lamp); t.add_child(UITheme.label(l[1], "head", 27))
-	v.add_child(UITheme.text(l[3], 16, UITheme.TEXT)); v.add_child(Kit.grow(Kit.pad(2), false, true))
+	var t := UITheme.hbox(10); t.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(t); var lamp := Pilot.make(26.0); t.add_child(Kit.pad(2)); t.add_child(lamp); t.add_child(UITheme.label(l[1], "head", 30))
+	v.add_child(UITheme.text(l[3], 16, UITheme.INK)); v.add_child(Kit.grow(Kit.pad(2), false, true))
 	for f: Array in [["Gas, food and water", "%d%%" % roundi(float(l[2]) * 100.0)], ["Lost when you die", l[4]]]:
-		var line := UITheme.hbox(8); line.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(line); line.add_child(UITheme.label(f[0], "body", 15, UITheme.DIM)); line.add_child(UITheme.gap()); line.add_child(UITheme.label(f[1], "bold", 15))
+		var line := UITheme.hbox(8); line.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(line); line.add_child(UITheme.label(f[0], "body", 15, UITheme.INK_DIM)); line.add_child(UITheme.gap()); line.add_child(UITheme.label(f[1], "bold", 15))
 	_cards[l[0]] = [b, lamp]
 	b.pressed.connect(func() -> void: Sfx.play("ui_click"); _pick(l[0]))
 	return b
 func _pick(id_: String) -> void:
 	_level = id_
-	for k: String in _cards: (_cards[k][0] as Button).set_pressed_no_signal(k == id_); _cards[k][1].lit = k == id_
+	for k: String in _cards: (_cards[k][0] as Button).set_pressed_no_signal(k == id_); _cards[k][1].put(0 if k == id_ else -1)
 
 ## A number is used as it is, anything else is hashed, an empty field picks one.
 static func seed_from(text: String) -> int:

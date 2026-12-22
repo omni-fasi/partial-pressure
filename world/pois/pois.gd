@@ -7,6 +7,9 @@ extends Node3D
 ##   list() -> Array[{id, name, kind, pos, radius, found, heard, depth}]    discover(id)    hear(id)    find(id) -> Dictionary
 ##   buried_near(pos, radius) -> Array[Vector3]    dig(pos) -> Dictionary (the items, already handed to the player)
 ##   holding(bp) -> String (id of the find that holds a blueprint)    node(id) -> Node3D (when built)
+## Salvage parts (docs/ROUND4.md 4C), one of each, bolted to a find:
+##   salvage_list() -> Array[{item, find_id, pos, heavy, state ("" on its wreck, "loose", "taken")}]
+##   nearest_salvage(from, pocket_only) -> the nearest one still on its wreck, or {}    unbolt(item) -> bool
 signal poi_found(id: String)
 signal poi_heard(id: String)
 signal cache_dug(pos: Vector3, items: Dictionary)
@@ -15,6 +18,8 @@ const Layout := preload("res://world/pois/layout.gd")
 const Build := preload("res://world/pois/build.gd")
 const Poi := preload("res://world/pois/poi.gd")
 const Loot := preload("res://world/pois/loot.gd")
+const Part := preload("res://world/finds/salvage_part.gd")
+const SEE_PART := 14.0                     ## m: a part this close is noticed
 const Kit := preload("res://world/pois/kit.gd")
 const LOGS := preload("res://data/logs/pois.gd")
 const BUILD_AT := 250.0                    ## m: model a find when the diver is this close
@@ -76,6 +81,9 @@ var _read := {}                            ## logs read here when the sites syst
 var _taught := {}
 var _t := 0.0
 var _dug_any := false
+var salvage := {}                          ## item id -> find id (layout.gd salvage)
+var salvage_state := {}                    ## item id -> "loose" (heavy, unbolted) or "taken"; absent: still on its wreck
+var _parts := {}                           ## item id -> SalvagePart on a built find
 var streaming := true                      ## tests turn this off and build by hand
 var _crates := {}                          ## crate id -> HeavyCrate (world/finds/heavy_crate.gd), live
 var _crate_q: Array = []                   ## [crate id, poi id, floor point] waiting for the diver to come near
@@ -103,7 +111,7 @@ func _ready() -> void:
 				avoid.append([c.pos, float(c.get("radius", 30.0))]); cave_list.append([c.pos, float(c.get("radius", 30.0)), str(c.get("id", ""))])
 	setup(Game.seed_, avoid, cave_list)
 	Events.game_saving.connect(_save); Events.game_loading.connect(_load); Events.discovered.connect(_on_discovered)
-	if Events.has_signal("scanned"): Events.scanned.connect(_on_scanned)
+	Events.scanned.connect(_on_scanned); Events.salvage_taken.connect(_on_salvage_taken)
 
 ## Works out every find and cache. Called from _ready; tests call it again with their own world.
 func setup(seed_: int, avoid: Array, cave_list: Array = []) -> void:
@@ -116,6 +124,8 @@ func _lay(old: bool) -> void:
 func _use(plan: Array, buried: Array) -> void:
 	_clear_nodes(); _old = false
 	finds = plan; caches = buried
+	finds.append_array(Layout.extras(_seed, finds, _avoid))       # saves from before the shallow finds get them; no other find moves
+	salvage = Layout.salvage(finds); salvage_state.clear()
 	_by_id.clear(); _st.clear()
 	for e: Dictionary in finds:
 		_by_id[e.id] = e
@@ -304,13 +314,14 @@ func _process(dt: float) -> void:
 	if Game.state == Game.State.PLAYING and Game.player and is_instance_valid(Game.player):
 		for e: Dictionary in finds:
 			if not _st[e.id].found and at.distance_to(e.pos) < float(e.r) * 0.6 + FOUND_AT: discover(e.id)
+		_notice_parts(at)
 
 func _queued(id: String) -> bool:
 	for j: Job in _done: if j.e.id == id: return true
 	return false
 
 func _submit(e: Dictionary) -> void:
-	var j := Job.new(); j.e = e.duplicate(true)
+	var j := Job.new(); j.e = _plan_for(e)
 	_jobs[e.id] = [WorkerThreadPool.add_task(j.run, false, "poi " + str(e.id)), j]
 
 func _collect() -> void:
@@ -326,6 +337,7 @@ func _make(e: Dictionary, out: Dictionary) -> Node3D:
 	n.id = e.id; n.kind = e.kind; n.title = e.name; n.e = e; n.st = _st[e.id]; n.sites = self; n.name = str(e.id)
 	add_child(n); _nodes[e.id] = n
 	n.make(out)
+	_mount_parts(n, e)
 	return n
 
 func _drop(id: String) -> void:
@@ -334,9 +346,92 @@ func _drop(id: String) -> void:
 	if n and is_instance_valid(n): n.stash(); n.queue_free()
 	_crate_q = _crate_q.filter(func(q: Array) -> bool: return q[1] != id)
 	for cid: String in _crates.keys():                             # crates on a lift bag or towed away stay; GearWorld keeps the rest
-		var c: Node = _crates[cid]
+		var c: Variant = _crates[cid]                    # a part crate frees itself when it gets home
 		if not is_instance_valid(c): _crates.erase(cid); continue
-		if cid.begins_with("poi:%s:" % id) and not (c.has_method("moved") and c.moved()): c.queue_free(); _crates.erase(cid)
+		if (cid.begins_with("poi:%s:" % id) or cid.ends_with(":" + id)) and not (c.has_method("moved") and c.moved()): c.queue_free(); _crates.erase(cid)
+
+# ---- salvage parts ------------------------------------------------------------------------------------------------------------
+## The plan entry as the worker models it: told which salvage part hangs there, so the wreck leaves room for it.
+func _plan_for(e: Dictionary) -> Dictionary:
+	var c := e.duplicate(true)
+	for item: String in salvage: if salvage[item] == e.id: c["salvage"] = item
+	return c
+
+func _mount_parts(n: Node3D, e: Dictionary) -> void:
+	for item: String in salvage:
+		if salvage[item] != e.id: continue
+		var p: StaticBody3D = Part.new()
+		p.setup(self, item, str(e.id), Part.mount(item, e)); n.add_child(p)
+		_parts[item] = p
+		var state := str(salvage_state.get(item, ""))
+		if state != "": p.strip()
+		if state == "loose": _hang(item, p)
+
+## A heavy part off its bolts is a crate for the lift bag: it hangs where it was until somebody floats it away.
+func _hang(item: String, p: Node3D) -> void:
+	var s: GDScript = load(HEAVY)
+	var cid := "salvage:%s:%s" % [item, salvage[item]]
+	var fresh: bool = s.call("live", cid) == null and not (GearWorld.it and GearWorld.it.crates.has(cid))
+	var at: Vector3 = p.global_position
+	var c: Node3D = s.call("place", self, at - Vector3(0, 0.31, 0), {item: 1}, cid, Registry.item_name(item))
+	if c == null or c.is_queued_for_deletion(): return
+	if fresh: c.hanging = true; c.global_basis = p.global_basis * Basis(Vector3.BACK, 0.45)       # swung on its last bolt
+	_crates[cid] = c
+
+## Takes a part off its wreck: small ones into the pockets, heavy ones left hanging for a lift bag.
+func unbolt(item: String, by: Node = null) -> bool:
+	if not salvage.has(item) or salvage_state.has(item): return false
+	var p: Node3D = _parts.get(item)
+	Sfx.play("part_out", p.global_position if p and is_instance_valid(p) else null)
+	if p and is_instance_valid(p): p.drop_bolts(); p.strip()
+	discover(str(salvage[item]))
+	if bool(Registry.item(item).get("heavy", false)):
+		salvage_state[item] = "loose"
+		if p and is_instance_valid(p): _hang(item, p)
+		_toast("%s is off its bolts. Too heavy to carry: put a lift bag on it." % Registry.item_name(item), "info")
+		return true
+	salvage_state[item] = "taken"
+	var pl: Node = by if by else Game.player
+	if pl and is_instance_valid(pl) and pl.has_method("give"): pl.give(item, 1)
+	_toast("%s in your pockets." % Registry.item_name(item), "good")
+	Events.salvage_taken.emit(item, str(salvage[item]))
+	return true
+
+func _on_salvage_taken(item: String, _find_id: String) -> void:
+	if salvage.has(item): salvage_state[item] = "taken"
+
+## Where a part is bolted, in the world. Known without the find being built.
+func salvage_pos(item: String) -> Vector3:
+	var e: Dictionary = _by_id.get(salvage.get(item, ""), {})
+	if e.is_empty(): return Vector3.INF
+	return Part.world_xf(e, Part.mount(item, e)).origin
+
+func salvage_list() -> Array:
+	var out: Array = []
+	for item: String in salvage:
+		out.append({"item": item, "find_id": salvage[item], "pos": salvage_pos(item), "heavy": bool(Registry.item(item).get("heavy", false)), "state": str(salvage_state.get(item, ""))})
+	return out
+
+func nearest_salvage(from: Vector3, pocket_only := true) -> Dictionary:
+	var best := {}; var far := INF
+	for d: Dictionary in salvage_list():
+		if d.state != "" or (pocket_only and d.heavy): continue
+		var m := from.distance_to(d.pos)
+		if m < far: far = m; best = d
+	return best
+
+## The first part a diver comes near says what it is, once.
+func _notice_parts(at: Vector3) -> void:
+	if _taught.has("salvage_seen"): return
+	for item: String in _parts:
+		var p: Variant = _parts[item]
+		if not is_instance_valid(p) or salvage_state.has(item) or (p as Node3D).global_position.distance_to(at) > SEE_PART: continue
+		_taught["salvage_seen"] = true
+		var text := "That %s is better than anything you can make. Unbolt it." % str(Part.NOUNS[item])
+		var story := Game.sys("story")
+		if story and story.has_method("radio_up") and story.radio_up(): Events.radio.emit("Marigold", text)
+		else: _toast(text, "good")
+		return
 
 # ---- heavy crates (world/finds/heavy_crate.gd, made by the gear system) ----------------------------------------------------------
 ## A find asks for a crate at `at` (world, on the floor). It is made when the diver comes within CRATE_AT, one per frame.
@@ -373,7 +468,7 @@ func _clear_nodes() -> void:
 func build_now(id: String) -> Node3D:
 	if _nodes.has(id): return _nodes[id]
 	if not _by_id.has(id): return null
-	return _make(_by_id[id], Build.build(_by_id[id]))
+	return _make(_by_id[id], Build.build(_plan_for(_by_id[id])))
 
 # ---- saving -------------------------------------------------------------------------------------------------------------------
 func _save(data: Dictionary) -> void:
@@ -391,7 +486,7 @@ func _save(data: Dictionary) -> void:
 		if not (s.scrap as Dictionary).is_empty(): scrap[id] = (s.scrap as Dictionary).duplicate()
 	var dug: Array = []
 	for c: Dictionary in caches: if c.dug: dug.append(c.pos)
-	data["pois"] = {"plan": finds.duplicate(true), "caches": caches.duplicate(true), "found": found, "heard": heard, "bp": bp, "loot": loot, "scrap": scrap, "dug": dug, "read": _read.duplicate(), "taught": _taught.keys(), "dug_any": _dug_any}
+	data["pois"] = {"plan": finds.duplicate(true), "caches": caches.duplicate(true), "found": found, "heard": heard, "bp": bp, "loot": loot, "scrap": scrap, "dug": dug, "read": _read.duplicate(), "taught": _taught.keys(), "dug_any": _dug_any, "salvage": salvage_state.duplicate()}
 
 ## A save keeps the places its world was laid out with, so a later layout never moves what somebody has already found. Saves from
 ## before that get the first plan again, worked out from the seed. True when the finds changed.
@@ -429,6 +524,7 @@ func _load(data: Dictionary) -> void:
 	_taught.clear()
 	for k: String in d.get("taught", []): _taught[k] = true
 	_dug_any = bool(d.get("dug_any", false))
+	salvage_state = (d.get("salvage", {}) as Dictionary).duplicate()
 
 func _toast(text: String, kind: String) -> void:
 	if Game.ui and Game.ui.has_method("toast"): Game.ui.toast(text, kind)

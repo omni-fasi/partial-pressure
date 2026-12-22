@@ -1,7 +1,22 @@
 extends DeviceVisual
 ## Two-door steel locker, used hard.
 const B := preload("res://art/devices/lib_b.gd")
-func build() -> void: B.parts(self, "locker", _make)
+var _word: MeshInstance3D
+var _shown := ""
+
+func build() -> void:
+	B.parts(self, "locker", _make)
+	_word = MeshInstance3D.new(); _word.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _word.visible = false; add_child(_word)
+	refresh(0.0)
+## The label, stencilled on an enamel plate across both doors.
+func refresh(_dt: float) -> void:
+	var w := Stores.label_of(device) if device else ""
+	if w == _shown: return
+	_shown = w; _word.visible = w != ""
+	if w != "": _word.mesh = B.mesh("locker_label_" + w, _stencil.bind(w))
+static func _stencil(k: MeshKit, w: String) -> void:
+	k.box(Vector3(0.66, 0.2, 0.01), Vector3(0, 1.22, 0.248), "paint_orange", 0.004); k.box(Vector3(0.62, 0.16, 0.012), Vector3(0, 1.22, 0.251), "paint_white", 0.003)
+	B.text(k, w.to_upper(), Vector3(0, 1.22, 0.258), 0.072)
 func _make(k: MeshKit, d: MeshKit) -> void:
 	k.box(Vector3(0.78, 0.09, 0.44), Vector3(0, 0.045, -0.01), "paint_dark", 0.004)
 	k.box(Vector3(0.8, 1.78, 0.46), Vector3(0, 0.98, -0.02), "paint_teal", 0.012); k.box(Vector3(0.8, 0.03, 0.48), Vector3(0, 1.885, -0.01), "paint_dark", 0.006)

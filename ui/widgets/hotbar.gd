@@ -12,10 +12,14 @@ func put(inv_: Inventory, held_: int) -> void:
 	for i in 8:
 		var s := inv.slots[i]; sig.append(s.get("id", "")); sig.append(s.get("count", 0)); sig.append(int(Slot.Items.meter(s) * 40.0))
 	if sig != _sig: _sig = sig; queue_redraw()
+static var _boxes: Array = []
+static func _box(on: bool) -> StyleBox:
+	if _boxes.is_empty(): _boxes = [UITheme.box(UITheme.PLATE, UITheme.PLATE_LINE, 1, 6), UITheme.box(Color(UITheme.BG_3, 0.95), UITheme.ACCENT, 3, 6)]
+	return _boxes[int(on)]
 func _draw() -> void:
 	if inv == null: return
 	for i in 8:
 		var r := Rect2(i * (PX + GAP), 1, PX, PX); var on := i == held; var s := inv.slots[i]
-		draw_rect(r, Color(UITheme.BG_3, 0.92) if on else UITheme.PLATE); draw_rect(r.grow(-0.5), UITheme.ACCENT if on else UITheme.PLATE_LINE, false, 2.0 if on else 1.0)
+		draw_style_box(_box(on), r)
 		if not s.is_empty(): Slot.paint_item(self, r, s, 1.0 if on else 0.88)
-		draw_string(UITheme.font("mono"), r.position + Vector2(5, 16), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.TEXT if on else UITheme.DIM)
+		draw_string(UITheme.font("bold"), r.position + Vector2(6, 20), str(i + 1), HORIZONTAL_ALIGNMENT_LEFT, -1, 18, UITheme.TEXT if on else UITheme.DIM)

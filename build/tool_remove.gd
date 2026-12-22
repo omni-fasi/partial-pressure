@@ -1,5 +1,5 @@
 extends "res://build/tool_base.gd"
-## Takes things apart and gives every part back. Asks for a longer press when that lets the sea in.
+## Takes things apart and gives every part back. Asks for a longer press when that lets the sea in, or when fitted parts come out with it.
 var _mark: MeshInstance3D
 var _shown := ""
 
@@ -12,7 +12,7 @@ func tick(aim: Dictionary, input: Dictionary, dt: float) -> void:
 	if t.is_empty():
 		_mark.visible = false; _shown = ""; b._held = 0.0
 		b.show_hint(BAD, "Aim at a plate, a machine or a line.", {}, [key("secondary", "Put away")]); return
-	var s: Structure = t.s; var state := OK; var why := ""; var lines: Array = [key("primary", "Take apart")]; var back := {}; var what := ""
+	var s: Structure = t.s; var state := OK; var why := ""; var lines: Array = [key("primary", "Take apart")]; var back := {}; var what := ""; var slow := false
 	match t.kind:
 		"panel":
 			var p: Panel3 = s.panels[t.key]; what = p.def.name; back = b.panel_value(s, t.key); var on := riders(s, t.key)
@@ -22,7 +22,7 @@ func tick(aim: Dictionary, input: Dictionary, dt: float) -> void:
 				why = flood_risk(s, t.key)
 				if why != "": state = WARN; lines.push_front("An open frame stays behind.")
 		"device":
-			var d: Device = t.device; what = d.display_name(); back = d.def.cost.duplicate()
+			var d: Device = t.device; what = d.display_name(); back = Assembly.refund(d); slow = not Game.creative and d.fit.any(func(p: String) -> bool: return p != "")
 			var inv := d.inventory()
 			if inv and not inv.is_empty():
 				if Game.creative: pass
@@ -35,11 +35,12 @@ func tick(aim: Dictionary, input: Dictionary, dt: float) -> void:
 		"line":
 			var l: Line = t.line; what = Line.TIERS[l.type][l.tier].name; back = {}
 			for q: Line in _with_tees(s, l): b.merge(back, LineArt.cost(q.type, q.tier, q.length))
+	if slow and state == OK: lines[lines.find(key("primary", "Take apart"))] = key("primary", "Hold: take apart")
 	_draw(s, t, state)
 	b.show_hint(state, why, {}, lines, 1, what)
 	b.hint["refund"] = {} if Game.creative else back
 	if not Game.creative and not back.is_empty(): b.hint["cost"] = "Returns " + Fmt.cost(back); (b.hint.lines as Array).push_front(b.hint.cost)
-	if state == WARN:
+	if state == WARN or (slow and state == OK):
 		if b.confirm(input, dt): _take(s, t, back)
 	elif input.get("just", false):
 		if state == OK: _take(s, t, back)
@@ -87,7 +88,10 @@ func _take(s: Structure, t: Dictionary, back: Dictionary) -> void:
 			s.remove_panel(k)
 			if s.panels.has(k): b.loose[id_] = true                    # the sea side stays framed; that frame is worth nothing
 			else: b.loose.erase(id_)
-		"device": part = t.device.def_id; s.remove_device(t.device.uid)
+		"device":
+			part = t.device.def_id
+			if t.device.fit.any(func(p: String) -> bool: return p != ""): Sfx.play("part_out", t.device.world_pos())
+			s.remove_device(t.device.uid)
 		"line": part = t.line.type; s.remove_line(t.line.uid)
 	b.give(back); Events.removed.emit(t.kind, part, s); _shown = ""
 
@@ -96,7 +100,7 @@ func _draw(s: Structure, t: Dictionary, state: int) -> void:
 	if t.kind == "panel": xf = StructureView.face_xf(t.key)
 	elif t.kind == "device": xf = t.device.xform
 	if sig != _shown:
-		_shown = sig
+		_shown = sig; b._held = 0.0                       # another thing under the crosshair: the press starts again
 		match t.kind:
 			"panel":
 				var p: Panel3 = s.panels[t.key]; _mark.mesh = Art.mesh("ghost/%s/%s" % [p.type, "floor" if t.key.w == 1 else "wall"])

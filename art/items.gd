@@ -11,7 +11,9 @@ static func create(item_id: String) -> Node3D:
 static func mesh(item_id: String) -> ArrayMesh:
 	if not _meshes.has(item_id):
 		var k := MeshKit.new()
-		if not _own(k, item_id): k = Loose.new(); ItemModel.build(k, item_id, ToolShapes.world)
+		if not _own(k, item_id):
+			if not Registry.item(item_id).has("part"): k = Loose.new()              # parts keep their own pipes and cables
+			ItemModel.build(k, item_id, ToolShapes.world)
 		_meshes[item_id] = k.mesh()
 	return _meshes[item_id]
 

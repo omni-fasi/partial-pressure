@@ -8,7 +8,6 @@ const Progress := preload("res://data/items/progress.gd")
 const HOLD := 5.5                         ## s the plate stays up
 const FADE_IN := 0.3
 const FADE_OUT := 0.8
-const ENAMEL := Color(0.90, 0.88, 0.81, 0.97)
 const INK := Color(0.07, 0.07, 0.07)
 const INK_SOFT := Color(0.22, 0.21, 0.19)
 const INK_DIM := Color(0.40, 0.37, 0.32)
@@ -38,7 +37,7 @@ func _build() -> void:
 	_box = MarginContainer.new(); _box.mouse_filter = Control.MOUSE_FILTER_IGNORE; _box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_box.anchor_top = 0.2; _box.anchor_bottom = 0.2; _box.grow_horizontal = Control.GROW_DIRECTION_BOTH; _box.theme = UITheme.theme(); add_child(_box)
 	_plate = PanelContainer.new(); _plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var s := UITheme.box2(ENAMEL, Color(0.16, 0.15, 0.13), 2, 0, 0, 3); s.content_margin_right = 34; _plate.add_theme_stylebox_override("panel", s); _box.add_child(_plate)
+	var s := UITheme.Bevel.make(UITheme.Bevel.PLATE, UITheme.FACE, 0, 0, 7); s.set_content_margin_all(3.0); s.content_margin_right = 34; _plate.add_theme_stylebox_override("panel", s); _box.add_child(_plate)
 	var h := UITheme.hbox(26); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; _plate.add_child(h)
 	var band := Band.new(); band.custom_minimum_size = Vector2(22, 0); h.add_child(band)
 	var v := UITheme.vbox(2); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(v)
@@ -46,7 +45,7 @@ func _build() -> void:
 	_kind = UITheme.label("Blueprint found", "label", 20, RUST); v.add_child(_kind)
 	_title = UITheme.label("", "head", 50, INK); _title.custom_minimum_size.x = 520; v.add_child(_title)
 	_made = UITheme.label("", "body", 20, INK_SOFT); v.add_child(_made)
-	_from = UITheme.label("", "body", 16, INK_DIM); v.add_child(_from)
+	_from = UITheme.label("", "body", 18, INK_DIM); v.add_child(_from)
 	var low := Control.new(); low.custom_minimum_size.y = 16; low.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(low)
 	_box.visible = false
 

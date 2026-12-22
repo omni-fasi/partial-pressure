@@ -3,7 +3,7 @@ extends UIWindow
 ## and every place the sites, caves and pois systems know of: found ones by name, those only heard of as "?" in a ring.
 ## Drag to move, wheel to zoom, right click to put a mark or take one away, click a mark to name it. Marks are saved by the Recorder.
 ## Depths come from WorldGen; the sheet is sounded once per seed on worker threads.
-const Kit := preload("res://main/menu_kit.gd")
+const Kit := preload("res://ui/widgets/kit.gd")
 const Recorder := preload("res://main/recorder.gd")
 const Progress := preload("res://data/items/progress.gd")
 const HEARD := Color(0.74, 0.66, 0.47)          ## places only heard of: a dim brass ring with a ?
@@ -31,8 +31,8 @@ func open(args: Dictionary) -> void:
 	for l: Array in [["contours", "Lines"], ["soundings", "Depths"], ["names", "Names"]]: on.add_child(Kit.toggle(_chart.get(l[0]), func(v: bool) -> void: _chart.set(l[0], v); _chart.redraw(), l[1]))
 	var key := UITheme.hbox(14); side.add_child(key)
 	for e: Array in [[UITheme.WARN, "Found"], [HEARD, "Heard of"], [UITheme.OK, "Base"], [KINDS[0][1], "Your mark"]]:
-		var kh := UITheme.hbox(5); kh.add_child(Kit.Lamp.new(e[0], 12.0)); kh.add_child(UITheme.label(e[1], "body", 15, UITheme.DIM)); key.add_child(kh)
-	side.add_child(UITheme.text("Drag to move, wheel to zoom. Right click puts a mark, or takes one away. Click a mark to name it.", 15, UITheme.DIM))
+		var kh := UITheme.hbox(5); kh.add_child(Kit.Lamp.new(e[0], 12.0)); kh.add_child(UITheme.label(e[1], "body", 15, UITheme.INK_DIM)); key.add_child(kh)
+	side.add_child(UITheme.text("Drag to move, wheel to zoom. Right click puts a mark, or takes one away. Click a mark to name it.", 15, UITheme.INK_DIM))
 	if args.has("at"): _chart.center_on(args.at)
 	elif args.get("device") is Device: _chart.center_on((args.device as Device).world_pos()); _chart.zoom_to(1.4)
 	_refresh()
@@ -59,14 +59,14 @@ func _refresh() -> void:
 		_sig = sig; UITheme.clear(_list); UITheme.clear(_marks)
 		for x: Dictionary in things: _list.add_child(_line(x.name, x.color, func() -> void: _chart.center_on(x.pos)))
 		for i in marks.size(): _marks.add_child(_line(marks[i].name, KINDS[marks[i].kind][1], func() -> void: _chart.center_on(Vector3(marks[i].x, 0, marks[i].z)), _edit_mark.bind(i)))
-		if marks.is_empty(): _marks.add_child(UITheme.text("None yet.", 16, UITheme.DIM))
-	for i in things.size(): if i < _list.get_child_count(): Kit.put(_list.get_child(i).get_child(2), _far(me, things[i].pos), UITheme.DIM)
-	for i in marks.size(): if i < _marks.get_child_count(): Kit.put(_marks.get_child(i).get_child(2), _far(me, Vector3(marks[i].x, 0, marks[i].z)), UITheme.DIM)
+		if marks.is_empty(): _marks.add_child(UITheme.text("None yet.", 16, UITheme.INK_DIM))
+	for i in things.size(): if i < _list.get_child_count(): Kit.put(_list.get_child(i).get_child(2), _far(me, things[i].pos), UITheme.INK_DIM)
+	for i in marks.size(): if i < _marks.get_child_count(): Kit.put(_marks.get_child(i).get_child(2), _far(me, Vector3(marks[i].x, 0, marks[i].z)), UITheme.INK_DIM)
 	_chart.redraw()
 static func _far(a: Vector3, b: Vector3) -> String: return "%d m  %03d" % [int(Vector2(b.x - a.x, b.z - a.z).length()), bearing(a, b)]
 func _line(name_: String, color: Color, go: Callable, edit := Callable()) -> Control:
-	var h := UITheme.hbox(8); h.add_child(Kit.Lamp.new(color, 14.0)); var b := UITheme.button(name_, go, "quiet"); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true; b.add_theme_color_override("font_color", UITheme.TEXT); h.add_child(Kit.grow(b))
-	h.add_child(Kit.cell("", 112, "mono", 15, UITheme.DIM, HORIZONTAL_ALIGNMENT_RIGHT))
+	var h := UITheme.hbox(8); h.add_child(Kit.Lamp.new(color, 14.0)); var b := UITheme.button(name_, go, "quiet"); b.alignment = HORIZONTAL_ALIGNMENT_LEFT; b.clip_text = true; b.add_theme_color_override("font_color", UITheme.INK); h.add_child(Kit.grow(b))
+	h.add_child(Kit.cell("", 112, "mono", 18, UITheme.INK_DIM, HORIZONTAL_ALIGNMENT_RIGHT))
 	if edit.is_valid(): h.add_child(UITheme.button("Edit", edit, "quiet"))
 	return h
 
@@ -369,13 +369,13 @@ void fragment() {
 				if w.x < WorldGen.X_MIN + 10 or w.x > WorldGen.X_MAX - 10 or w.y < WorldGen.Z_MIN + 10 or w.y > WorldGen.Z_MAX - 10 or Recorder.it and not Recorder.it.is_explored(w.x, w.y): continue
 				var i := clampi(int((w.y - WorldGen.Z_MIN) / SPAN * N), 0, N - 1) * N + clampi(int((w.x - WorldGen.X_MIN) / SPAN * N), 0, N - 1)
 				if c._h[i] == 0.0: continue
-				draw_string(f, c.to_px(Vector3(w.x, 0, w.y)) + Vector2(-20, 5), str(int(-c._h[i])), HORIZONTAL_ALIGNMENT_CENTER, 40, 15, Color(0.92, 0.92, 0.84, 0.62))
+				draw_string(f, c.to_px(Vector3(w.x, 0, w.y)) + Vector2(-20, 5), str(int(-c._h[i])), HORIZONTAL_ALIGNMENT_CENTER, 40, 18, Color(0.92, 0.92, 0.84, 0.62))
 		func _furniture() -> void:
 			var m := 0.0                                         # scale bar in round metres
 			for v in [10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0]: if v / chart.mpp < 190.0: m = v
 			var w := m / chart.mpp; var o := Vector2(20, size.y - 24); draw_rect(Rect2(o.x - 10, o.y - 28, w + 20, 40), Color(0.03, 0.06, 0.07, 0.7))
 			draw_line(o, o + Vector2(w, 0), UITheme.TEXT, 2.0); for x in [0.0, w * 0.5, w]: draw_line(o + Vector2(x, -5), o + Vector2(x, 1), UITheme.TEXT, 2.0)
-			draw_string(UITheme.font("mono"), o + Vector2(0, -10), "%d m" % int(m), HORIZONTAL_ALIGNMENT_CENTER, w, 15, UITheme.TEXT)
-			var n := Vector2(size.x - 34, 42); draw_circle(n, 22.0, Color(0.03, 0.06, 0.07, 0.7)); draw_colored_polygon(PackedVector2Array([n + Vector2(0, -17), n + Vector2(6, 2), n + Vector2(-6, 2)]), UITheme.ACCENT); draw_string(UITheme.font("head"), n + Vector2(-10, 17), "N", HORIZONTAL_ALIGNMENT_CENTER, 20, 17, UITheme.TEXT)
+			draw_string(UITheme.font("mono"), o + Vector2(0, -10), "%d m" % int(m), HORIZONTAL_ALIGNMENT_CENTER, w, 18, UITheme.TEXT)
+			var n := Vector2(size.x - 34, 42); draw_circle(n, 22.0, Color(0.03, 0.06, 0.07, 0.7)); draw_colored_polygon(PackedVector2Array([n + Vector2(0, -17), n + Vector2(6, 2), n + Vector2(-6, 2)]), UITheme.ACCENT); draw_string(UITheme.font("head"), n + Vector2(-10, 17), "N", HORIZONTAL_ALIGNMENT_CENTER, 20, 18, UITheme.TEXT)
 			if Chart._task >= 0: _text(Vector2(size.x * 0.5, 30), "Reading the survey, %d%%" % int(Chart.progress() * 100.0), UITheme.TEXT, 17, true)
 			draw_rect(Rect2(Vector2.ZERO, size), UITheme.LINE, false, 2.0)

@@ -1,12 +1,13 @@
 extends UIWindow
 ## The game stands still behind this one. Left what you can do, right where things stand.
-const Kit := preload("res://main/menu_kit.gd")
+const Kit := preload("res://ui/widgets/kit.gd")
+const Pilot := preload("res://ui/widgets/lamp.gd")
 const Autosave := preload("res://main/autosave.gd")
 const Recorder := preload("res://main/recorder.gd")
 var _saved: Label
 
 func _init() -> void:
-	super(); window_title = "Paused"; min_size = Vector2(940, 600); pauses = true; show_strip = false
+	super(); window_title = "Paused"; min_size = Vector2(1080, 640); pauses = true; show_strip = false
 
 func open(_args: Dictionary) -> void:
 	if Autosave.it: Autosave.it.snapshot()               # the frame before this window appeared
@@ -26,12 +27,17 @@ func open(_args: Dictionary) -> void:
 func _state() -> Control:
 	var p := UITheme.block(20.0); var v := UITheme.vbox(12); p.add_child(v)
 	var t := Game.day_phase() * 24.0
-	v.add_child(UITheme.label("Day %d, %02d:%02d" % [Game.day(), int(t), int(fposmod(t, 1.0) * 60.0)], "head", 34))
-	v.add_child(UITheme.label(("Creative" if Game.creative else String(Game.difficulty).capitalize()) + ", seed %d" % Game.seed_, "body", 16, UITheme.DIM))
+	var top := UITheme.hbox(20); v.add_child(top); var tv := UITheme.vbox(4); tv.alignment = BoxContainer.ALIGNMENT_CENTER; top.add_child(Kit.grow(tv))
+	tv.add_child(UITheme.label("Day %d, %02d:%02d" % [Game.day(), int(t), int(fposmod(t, 1.0) * 60.0)], "head", 40))
+	var shot := Image.new()                                  # the view you left, through a porthole
+	if Autosave.it and not Autosave.it._thumb.is_empty() and shot.load_jpg_from_buffer(Autosave.it._thumb) == OK:
+		var well := PanelContainer.new(); well.add_theme_stylebox_override("panel", UITheme.well_box(UITheme.BG, 4.0, 4.0)); top.add_child(well)
+		var pic := TextureRect.new(); pic.texture = ImageTexture.create_from_image(shot); pic.custom_minimum_size = Vector2(288, 162); pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE; pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED; well.add_child(pic)
+	tv.add_child(UITheme.label(("Creative" if Game.creative else String(Game.difficulty).capitalize()) + ", seed %d" % Game.seed_, "body", 16, UITheme.INK_DIM))
 	var story := Game.sys("story"); var goal: Dictionary = story.get("current") if story and story.get("current") is Dictionary else {}
 	if goal.get("title", "") != "":
-		v.add_child(Kit.section("Objective")); v.add_child(UITheme.text(goal.title, 18, UITheme.TEXT, "bold"))
-		if goal.get("text", "") != "": v.add_child(UITheme.text(goal.text, 16, UITheme.DIM))
+		v.add_child(Kit.section("Objective")); v.add_child(UITheme.text(goal.title, 18, UITheme.INK, "bold"))
+		if goal.get("text", "") != "": v.add_child(UITheme.text(goal.text, 16, UITheme.INK_DIM))
 	v.add_child(Kit.section("So far"))
 	var g := GridContainer.new(); g.columns = 4; g.add_theme_constant_override("h_separation", 18); g.add_theme_constant_override("v_separation", 8); v.add_child(g)
 	var rooms := 0; var machines := 0; var sites := Game.sys("sites")
@@ -41,14 +47,14 @@ func _state() -> Control:
 	var rec: Node = Recorder.it; var here := -Game.player.global_position.y if Game.player and Game.player.is_inside_tree() else 0.0
 	var facts := [["Depth now", Fmt.depth(-here)], ["Deepest", "%d m" % maxi(rec.deepest if rec else 0, int(here))], ["Rooms", str(rooms)], ["Machines", str(machines)],
 		["Charted", "%.1f%%" % (rec.explored_share() * 100.0 if rec else 0.0)], ["Deaths", str(rec.deaths if rec else 0)]]
-	for f: Array in facts: g.add_child(UITheme.label(f[0], "body", 16, UITheme.DIM)); g.add_child(Kit.grow(UITheme.label(f[1], "mono", 17)))
+	for f: Array in facts: g.add_child(UITheme.label(f[0], "body", 16, UITheme.INK_DIM)); g.add_child(Kit.grow(UITheme.label(f[1], "mono", 18)))
 	var body: Physiology = Game.player.get("physio") as Physiology if Game.player else null
 	var now: Array = body.warnings().slice(0, 3) if body else []
 	if now.size() > 0:
 		v.add_child(Kit.section("Waiting for you"))
-		for w: Dictionary in now: var h := UITheme.hbox(10); h.add_child(Kit.Lamp.new(UITheme.level_color(int(w.level)))); h.add_child(UITheme.text(w.text, 17)); v.add_child(h)
+		for w: Dictionary in now: var h := UITheme.hbox(10); h.add_child(Pilot.make(24.0, int(w.level))); h.add_child(UITheme.text(w.text, 17)); v.add_child(h)
 	v.add_child(Kit.grow(Kit.pad(2), false, true))
-	_saved = UITheme.text("", 16, UITheme.DIM); v.add_child(_saved); _tell_saved()
+	_saved = UITheme.text("", 16, UITheme.INK_DIM); v.add_child(_saved); _tell_saved()
 	var t2 := Timer.new(); t2.wait_time = 5.0; t2.autostart = true; t2.process_mode = Node.PROCESS_MODE_ALWAYS; t2.timeout.connect(_tell_saved); add_child(t2)
 	return p
 

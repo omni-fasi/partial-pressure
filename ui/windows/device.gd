@@ -1,45 +1,57 @@
 extends "res://ui/widgets/machine_window.gd"
-## The window of any machine, generated from its readouts, controls and ports.
+## The window of any machine, generated from its readouts, controls and ports: one or two gauges for the numbers that matter,
+## a green screen for the rest with the last two minutes of the chosen one, and on the right what you can change.
 const Graph := preload("res://ui/widgets/graph.gd")
+const Gauge := preload("res://ui/widgets/gauge.gd")
+const Tube := preload("res://ui/widgets/tube.gd")
+const Badge := preload("res://ui/widgets/badge.gd")
+const LOW_IS_BAD := ["charge", "cartridge", "fuel", "battery"]
+const MOST_GAUGES := 2
 
-var _rows := {}                              ## key -> {value: Label, unit: Label, name: Label, graph: Control, bar: Control}
+var _rows := {}                              ## key -> {dial: Dial or null, line: Line or null}
 var _sig := ""
 var _ctl: Array[Control] = []
 var _ctl_sig := "-"                          ## never a real signature, so the first refresh builds the settings
+var _dials: HBoxContainer
+var _tube: PanelContainer
 var _list: VBoxContainer
-var _list_box: ScrollContainer
+var _scope: Control
+var _scope_name: Label
+var _side: PanelContainer                     ## a second screen for the graph when the list is long and there is little to set
+const LONG := 5
 var _settings: VBoxContainer
 var _settings_head: Label
-var _big: Control
-var _big_name: Label
 var _chosen := ""
 var _ports: Array = []
 var _store: Button
 
-func _init() -> void: super(); min_size = Vector2(1120, 720)
+func _init() -> void: super(); min_size = Vector2(1180, 640)
 
 func _build() -> void:
 	content.add_child(status_block())
-	var cols := UITheme.hbox(18); cols.size_flags_vertical = Control.SIZE_EXPAND_FILL; content.add_child(cols)
+	var cols := UITheme.hbox(26); cols.size_flags_vertical = Control.SIZE_EXPAND_FILL; content.add_child(cols)
 	# left: what it reports
-	var left := UITheme.vbox(8); left.size_flags_horizontal = Control.SIZE_EXPAND_FILL; left.size_flags_stretch_ratio = 1.5; cols.add_child(left)
-	_big_name = UITheme.heading(""); left.add_child(_big_name)
-	_big = Graph.new(); _big.large = true; _big.custom_minimum_size = Vector2(0, 168); _big.size_flags_horizontal = Control.SIZE_EXPAND_FILL; left.add_child(_big)
-	_list = UITheme.vbox(2); _list_box = UITheme.scroll(_list); left.add_child(_list_box)
+	var left := UITheme.vbox(14); left.size_flags_horizontal = Control.SIZE_EXPAND_FILL; left.size_flags_stretch_ratio = 1.35; cols.add_child(left)
+	_dials = UITheme.hbox(20); _dials.alignment = BoxContainer.ALIGNMENT_CENTER; left.add_child(_dials)
+	_tube = Tube.make("", 14.0); _tube.size_flags_vertical = Control.SIZE_EXPAND_FILL; left.add_child(_tube)
+	_list = UITheme.vbox(0); _tube.body.add_child(_list)
+	_scope_name = UITheme.label("", "mono", 18, UITheme.TUBE_DIM); _tube.body.add_child(_scope_name)
+	_scope = Graph.new(); _scope.large = true; _scope.custom_minimum_size = Vector2(0, 128); _scope.size_flags_vertical = Control.SIZE_EXPAND_FILL; _tube.body.add_child(_scope)
 	# right: what you can change, and what it is joined to
-	var right := UITheme.vbox(14); var sc := UITheme.scroll(right); sc.size_flags_stretch_ratio = 1.0; cols.add_child(sc)
-	_settings_head = UITheme.heading("Settings"); right.add_child(_settings_head); _settings = UITheme.vbox(14); right.add_child(_settings)
+	var right := UITheme.vbox(16); var sc := UITheme.scroll(right); sc.custom_minimum_size.x = 440; sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var side := UITheme.vbox(14); cols.add_child(side); side.add_child(sc); _side = Tube.make("", 14.0); _side.custom_minimum_size.y = 210; _side.visible = false; side.add_child(_side)
+	_settings_head = UITheme.heading("Settings"); right.add_child(_settings_head); _settings = UITheme.vbox(16); right.add_child(_settings)
 	if device.inventory():
-		_store = UITheme.button("", func() -> void: root.open("container", {"device": device})); right.add_child(_store)
+		_store = UITheme.button("", func() -> void: root.open("container", {"device": device})); _store.custom_minimum_size.y = 46; right.add_child(_store)
 	if not device.ports().is_empty():
 		right.add_child(UITheme.heading("Connections"))
 		for i in device.ports().size():
-			var h := UITheme.hbox(10); right.add_child(h); var t := device.port_type(i)
-			h.add_child(Glyph.make(t, 20, UITheme.NET_COLORS[t]))
+			var h := UITheme.hbox(12); right.add_child(h); var t := device.port_type(i)
+			h.add_child(Badge.make(t, UITheme.NET_COLORS[t], 40.0))
 			var v := UITheme.vbox(0); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; h.add_child(v)
-			v.add_child(UITheme.label(port_name(device.ports()[i]), "body", 16)); var l := UITheme.text("", 15, UITheme.DIM); v.add_child(l); _ports.append(l)
-	right.add_child(UITheme.text(device.def.get("desc", ""), 16, UITheme.DIM))
-	content.add_child(UITheme.rule()); content.add_child(footer())
+			v.add_child(UITheme.label(port_name(device.ports()[i]), "bold")); var l := UITheme.text(""); v.add_child(l); _ports.append(l)
+	right.add_child(UITheme.text(device.def.get("desc", ""), 18, UITheme.INK_DIM))
+	content.add_child(footer())
 
 const PORT_NAMES := {"power": "Power", "gas": "Gas", "water": "Water", "data": "Data", "in": "In", "out": "Out", "a": "Inlet A", "b": "Inlet B", "O2": "Oxygen", "H2": "Hydrogen", "CO2": "Carbon dioxide", "air": "Air", "coolant": "Coolant water", "filtered": "Filtered gas", "rest": "Everything else"}
 static func port_name(p: Dictionary) -> String: return PORT_NAMES.get(p.name, String(p.name).capitalize())
@@ -52,59 +64,50 @@ func _refresh() -> void:
 	if sig != _sig: _sig = sig; _build_rows(rs)
 	var hist: Node = root.history if root and "history" in root else null
 	for r: Dictionary in rs:
-		var w: Dictionary = _rows[r.key]; var p := Show.parts(r); var warn: bool = r.get("warn", false)
-		w.value.text = p[0]; w.unit.text = p[1]; w.name.text = r.get("label", r.key); w.value.add_theme_color_override("font_color", UITheme.WARN if warn else UITheme.TEXT)
-		if w.graph:
-			var pts: PackedVector2Array = hist.series(device, r.key) if hist else PackedVector2Array(); var col := UITheme.WARN if warn else UITheme.OK
-			w.graph.put(pts, r, col); w.graph.modulate.a = 1.0
-			if r.key == _chosen: _big.put(pts, r, col); _big_name.text = r.get("label", r.key)
-		if w.bar:
-			var lo: float = r.get("min", 0.0); w.bar.put(clampf((float(r.value) - lo) / maxf(float(r.get("max", 100.0)) - lo, 1e-6), 0.0, 1.0), UITheme.WARN if warn else UITheme.OK)
+		var w: Dictionary = _rows[r.key]
+		if w.dial: w.dial.put(r)
+		else: w.line.put(r)
+		if r.key == _chosen:
+			_scope.put(hist.series(device, r.key) if hist else PackedVector2Array(), r, UITheme.WARN if r.get("warn", false) else UITheme.TUBE); _scope_name.text = "%s, last two minutes" % r.get("label", r.key)
 	var cs := device.controls(); var csig := ",".join(PackedStringArray(cs.map(func(c: Dictionary) -> String: return "%s%s%s%s" % [c.key, c.type, c.get("max", ""), c.get("options", "")])))
 	if csig != _ctl_sig: _ctl_sig = csig; _build_controls(cs)
 	for c in _ctl: c.refresh()
 	for i in _ports.size():
 		var n := device.net(i); var t := Show.net_line(n); var l: Label = _ports[i]
-		l.text = t; l.add_theme_color_override("font_color", UITheme.DIM if t != "Not connected" else UITheme.WARN)
+		if l.text != t: l.text = t; l.add_theme_color_override("font_color", UITheme.INK if t != "Not connected" else UITheme.INK_WARN)
 	if _store:
 		var inv := device.inventory(); var used := 0
 		for s in inv.slots: used += int(not s.is_empty())
 		_store.text = "%s, %d of %d slots" % [inv.title, used, inv.slots.size()]
 
-func _build_rows(rs: Array) -> void:
-	UITheme.clear(_list); _rows.clear(); var keys := []
-	for r: Dictionary in rs:
-		var row := Row.new(); _list.add_child(row); var h := UITheme.hbox(12); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; row.add_child(h)
-		var name_ := UITheme.label(r.get("label", r.key), "body", 16, UITheme.DIM); name_.custom_minimum_size.x = 190; name_.size_flags_horizontal = Control.SIZE_EXPAND_FILL; name_.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS; h.add_child(name_)
-		var num := Show.numeric(r); var w := {"name": name_, "graph": null, "bar": null}
-		var val := UITheme.label("", "mono_bold" if num else "body", 19 if num else 16); val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT; h.add_child(val); w["value"] = val
-		var unit := UITheme.label("", "body", 15, UITheme.DIM); unit.custom_minimum_size.x = 58; unit.visible = num; h.add_child(unit); w["unit"] = unit
-		if num:
-			val.custom_minimum_size.x = 84; keys.append(r.key)
-			if r.get("kind", "") == "bar": var b := Meter.new(); h.add_child(b); w.bar = b
-			else: var g := Graph.new(); g.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(g); w.graph = g
-			if w.bar: w.graph = _hidden_graph(row)
-			row.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND; row.tooltip_text = "Show on the graph"
-			row.chosen.connect(func() -> void: _choose(r.key); Sfx.play("ui_click"))
-		else: val.size_flags_horizontal = Control.SIZE_SHRINK_END; row.focus_mode = Control.FOCUS_NONE
-		w["row"] = row; _rows[r.key] = w
-	_list_box.custom_minimum_size.y = mini(rs.size(), 10) * 40.0             # the window grows to show every reading; past ten they scroll
-	if not keys.has(_chosen): _chosen = _best(rs, keys)
-	_big.visible = not keys.is_empty(); _big_name.visible = _big.visible
-	_choose(_chosen)
-## Rows with a bar still feed the large graph.
-func _hidden_graph(row: Control) -> Control:
-	var g := Graph.new(); g.visible = false; row.add_child(g)
-	return g
-## The number worth looking at first: a rate or a pressure rather than a counter.
-func _best(rs: Array, keys: Array) -> String:
-	for want in ["bar", "pressure", "gas"]:
+## The numbers worth a gauge: a level first, then a pressure or anything else with a top.
+static func dials_for(rs: Array) -> Array:
+	var out := []
+	for want: Callable in [func(r: Dictionary) -> bool: return r.get("kind", "") == "bar", func(r: Dictionary) -> bool: return r.get("kind", "") in ["pressure", "gas"], func(r: Dictionary) -> bool: return r.has("max")]:
 		for r: Dictionary in rs:
-			if keys.has(r.key) and r.get("kind", "") == want: return r.key
-	return keys[0] if keys.size() > 0 else ""
+			if out.size() < MOST_GAUGES and Show.numeric(r) and not out.has(r.key) and want.call(r): out.append(r.key)
+	return out
+func _build_rows(rs: Array) -> void:
+	UITheme.clear(_list); UITheme.clear(_dials); _rows.clear(); var keys := []; var round_ := dials_for(rs)
+	for r: Dictionary in rs:
+		var num := Show.numeric(r); var dial: Control = null; var line: Control = null
+		if num: keys.append(r.key)
+		if round_.has(r.key): dial = Dial.new(); dial.setup(r); _dials.add_child(dial); dial.chosen.connect(_pick.bind(r.key))
+		else:
+			line = Line_.new(); line.setup(num); _list.add_child(line)
+			if num: line.chosen.connect(_pick.bind(r.key))
+		_rows[r.key] = {"dial": dial, "line": line}
+	_dials.visible = not round_.is_empty()
+	if not keys.has(_chosen): _chosen = round_[0] if not round_.is_empty() else (keys[0] if not keys.is_empty() else "")
+	_scope.visible = not keys.is_empty(); _scope_name.visible = _scope.visible; _tube.visible = not rs.is_empty()
+	var long: bool = not keys.is_empty() and _list.get_child_count() > LONG and device.controls().size() < 2; var home: Control = _side.body if long else _tube.body; _side.visible = long
+	for c: Control in [_scope_name, _scope]: if c.get_parent() != home: c.reparent(home, false)
+	_choose(_chosen)
+func _pick(key: String) -> void: Sfx.play("ui_click"); _choose(key); _refresh()
 func _choose(key: String) -> void:
 	_chosen = key
-	for k in _rows: _rows[k].row.on = k == key
+	for k in _rows:
+		if _rows[k].line: _rows[k].line.on = k == key
 
 func _build_controls(cs: Array) -> void:
 	UITheme.clear(_settings); _ctl.clear(); _settings_head.visible = not cs.is_empty(); _settings.visible = not cs.is_empty()
@@ -116,29 +119,70 @@ func _build_controls(cs: Array) -> void:
 	if acts.get_child_count() > 0: _settings.add_child(acts)
 	else: acts.free()
 
-## A reading; click it to put it on the big graph.
-class Row extends PanelContainer:
+## A gauge with its name and number underneath. Click it to see its last two minutes on the screen.
+class Dial extends VBoxContainer:
+	signal chosen()
+	var _g: Control
+	var _num: Label
+	var _name: Label
+	var _top := 0.0
+	func setup(r: Dictionary) -> void:
+		add_theme_constant_override("separation", 0); custom_minimum_size.x = 250; mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND; tooltip_text = "Show on the screen"
+		var gas := _gas(r); var span := _span(r); _g = Gauge.make("", span.x, span.y, Show.parts(r)[1], 196.0); _top = span.y
+		if gas != "":
+			for i in Show.BANDS[gas].levels.size(): _g.bands.append([Show.BANDS[gas].marks[i], minf(Show.BANDS[gas].marks[i + 1], span.y), Show.BANDS[gas].levels[i]])
+			_g.bands = _g.bands.filter(func(b: Array) -> bool: return b[0] < span.y)
+		elif LOW_IS_BAD.has(r.key): _g.bands = [[0.0, span.y * 0.15, 2], [span.y * 0.15, span.y * 0.3, 1]]
+		add_child(_g)
+		_num = UITheme.label("", "bold", 28); _num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; add_child(_num); _name = UITheme.label(r.get("label", r.key)); _name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; add_child(_name)
+		for l: Control in [_num, _name]: l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	static func _gas(r: Dictionary) -> String:
+		var k := String(r.key); return k if r.get("unit", "") == "kPa" and r.get("kind", "") != "pressure" and k in ["o2", "co2"] else ""
+	## Range of the dial in the units it is printed in. A pressure without a limit gets a round top above what it reads.
+	static func _span(r: Dictionary) -> Vector2:
+		var gas := _gas(r)
+		if gas != "": return Vector2(0.0, 60.0 if gas == "o2" and float(r.value) < 55.0 else (200.0 if gas == "o2" else (4.0 if float(r.value) < 3.8 else 8.0)))
+		var k := _scale(r); var hi := float(r.get("max", 0.0)) * k; var lo := minf(float(r.get("min", 0.0)) * k, 0.0)
+		if hi <= 0.0: hi = _round_top(float(r.value) * k)
+		elif r.get("unit", "") != "%": hi = _round_top(hi / 1.15)
+		return Vector2(lo, hi)
+	static func _scale(r: Dictionary) -> float: return 0.01 if r.get("kind", "") == "pressure" else (0.001 if r.get("unit", "") == "W" and maxf(absf(float(r.value)), float(r.get("max", 0.0))) >= 1000.0 else 1.0)
+	static func _round_top(v: float) -> float:
+		v = maxf(v * 1.15, 0.5); var p := pow(10.0, floorf(log(v) / log(10.0)))
+		for k: float in [1.0, 1.5, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0]: if v <= k * p * 1.001: return k * p
+		return 10.0 * p
+	func put(r: Dictionary) -> void:
+		var v := float(r.value) * _scale(r); var a := Show.parts(r); var t := ("%s %s" % a).strip_edges()
+		var span := _span(r)
+		if span.y > _top or span.y < _top * 0.3: _top = span.y; _g.unit = a[1]; _g.scale_to(span.x, span.y, _g.bands)
+		_g.put(v)
+		if _num.text != t: _num.text = t
+		var c := UITheme.INK_BAD if r.get("warn", false) else UITheme.INK
+		if _num.get_theme_color("font_color") != c: _num.add_theme_color_override("font_color", c)
+	func _gui_input(e: InputEvent) -> void: if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT: chosen.emit(); accept_event()
+
+## A reading on the green screen; click it to see its last two minutes below.
+class Line_ extends PanelContainer:
 	signal chosen()
 	var on := false:
 		set(v): on = v; _paint()
+	var _r: Control
 	var _hot := false
 	static var _s := {}
-	func _init() -> void:
-		focus_mode = Control.FOCUS_ALL; custom_minimum_size.y = 38
-		mouse_entered.connect(func() -> void: _hot = true; _paint()); mouse_exited.connect(func() -> void: _hot = false; _paint()); focus_entered.connect(_paint); focus_exited.connect(_paint)
+	func setup(numeric: bool) -> void:
+		_r = Tube.Row.new(); add_child(_r); custom_minimum_size.y = 34
+		if numeric:
+			focus_mode = Control.FOCUS_ALL; mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			mouse_entered.connect(func() -> void: _hot = true; _paint()); mouse_exited.connect(func() -> void: _hot = false; _paint()); focus_entered.connect(_paint); focus_exited.connect(_paint)
+		else:
+			mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_r.unit.visible = false; _r.value.add_theme_font_size_override("font_size", 19)
+			_r.value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; _r.value.size_flags_horizontal = Control.SIZE_EXPAND_FILL; _r.value.size_flags_stretch_ratio = 2.4; _r.name_.size_flags_vertical = Control.SIZE_SHRINK_BEGIN      # a sentence wraps instead of widening the window
 		_paint()
+	func put(r: Dictionary) -> void: var p := Show.parts(r); _r.put(r.get("label", r.key), p[0], p[1], 1 if r.get("warn", false) else 0)
 	func _paint() -> void:
 		var k := "on" if on else ("hot" if _hot or has_focus() else "off")
-		if not _s.has(k): _s[k] = UITheme.box2({"on": UITheme.BG_3, "hot": UITheme.BG_2, "off": Color.TRANSPARENT}[k], UITheme.ACCENT, 0, 10, 3); _s[k].border_width_left = 3 if k == "on" else 0
+		if not _s.has(k): _s[k] = UITheme.box2(Color(UITheme.TUBE, {"on": 0.16, "hot": 0.09, "off": 0.0}[k]), Color.TRANSPARENT, 0, 8, 2, 2)
 		add_theme_stylebox_override("panel", _s[k])
 	func _gui_input(e: InputEvent) -> void:
 		if focus_mode != Control.FOCUS_NONE and (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT or e.is_action_pressed("ui_accept")): chosen.emit(); accept_event()
-## Level of something that has a top and a bottom.
-class Meter extends Control:
-	var part := 0.0
-	var tint := UITheme.OK
-	func _init() -> void: custom_minimum_size = Vector2(150, 12); size_flags_vertical = Control.SIZE_SHRINK_CENTER; mouse_filter = Control.MOUSE_FILTER_IGNORE
-	func put(p: float, c: Color) -> void:
-		if absf(p - part) > 0.002 or c != tint: part = p; tint = c; queue_redraw()
-	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), UITheme.BG_2); draw_rect(Rect2(Vector2.ZERO, size).grow(-0.5), UITheme.LINE, false, 1.0); draw_rect(Rect2(2, 2, (size.x - 4) * part, size.y - 4), tint)

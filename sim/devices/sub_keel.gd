@@ -3,6 +3,7 @@ extends "res://sim/devices/_machine.gd"
 ## asked, and cuts the boat loose once the check list is satisfied. A cable and an air pipe on the marker reach the boat through
 ## the clamps: its batteries charge, its air tanks fill, and its rooms can be pumped dry before it has any power of its own.
 const Plans := preload("res://vehicles/templates.gd")
+const Start := preload("res://vehicles/boat_start.gd")
 const OWN := "Own design"
 const CLEAR := 1.9                             ## m between the marker and the lowest part of the hull
 const PARTS_PER_S := 9.0
@@ -86,7 +87,8 @@ func tick(dt: float) -> void:
 	status = "Ready to launch"
 
 func _assemble(s: Structure, dt: float) -> void:
-	var n: int = Plans.plan(state.job).parts.size(); active = true; _parts += PARTS_PER_S * dt; status = "Assembling, %d%%" % int(100.0 * state.step / n)
+	var n: int = maxi(1, Plans.plan(state.job).parts.size()); active = true; _parts += PARTS_PER_S * dt; status = "Assembling, %d%%" % int(100.0 * state.step / n)
+	if Plans.plan(state.job).parts.is_empty(): state.job = ""; return            # the design was thrown away while the yard was at work
 	while _parts >= 1.0 and state.step < n:
 		_parts -= 1.0; Plans.add_part(s, state.job, state.step, state.made)
 		if int(state.step) % 7 == 0: Sfx.play("build", s.xform * Vector3(1.25, 1.25, 2.5), -6.0)
@@ -134,14 +136,30 @@ func set_control(key: String, value: Variant) -> void:
 		"lay": _toast(_new_hull(_fresh_name("Boat"), Vector3.ZERO, Vector3.ONE * Defs.CELL))
 		"haul": _toast(_haul())
 		"drain": state.drain = not state.drain
-		"design": settings.design = pick(_designs(), value, settings.design)
+		"design": settings.design = pick(_designs(), value, settings.design); Plans.forget(settings.design)
+		"keep": _keep()
+		"forget": _forget()
 		_: super.set_control(key, value)
-static func _designs() -> Array: return [OWN] + Plans.NAMES
+static func _designs() -> Array: return [OWN] + Plans.NAMES + Sets.kept()
+
+## Draws up the hull in the clamps, so that it can be put together again here or in another game.
+func _keep() -> void:
+	var s := hull()
+	if s == null or _empty(s) or busy(): return
+	if s.name == OWN or Plans.NAMES.has(s.name): _toast("The yard has a design called %s already. Name the boat on its helm" % s.name); return
+	var plan := Sets.capture(s); var again := Sets.kept().has(s.name)
+	if (plan.get("parts", []) as Array).is_empty() or not Sets.keep(s.name, plan): _toast("Not kept. The yard has room for 12 designs, forget one first"); return
+	Plans.forget(s.name); Events.toast.emit("%s is %s in the design list." % [s.name, "brought up to date" if again else "kept"], "good"); Sfx.play("ui_good", world_pos())
+func _forget() -> void:
+	var id := String(settings.design)
+	if Plans.NAMES.has(id) or not Sets.kept().has(id): return
+	Sets.forget(id); Plans.forget(id); settings.design = OWN; Events.toast.emit("The yard has thrown the design of %s away." % id, "info")
 func _toast(why: String) -> void: if why != "": Events.toast.emit(why + ".", "warn"); Sfx.play("ui_error", world_pos())
 
 func _order(id: String) -> void:
 	var s := hull()
 	if busy() or not Plans.exists(id): return
+	Plans.forget(id)
 	if s and not _empty(s): _toast("There is a hull in the clamps already"); return
 	var bill := Plans.cost(id); var short := _short(bill)
 	if short != "": _toast(short); return
@@ -151,27 +169,13 @@ func _order(id: String) -> void:
 	Events.toast.emit("The yard starts on %s." % hull().name, "info")
 
 ## Pockets first, then every locker of the base this marker belongs to.
-func _purses() -> Array[Inventory]:
-	var out: Array[Inventory] = []
-	if Game.player and is_instance_valid(Game.player) and Game.player.get("inventory") is Inventory: out.append(Game.player.inventory)
-	for d: Device in structure.devices.values(): if String(d.def.get("script", "")).ends_with("/locker.gd") and d.inventory(): out.append(d.inventory())
-	return out
+func _pockets() -> Inventory: return Game.player.inventory if Game.player and is_instance_valid(Game.player) and Game.player.get("inventory") is Inventory else null
 func _short(bill: Dictionary) -> String:
 	if Game.creative: return ""
-	var out: Array[String] = []; var purses := _purses()
-	for id: String in bill:
-		var n: int = bill[id]
-		for p in purses: n -= p.count(id)
-		if n > 0: out.append("%d %s" % [n, Registry.item_name(id).to_lower()])
+	var out: Array[String] = []; var short := Stores.missing(_pockets(), Stores.of(structure), bill)
+	for id: String in short: out.append("%d %s" % [short[id], Registry.item_name(id).to_lower()])
 	return "" if out.is_empty() else "Missing " + ", ".join(out)
-func _pay(bill: Dictionary) -> void:
-	if Game.creative: return
-	var purses := _purses()
-	for id: String in bill:
-		var n: int = bill[id]
-		for p in purses:
-			var k := mini(n, p.count(id))
-			if k > 0: p.remove(id, k); n -= k
+func _pay(bill: Dictionary) -> void: if not Game.creative: Stores.pay(_pockets(), Stores.of(structure), bill)
 
 func _launch() -> void:
 	var b := boat()
@@ -181,11 +185,11 @@ func _launch() -> void:
 	if not bad.is_empty() and Sim.time - _asked > 10.0:
 		_asked = Sim.time; _toast("%s: %s. Launch again to cut it loose anyway" % [bad[0].label, String(bad[0].text).to_lower().trim_suffix(".")]); return
 	_release()
-	if bad.is_empty(): Events.toast.emit("%s is loose. Take the helm." % b.structure.name, "good")
+	if bad.is_empty(): Events.toast.emit("%s is loose. Go aboard and start her." % b.structure.name, "good")
 
 func _release() -> void:
 	var b := boat(); state.sub = 0; state.job = ""; state.drain = false; _asked = -100.0
-	if b: b.launch()
+	if b: b.launch(); Start.put_to_sleep(b)
 
 ## Pulls the nearest boat back into the clamps.
 func _haul() -> String:
@@ -202,6 +206,7 @@ func _haul() -> String:
 	var why := _blocked(xf, lo, hi, best.structure)
 	if why != "": return why
 	if hull(): Sim.remove_structure(hull())
+	if best.helm and best.helm.state.started: best.helm.state.ran = true          # she has sailed: launching her again asks for nothing
 	best.haul(xf, uid); state.sub = best.structure.uid; _check_t = 0.0
 	return ""
 
@@ -210,6 +215,14 @@ func on_removed() -> void:
 	if s == null: return
 	if _empty(s): Sim.remove_structure(s); state.sub = 0
 	else: _release()
+
+## What the painted board on the marker shows: {name, now, lines: [{ok, text}]}. The same words as the window.
+func board() -> Dictionary:
+	var s := hull()
+	if s == null: return {"name": "No hull", "now": "", "lines": []}
+	if busy(): return {"name": s.name, "now": status, "lines": []}
+	if _empty(s): return {"name": "Empty berth", "now": "Build above", "lines": []}
+	return {"name": s.name, "now": "Ready to launch" if not _list.is_empty() and _list.all(func(e: Dictionary) -> bool: return e.ok) else "Still to do", "lines": _list}
 
 # ---- the window
 func use_text(action: String) -> String:
@@ -226,7 +239,7 @@ func readouts() -> Array:
 		out.append(row("progress", "Assembled", 100.0 * state.step / Plans.plan(state.job).parts.size(), "%", "bar", {"min": 0.0, "max": 100.0})); return out
 	if s and not _empty(s): for e: Dictionary in _list: out.append(row(e.key, e.label, e.text, "", "text", {"warn": not e.ok}))
 	elif Plans.exists(settings.design):
-		out.append(row("about", settings.design, Plans.ABOUT[settings.design], "", "text"))
+		out.append(row("about", settings.design, Plans.ABOUT.get(settings.design, "Your own design."), "", "text"))
 		out.append(row("cost", "Cost", Fmt.cost(Plans.cost(settings.design)), "", "text", {"warn": _short(Plans.cost(settings.design)) != ""}))
 	if s and not _empty(s): out.append(row("shore", "Shore power", _asked_watts * powered, "W"))
 	return out
@@ -237,9 +250,11 @@ func controls() -> Array:
 		out.append({"key": "design", "label": "Design", "type": "enum", "options": _designs()})
 		if Plans.exists(settings.design): out.append({"key": "build", "label": "Assemble it here", "type": "action"})
 		elif s == null: out.append({"key": "lay", "label": "Lay a new hull", "type": "action"})
+		if Plans.exists(settings.design) and not Plans.NAMES.has(settings.design): out.append({"key": "forget", "label": "Forget this design", "type": "action"})
 		out.append({"key": "haul", "label": "Haul in the nearest boat", "type": "action"})
 	else:
 		out.append({"key": "launch", "label": "Launch", "type": "action"})
 		out.append({"key": "drain", "label": "Stop the pumps" if state.drain else "Pump the rooms dry", "type": "action"})
 		out.append({"key": "shore", "label": "Shore power and air", "type": "toggle"})
+		out.append({"key": "keep", "label": "Keep this design", "type": "action"})
 	return out

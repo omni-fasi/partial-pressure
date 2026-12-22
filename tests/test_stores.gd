@@ -7,7 +7,7 @@ func locker(at: Vector3, label := "") -> Device: var d := s.add_device("locker",
 
 func run() -> void:
 	Sim.running = false; Game.creative = false; Game.flags = {}
-	_kinds(); _purse(); _near(); _stow(); _stubs()
+	_kinds(); _purse(); _near(); _stow(); _locker(); _rack(); _keep(); _stubs()
 	Sim.reset(Vector3.ZERO)
 
 func _kinds() -> void:
@@ -55,6 +55,72 @@ func _stow() -> void:
 	for i in range(8, 12): pockets.slots[i] = {"id": "steel_plate", "count": big}
 	r = Stores.stow(pockets, s, at); T.check(r.moved == big and pockets.count("steel_plate") == big * 3 and at.inventory().count("steel_plate") == big, "a full locker: %s" % r)
 	Events.stowed.disconnect(f)
+
+## Stands in for the diver: something with pockets.
+class Diver extends Node:
+	var inventory := Inventory.new(32)
+
+## The locker's own two verbs: the label and "Put everything away".
+func _locker() -> void:
+	fresh(); var a := locker(Vector3.ZERO); var who := Diver.new(); var said: Array = []
+	var f := func(text: String, _k: String) -> void: said.append(text)
+	Events.toast.connect(f)
+	T.check(a.use_text("alt_interact") == "Put everything away" and a.use_text("interact") == "Open" and not a.on_use(who, "interact"), "two things to do with a locker")
+	T.check(a.on_use(who, "alt_interact") and said[-1].begins_with("Nothing to put away"), "empty pockets: %s" % [said])
+	who.inventory.slots[2] = {"id": "welder", "count": 1}; who.inventory.slots[9] = {"id": "steel_plate", "count": 5}; who.inventory.slots[10] = {"id": "bottle_small", "count": 1, "meta": {"mix": GasMix.new().to_data()}}
+	a.on_use(who, "alt_interact")
+	T.check(said[-1] == "Put away 5 things in 1 locker.", "said: %s" % said[-1])
+	T.check(who.inventory.slots[2].id == "welder" and who.inventory.slots[10].id == "bottle_small" and who.inventory.slots[9].is_empty(), "hotbar and bottle stay")
+	a.set_control("keep", "Metal"); T.check(a.settings.keep == "Metal" and a.get_control("keep") == "Metal" and Stores.label_of(a) == "Metal", "labelled")
+	a.set_control("keep", "None"); T.check(a.get_control("keep") == "None", "and unlabelled")
+	a.label = "Food"; T.check(a.get_control("keep") == "Food", "an old typed name"); a.set_control("keep", "None"); T.check(a.get_control("keep") == "None", "goes when asked")
+	Events.toast.disconnect(f); who.free()
+
+func _rack() -> void:
+	fresh(); var lock := locker(Vector3.ZERO); var rack := s.add_device("parts_rack", Transform3D(Basis.IDENTITY, Vector3(3, 1.2, 0)))
+	T.check(rack.inventory().slots.size() == 6 and Stores.label_of(rack) == "Parts" and Stores.devices(s).size() == 2, "a rack is a store labelled Parts")
+	T.check(rack.inventory().add("steel_plate", 3) == 3 and rack.inventory().is_empty(), "it takes parts only")
+	var pockets := Inventory.new(32); pockets.add("glass", 1); pockets.slots[8] = {"id": "part_motor", "count": 2}; pockets.slots[9] = {"id": "steel_plate", "count": 4}
+	Stores.stow(pockets, s, lock)
+	T.check(rack.inventory().count("part_motor") == 2 and lock.inventory().count("steel_plate") == 4, "parts go to the hooks")
+	T.check(Stores.count(null, Stores.of(s), "part_motor") == 2, "and are counted like anything else")
+	var view := Visuals.create("parts_rack", rack); add_child(view)
+	T.check(view._shown[0] == "part_motor:2" and view._hung[0].visible and not view._hung[1].visible, "the motor hangs on its hook")
+	rack.inventory().remove("part_motor", 2); T.check(not view._hung[0].visible, "and is gone when taken"); view.free()
+	var data: Dictionary = bytes_to_var(var_to_bytes(Sim.to_data())); rack.inventory().add("part_pump"); data = bytes_to_var(var_to_bytes(Sim.to_data())); Sim.from_data(data); s = Sim.base
+	T.check(Stores.count(null, Stores.of(s), "part_pump") == 1, "kept through a save")
+
+## Keep in stock over ten minutes: held at its number, nothing taken when something is short.
+func _keep() -> void:
+	fresh()
+	for x in 2:
+		for d in Structure.DIRS:
+			var q := Vector3i(x, 0, 0) + d
+			if q.x < 0 or q.x > 1 or q.y != 0 or q.z != 0: s.set_panel(Structure.face_key(Vector3i(x, 0, 0), d), "hull")
+	s.rebuild_compartments()
+	var room: Compartment = s.cell_comp[Vector3i.ZERO]; room.water = 0.0; room.temp = 292.0; room.mix = GasMix.air(101.3, room.volume, 292.0)
+	var bat := s.add_device("battery_small", Transform3D(Basis.IDENTITY, Vector3(0.6, 0.05, 1.25)))
+	var fab := s.add_device("fabricator", Transform3D(Basis.IDENTITY, Vector3(2.5, 0.05, 1.25)))
+	var lock := locker(Vector3(4.4, 0.05, 1.25), "Parts"); var other := locker(Vector3(1.4, 0.05, 1.25), "Metal")
+	s.add_line("power", 0, {"dev": bat.uid, "port": 0}, {"dev": fab.uid, "port": 0}, PackedVector3Array([s.port_local(bat, 0), s.port_local(fab, 0)]))
+	var id := "part_motor"; var need: Dictionary = Registry.recipes[id]["in"]
+	for i: String in need: other.inventory().add(i, int(need[i]) * 6)
+	fab.call("set_keep", 0, id, 3)
+	var steps := func(seconds: float) -> void:
+		for k in int(seconds * 10): bat.state.charge = 3.5e6; Sim.step(0.1)
+	steps.call(6.0); T.check(fab.status == "Keeping 3 motors", "status: %s" % fab.status)
+	steps.call(600.0)
+	T.check(lock.inventory().count(id) == 3 and fab.inventory().count(id) == 0, "three motors in the parts locker: %d" % lock.inventory().count(id))
+	T.check(fab.status == "Keeping 3 motors" and fab.state.queue.is_empty(), "and no more: %s" % fab.status)
+	for i: String in need: T.check(other.inventory().count(i) == int(need[i]) * 3, "three motors' worth of %s taken" % i)
+	# short of one thing: nothing is taken
+	lock.inventory().remove(id, 1)
+	var first: String = need.keys()[0]; other.inventory().remove(first, other.inventory().count(first))
+	var left: Array = other.inventory().to_data()
+	steps.call(60.0)
+	T.check(fab.status == "Stores are short of %s" % Registry.item_name(first).to_lower(), "says what is short: %s" % fab.status)
+	T.check(other.inventory().to_data() == left and lock.inventory().count(id) == 2, "and takes nothing")
+	fab.call("set_keep", 0, "", 0); steps.call(1.0); T.check(fab.status == "Nothing queued", "line gone: %s" % fab.status)
 
 ## What the other builders write against until these are filled.
 func _stubs() -> void:

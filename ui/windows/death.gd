@@ -1,37 +1,37 @@
 extends UIWindow
 ## What killed you, what would have prevented it, and the warnings you were given on the way there.
-const Kit := preload("res://main/menu_kit.gd")
+const Kit := preload("res://ui/widgets/kit.gd")
+const Pilot := preload("res://ui/widgets/lamp.gd")
 const Recorder := preload("res://main/recorder.gd")
 const Saves := preload("res://ui/windows/saves.gd")
 var _cause := ""
 var _rise := false
 
 func _init() -> void:
-	super(); window_title = ""; min_size = Vector2(880, 520); pauses = true; esc_closes = false; show_strip = false
+	super(); window_title = "You died"; min_size = Vector2(980, 560); pauses = true; esc_closes = false; show_strip = false
 
 func open(args: Dictionary) -> void:
-	header.visible = false
+	header.get_node("Close").visible = false
 	var p := Game.player; var body: Physiology = p.get("physio") as Physiology if p else null
 	_cause = str(args.get("cause", ""))
 	if _cause == "" and body: _cause = body.cause
 	if _cause == "" and p: _cause = str(p.get("death_cause"))
 	var why := explain(_cause, p)
 	content.add_theme_constant_override("separation", 14)
-	content.add_child(UITheme.label("You died", "head", 22, UITheme.BAD))
-	content.add_child(UITheme.text(why[0], 34, UITheme.TEXT, "head"))
-	content.add_child(UITheme.text(why[1], 18, UITheme.DIM))
+	content.add_child(UITheme.text(why[0], 34, UITheme.INK, "head"))
+	content.add_child(UITheme.text(why[1], 18, UITheme.INK_DIM))
 	var log_: Array = Recorder.it.log if Recorder.it else []
 	var told := log_.filter(func(e: Array) -> bool: return Sim.time - float(e[0]) < 900.0)
 	content.add_child(Kit.section("What you were told"))
 	var v := UITheme.vbox(6); Kit.grow(v, true, true); content.add_child(v)
 	for e: Array in told.slice(-5):
 		var h := UITheme.hbox(14); v.add_child(h); var s := maxf(0.0, Sim.time - float(e[0]))
-		h.add_child(Kit.cell("%s before" % Fmt.time(s), 150, "mono", 16, UITheme.DIM)); h.add_child(Kit.Lamp.new(UITheme.level_color(int(e[2]), UITheme.OK), 14.0)); h.add_child(UITheme.text(e[1], 17))
-	if told.is_empty(): v.add_child(UITheme.text("Nothing. It was quick.", 17, UITheme.DIM))
+		h.add_child(Kit.cell("%s before" % Fmt.time(s), 150, "mono", 18, UITheme.INK_DIM)); h.add_child(Pilot.make(22.0, int(e[2]))); h.add_child(UITheme.text(e[1], 17))
+	if told.is_empty(): v.add_child(UITheme.text("Nothing. It was quick.", 17, UITheme.INK_DIM))
 	var rec: Node = Recorder.it
 	var deepest := maxi(rec.deepest if rec else 0, int(-p.global_position.y) if p and p.is_inside_tree() else 0)
-	content.add_child(UITheme.label("Day %d.  Deepest %d m.  %s" % [Game.day(), deepest, "First time." if not rec or rec.deaths <= 1 else "Death number %d." % rec.deaths], "body", 16, UITheme.DIM))
-	if Game.difficulty == "hard" and not Game.creative: content.add_child(UITheme.text("What you carried is in a crate where you fell.", 16, UITheme.WARN))
+	content.add_child(UITheme.label("Day %d.  Deepest %d m.  %s" % [Game.day(), deepest, "First time." if not rec or rec.deaths <= 1 else "Death number %d." % rec.deaths], "body", 16, UITheme.INK_DIM))
+	if Game.difficulty == "hard" and not Game.creative: content.add_child(UITheme.text("What you carried is in a crate where you fell.", 16, UITheme.INK_WARN))
 	var b := UITheme.hbox(10); content.add_child(b)
 	b.add_child(UITheme.button("Main menu", Game.to_menu)); b.add_child(UITheme.gap())
 	var saves := Saves.sorted()

@@ -34,6 +34,7 @@ static func aircraft(k: Kit, e: Dictionary) -> void:
 		k.capsule(0.36, 2.6, n, white, Vector3(0, 0, 90), 12)
 		k.cyl(0.14, 0.24, n + Vector3(1.4, 0, 0), "paint_dark", Vector3(0, 0, 90), 10, 0.03)
 		for b in 2:
+			if s > 0.0 and str(e.get("salvage", "")) == "part_rotor_aircraft": break         # a whole one is mounted there (salvage_part.gd)
 			var bend := 25.0 + r.randf_range(0, 35) if s < 0.0 or not whole else 0.0
 			k.box(Vector3(0.05, 0.95, 0.16), n + Vector3(1.5, (0.48 if b == 0 else -0.48), 0), "paint_dark", 0.01, Vector3(0, 0, (bend if b == 0 else -bend * 0.6)))
 		k.cyl(0.05, 1.0, Vector3(1.4, 0.4, 1.2 * s), "steel_dark", Vector3(28 * s, 0, 0), 8, 0.01)              # main gear

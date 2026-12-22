@@ -4,7 +4,7 @@ extends "res://sim/devices/_machine.gd"
 const RANGE := 600.0
 const PERIOD := 30.0
 const PER_SWEEP := 3
-const SYSTEMS := ["caves", "sites", "pois"]
+const SYSTEMS := ["caves", "sites", "pois", "encounters"]
 
 var _contacts: Array = []
 var _new: Array[String] = []

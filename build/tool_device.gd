@@ -1,5 +1,6 @@
 extends "res://build/tool_base.gd"
 ## Machines. Snaps to 25 cm on the surface that fits the machine, slides flush against walls, and says why a place is no good.
+## A big one (Assembly) goes down as a frame with a click; holding the button builds it whole. Quick building swaps the two.
 const SNAP := 0.25
 const CABLE_GAP := 0.13                           ## room behind a machine whose connection is on its back
 const H := Art.H
@@ -12,9 +13,13 @@ var _model: Node3D
 var _marks: MultiMeshInstance3D                   ## ports in the colour of what goes in
 var _state := -1
 var _pop := 0.0
+var _made: Device                                 ## what this tool put down last: no red ghost over it while the crosshair rests there
+var _big := false
+var _press := -1.0                                ## seconds the button is down on a big machine, -1 = up
+var _at := {}                                     ## {s, spot} where it went down: the ghost waits there, so the hand may drift meanwhile
 
 func start() -> void:
-	_def = Registry.device(id); _size = _def.get("size", Vector3.ONE); _mount = _def.get("mount", "floor")
+	_big = Assembly.is_assembly(id); _def = Registry.device(id); _size = _def.get("size", Vector3.ONE); _mount = _def.get("mount", "floor")
 	_model = Node3D.new(); _model.visible = false; b.add_child(_model)
 	var v := Visuals.create(id); _model.add_child(v); _strip(v)
 	_marks = MultiMeshInstance3D.new(); _marks.multimesh = MultiMesh.new(); _marks.multimesh.transform_format = MultiMesh.TRANSFORM_3D; _marks.multimesh.use_colors = true
@@ -46,14 +51,18 @@ func _keys() -> Array: return [key("primary", "Build"), key("rotate", "Turn"), k
 
 func tick(aim: Dictionary, input: Dictionary, dt: float) -> void:
 	if input.get("rotate", false): _turn += 1; Sfx.play("ui_click")
-	var h: Dictionary = aim.hit
-	if h.is_empty(): _none("Aim at %s." % _wanted(), dt); return
-	var s: Structure = h.view.structure if h.view else Sim.base; var spot := _place(s, h, aim)
-	if spot.is_empty() or not spot.has("xf"): _none(spot.get("why", "Goes on %s." % _wanted()), dt); return
+	if input.get("off", false): _press = -1.0
+	var s: Structure = _at.s if _press >= 0.0 else null; var spot: Dictionary = _at.spot if _press >= 0.0 else {}
+	if spot.is_empty():
+		if _beside_frame(aim, input): return
+		var h: Dictionary = aim.hit
+		if h.is_empty(): _none("Aim at %s." % _wanted(), dt); return
+		s = h.view.structure if h.view else Sim.base; spot = _place(s, h, aim)
+		if spot.is_empty() or not spot.has("xf"): _none(spot.get("why", "Goes on %s." % _wanted()), dt); return
 	var r := _check(s, spot); var state: int = r[0]; var xf: Transform3D = spot.xf
-	_model.visible = true; _model.global_transform = (s.body.global_transform if s.body is Node3D and s.body.is_inside_tree() else s.xform) * xf.scaled_local(Vector3.ONE * (1.0 + _pop * 0.05)); _pop = maxf(0.0, _pop - dt * 6.0)
-	if state != _state: _state = state; _paint(_model, b.ghost(state))
-	var lines := _keys()
+	_model.visible = state != BAD or _made == null or _made.structure != s or _made.xform.origin.distance_to(xf.origin) > 0.6; _model.global_transform = (s.body.global_transform if s.body is Node3D and s.body.is_inside_tree() else s.xform) * xf.scaled_local(Vector3.ONE * (1.0 + _pop * 0.05)); _pop = maxf(0.0, _pop - dt * 6.0)
+	if _big: _offer(s, spot, r, input, dt); return
+	_tint(state); var lines := _keys()
 	if r[2] != "": lines.push_front(r[2])
 	b.show_hint(state, r[1], _def.cost, lines)
 	if state == WARN:
@@ -62,13 +71,72 @@ func tick(aim: Dictionary, input: Dictionary, dt: float) -> void:
 		if state == OK: _put(s, xf)
 		else: Sfx.play("ui_error")
 
+func _tint(state: int) -> void: if state != _state: _state = state; _paint(_model, b.ghost(state))
 func _none(why: String, _dt: float) -> void:
-	_model.visible = false; b._held = 0.0; b.show_hint(BAD, why, _def.cost, _keys())
+	_model.visible = false; b._held = 0.0; b.show_hint(BAD, why, Assembly.frame_cost(id) if _big else _def.cost, _keys())
+
+## A frame that waits for its parts is under the crosshair: no ghost over it. A click brings what it needs next to hand.
+func _beside_frame(aim: Dictionary, input: Dictionary) -> bool:
+	var h: Dictionary = b.ray(aim.from, aim.dir, Defs.L_TERRAIN | Defs.L_STRUCTURE | Defs.L_DEVICE, Interactor.REACH)
+	if h.is_empty() or not h.collider is DeviceNode or (h.collider.device as Device).finished(): return false
+	var d: Device = h.collider.device
+	_model.visible = false; b._held = 0.0; b.show_hint(OK, "", {}, [key("secondary", "Put away")], 1, d.display_name())
+	if input.get("just", false) and not _next_in_hand(d): Sfx.play("ui_error")
+	return true
+static func _next_in_hand(d: Device) -> bool:
+	var h: Variant = Game.player.get("hands") if Game.player else null
+	return h is Hands and (h as Hands).bring_for(d)
+
+# ------------------------------------------------------------------------------------------------- big machines
+func _offer(s: Structure, spot: Dictionary, r: Array, input: Dictionary, dt: float) -> void:
+	var quick := Assembly.quick(); var frame := Assembly.frame_cost(id); var all: Dictionary = b.whole(id); var can_all: bool = b.can_pay(all.pay)
+	var state: int = r[0]; var why: String = r[1]; var lines: Array = []
+	if state == WARN: why = ""; state = OK; r[2] = r[1]                              # crooked is a matter of taste, and a frame is quickly taken back
+	if state == OK and not b.can_pay(frame): state = BAD; why = b.missing(frame)
+	elif state == OK and quick and not can_all: state = WARN; why = b.missing(all.pay) + " to build it whole."
+	if r[2] != "": lines.append(r[2])
+	var own: Array = (all.parts as Array).filter(func(p: String) -> bool: return p != Assembly.standard(Assembly.part_type(p)))
+	if quick: lines.append_array([key("primary", "Build it whole"), key("primary", "Hold: just the frame")])
+	else:
+		lines.append("Parts: %s." % _parts_text())
+		lines.append(key("primary", "Place the frame")); lines.append(key("primary", "Hold: build it whole") if can_all else "Whole: %s." % b.missing(all.pay).to_lower())
+	if not own.is_empty() and can_all: lines.append("Built whole it takes your %s." % Registry.item_name(own[0]).to_lower())
+	lines.append_array([key("rotate", "Turn"), key("secondary", "Put away")])
+	var act := 0                                                                     # 1 a click, 2 a hold
+	if _press < 0.0:
+		if input.get("just", false):
+			if state == BAD: Sfx.play("ui_error")
+			else: _press = 0.0; _at = {"s": s, "spot": spot}
+	elif state == BAD: _press = -1.0; Sfx.play("ui_error")
+	elif input.get("primary", false):
+		_press += dt
+		if _press >= b.CONFIRM: act = 2
+	else: act = 1
+	b._held = _press if _press > 0.15 else 0.0                                       # a plain click shows no bar
+	_tint(state); b.show_hint(state, why, all.pay if quick else frame, lines)
+	b.hint["parts"] = Assembly.slots(id); b.hint["whole"] = all.pay; b.hint["can_whole"] = can_all
+	if act == 0: return
+	_press = -1.0; b._held = 0.0; b._need_release = act == 2
+	if (act == 2) != quick: _stand(s, spot.xf, all.pay, all.parts)
+	else: _stand(s, spot.xf, frame, [] as Array[String])
+
+## "rotor, motor" or "2 pumps, switchboard, gauge cluster"
+func _parts_text() -> String:
+	var n := {}; var out := PackedStringArray()
+	for t: String in Assembly.slots(id): n[t] = int(n.get(t, 0)) + 1
+	for t: String in n: var w := Registry.item_name(Assembly.standard(t)).to_lower(); out.append(w if n[t] == 1 else "%d %ss" % [n[t], w])
+	return ", ".join(out)
+
+func _stand(s: Structure, xf: Transform3D, cost: Dictionary, parts: Array[String]) -> void:
+	if not b.can_pay(cost): Sfx.play("ui_error"); Events.toast.emit(b.missing(cost) + ".", "warn"); return
+	b.pay(cost); _pop = 1.0
+	_made = b.stand(s, id, xf, parts); b.built("device", id, s, s.to_world(xf.origin))
+	if parts.is_empty(): _next_in_hand(_made)                                            # the first part comes to hand by itself
 func _wanted() -> String: return {"floor": "a floor", "wall": "a wall", "ceiling": "a ceiling", "seabed": "the seabed"}.get(_mount, "a surface")
 
 func _put(s: Structure, xf: Transform3D) -> void:
 	if not b.pay(_def.cost): Sfx.play("ui_error"); return
-	s.add_device(id, xf); _pop = 1.0
+	_made = s.add_device(id, xf); _pop = 1.0
 	b.built("device", id, s, s.to_world(xf.origin))
 
 # ------------------------------------------------------------------------------------------------- finding the spot
@@ -210,7 +278,7 @@ func _check(s: Structure, spot: Dictionary) -> Array:
 		if "device" in who and who.device is Device: return [BAD, "%s is in the way." % (who.device as Device).display_name(), ""]
 		if who is CollisionObject3D and (who as CollisionObject3D).collision_layer & Defs.L_RESOURCE: return [BAD, "Clear the rock first.", ""]
 		return [BAD, "No room here.", ""]
-	if not b.can_pay(_def.cost): return [BAD, b.missing(_def.cost), ""]
+	if not _big and not b.can_pay(_def.cost): return [BAD, b.missing(_def.cost), ""]
 	var note := ""
 	if room and room.flooded(): note = "%s is flooded." % room.name
 	if float(spot.get("steep", 0.0)) > maxf(0.7, _size.x * 0.45): return [WARN, "Steep ground. It will stand crooked.", note]

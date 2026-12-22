@@ -5,7 +5,7 @@ const Kit := preload("res://main/menu_kit.gd")
 const Saves := preload("res://ui/windows/saves.gd")
 const SEED := 1337
 const DEPTH := 40.0                       ## the seabed we look for: inside what steel and acrylic hold at one atmosphere
-const VERSION := "0.4"
+const VERSION := "0.4.1"
 const SYSTEMS := [["terrain", "res://world/terrain.gd"], ["env", "res://world/sea_env.gd"], ["flora", "res://world/flora.gd"], ["structures", "res://build/structure_manager.gd"]]
 
 var host: Kit.Host

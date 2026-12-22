@@ -147,6 +147,24 @@ var _free_recs := {}                        ## record count -> starts of freed r
 var _mats := {}                             ## material instance id -> Array
 var _shader_ok := {}                        ## shader RID id -> bool
 var _want: Array = []                       ## MeshEntry to read back
+## Release builds of Godot 4.7 note no highest index for an index buffer (rendering_device.cpp, only #ifdef DEBUG_ENABLED) and then refuse
+## every BLAS that has one. There the BLAS gets plain triangles; the shader still reads the index buffer by its address.
+static var soup := not OS.is_debug_build()
+var _soups: Array[Soup] = []
+class Soup:                                 ## the triangles of an indexed surface written out, on a worker thread
+	var pos: PackedVector3Array
+	var idx: PackedInt32Array
+	var out := PackedByteArray()
+	var task := -1
+	func _init(p: PackedVector3Array, i: PackedInt32Array) -> void: pos = p; idx = i; task = WorkerThreadPool.add_task(run, false, "rt triangles")
+	func run() -> void: out = write(pos, idx)
+	func ready() -> bool: return task < 0 or WorkerThreadPool.is_task_completed(task)
+	func finish() -> void:
+		if task >= 0: WorkerThreadPool.wait_for_task_completion(task); task = -1
+	static func write(p: PackedVector3Array, ids: PackedInt32Array) -> PackedByteArray:
+		var n := ids.size() - ids.size() % 3; var v := PackedVector3Array(); v.resize(n)
+		for i in n: v[i] = p[ids[i]]
+		return v.to_byte_array()
 var _uploads: Array = []                    ## MeshEntry with data ready
 var _drop: Array = []                       ## MeshEntry to free on the render thread
 var _tiles := {}                            ## Vector2i -> Tile
@@ -559,14 +577,15 @@ func _read_meshes() -> void:
 			var cl: Variant = a[Mesh.ARRAY_COLOR]
 			if flags == 0 and cl is PackedColorArray and (cl as PackedColorArray).size() == pos.size(): vb.append_array((cl as PackedColorArray).to_byte_array()); flags |= F_COLORS
 			var ix: Variant = a[Mesh.ARRAY_INDEX]
-			var ib := PackedByteArray(); var icount := 0; var vcount := pos.size()
+			var ib := PackedByteArray(); var icount := 0; var vcount := pos.size(); var made: Soup = null
 			if ix is PackedInt32Array and (ix as PackedInt32Array).size() >= 3:
 				var idx := ix as PackedInt32Array
 				icount = idx.size() - idx.size() % 3
 				ib = idx.to_byte_array(); flags |= F_INDEX
+				if soup: made = Soup.new(pos, idx); _soups.append(made)
 			else:
 				vcount -= vcount % 3
-			e.packages.append([vb, ib, vcount, icount, flags, s])
+			e.packages.append([vb, ib, vcount, icount, flags, s, made])
 			e.surf.append(s)
 			bytes += vb.size() + ib.size()
 		e.state = 2 if not e.packages.is_empty() else 4
@@ -649,7 +668,7 @@ func _make_tile(k: Vector2i) -> void:
 			col[i] = c
 			i += 1
 	var vb := pos.to_byte_array(); vb.append_array(nrm.to_byte_array()); vb.append_array(col.to_byte_array())
-	_mx.lock(); _tile_done.append([k, vb]); _mx.unlock()
+	_mx.lock(); _tile_done.append([k, vb, Soup.write(pos, _tile_idx.to_int32_array()) if soup else PackedByteArray()]); _mx.unlock()
 
 func _take_tiles() -> void:
 	if _tile_jobs.is_empty(): return
@@ -659,7 +678,7 @@ func _take_tiles() -> void:
 		if _tile_jobs.has(k): WorkerThreadPool.wait_for_task_completion(_tile_jobs[k]); _tile_jobs.erase(k)
 		if _tiles.has(k): continue
 		var e := MeshEntry.new(); e.shared_ib = true; e.state = 2
-		e.packages = [[d[1], PackedByteArray(), TILE_N * TILE_N, _tile_icount, 1 | 2, 0]]; e.surf = PackedInt32Array([0])
+		e.packages = [[d[1], PackedByteArray(), TILE_N * TILE_N, _tile_icount, 1 | 2, 0, d[2]]]; e.surf = PackedInt32Array([0])
 		var kd := Kind.new(); kd.mats = _tile_kind.mats; kd.mesh = e; e.kinds.append(kd)
 		if not _tile_recs.is_empty(): kd.base = _tile_recs.pop_back()
 		var t := Tile.new(); t.key = k; t.entry = e; t.kind = kd
@@ -673,16 +692,26 @@ func _take_tiles() -> void:
 func finish() -> void:
 	for id: int in _tile_jobs.values(): WorkerThreadPool.wait_for_task_completion(id)
 	_tile_jobs.clear()
+	for t in _soups: t.finish()
+	_soups.clear()
 
 # ------------------------------------------------------------------------------------------------- GPU (render thread)
 func gpu_sync(rd: RenderingDevice, f: int) -> void:
 	var start := Time.get_ticks_usec()
-	var left := BUILD_TRIS
+	var left := BUILD_TRIS; var later: Array = []
 	while not _uploads.is_empty() and left > 0 and Time.get_ticks_usec() - start < BUILD_MS * 1000.0:
 		var e: MeshEntry = _uploads.pop_front()
 		if e.state != 2: continue
+		if e.packages.any(func(p: Array) -> bool: return p[6] is Soup and not (p[6] as Soup).ready()): later.append(e); continue
 		_build(rd, e, f)
 		left -= maxi(e.tris, 1)
+	_uploads.append_array(later)
+	if not _soups.is_empty():
+		var open: Array[Soup] = []
+		for t in _soups:
+			if t.ready(): t.finish()
+			else: open.append(t)
+		_soups = open
 	var built := Time.get_ticks_usec(); var listed := built
 	for e: MeshEntry in _drop: _free_entry(rd, e); e.kinds.clear()      # a ground tile and its kind point at each other
 	_drop.clear()
@@ -729,6 +758,25 @@ func _build(rd: RenderingDevice, e: MeshEntry, f: int) -> void:
 	for p: Array in e.packages:
 		var vbytes: PackedByteArray = p[0]; var ibytes: PackedByteArray = p[1]
 		var vcount: int = p[2]; var icount: int = p[3]; var flags: int = p[4]
+		if soup and flags & 1:
+			# one buffer for all of it: triangles, then what the shader reads by address. The engine waits for the upload of the buffers a BLAS is
+			# made of and of no others; an index buffer on its own was read before it had arrived, and the card was lost.
+			var all: PackedByteArray = (p[6] as Soup).out if p[6] is Soup else p[6]
+			while all.size() % 16 != 0: all.append(0)
+			var at := all.size(); all.append_array(vbytes)
+			while all.size() % 16 != 0: all.append(0)
+			var ix := all.size(); all.append_array(_tile_idx if e.shared_ib else ibytes)
+			var one := rd.vertex_buffer_create(all.size(), PackedByteArray(), BUF_FLAGS)
+			if not one.is_valid(): continue
+			rd.buffer_update(one, 0, all.size(), all); e.vbs.append(one)
+			var tri := RDAccelerationStructureGeometry.new()
+			tri.flags = GEO_FLAGS; tri.vertex_buffer = one; tri.vertex_offset = 0; tri.vertex_stride = 12; tri.vertex_count = icount
+			tri.vertex_format = RenderingDevice.DATA_FORMAT_R32G32B32_SFLOAT
+			geoms.append(tri)
+			var base := rd.buffer_get_device_address(one)
+			e.info.append(base + at); e.info.append(base + ix); e.info.append(vcount); e.info.append(flags)
+			e.tris += icount / 3; e.bytes += all.size()
+			continue
 		# empty first, then filled through the staging blocks the engine already has: creating it with data waits for a transfer (10 ms and more)
 		var vb := rd.vertex_buffer_create(vbytes.size(), PackedByteArray(), BUF_FLAGS)
 		if not vb.is_valid(): continue

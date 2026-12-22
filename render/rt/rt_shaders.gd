@@ -249,6 +249,7 @@ void main() {
 	if (d <= 0.0) {
 		imageStore(out_trace, hpix, vec4(0.0));
 		imageStore(out_aux, hpix, vec4(0.0));
+		imageStore(out_metal, hpix, vec4(0.0));                // every way out writes it: what is left unwritten is old graphics memory, seen as glowing specks
 		imageStore(out_guide, hpix, vec4(0.0));
 		return;
 	}
@@ -278,6 +279,7 @@ void main() {
 	if (rough >= cut || dot(n, -vdir) <= 0.0) {
 		imageStore(out_trace, hpix, vec4(0.0));
 		imageStore(out_aux, hpix, vec4(0.0));
+		imageStore(out_metal, hpix, vec4(0.0));
 		return;
 	}
 	// half of the glossy (not mirror-like) pixels rest every other frame, in a checkerboard: the history carries them

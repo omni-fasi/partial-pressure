@@ -32,8 +32,17 @@ func run() -> void:
 	rt.queue_free(); box.queue_free()
 	await _frames(2)
 	_shaders()
-	await _scene_logic()
-	_ground()
+	_triangles()
+	for release: bool in [false, true]:                    # an exported game builds its triangles another way (see Soup in rt_scene.gd)
+		load("res://render/rt/rt_scene.gd").soup = release
+		await _scene_logic()
+		_ground()
+	load("res://render/rt/rt_scene.gd").soup = not OS.is_debug_build()
+
+func _triangles() -> void:
+	var Scene: GDScript = load("res://render/rt/rt_scene.gd"); var p := PackedVector3Array([Vector3.ZERO, Vector3.RIGHT, Vector3.UP, Vector3.BACK]); var ids := PackedInt32Array([0, 1, 2, 2, 1, 3, 0])
+	var one: RefCounted = Scene.Soup.new(p, ids); one.finish()
+	T.check((one.out as PackedByteArray).to_vector3_array() == PackedVector3Array([p[0], p[1], p[2], p[2], p[1], p[3]]) and one.ready(), "triangles written out in the order of the indices, a loose end left off")
 
 func _shaders() -> void:
 	var S: GDScript = load("res://render/rt/rt_shaders.gd")

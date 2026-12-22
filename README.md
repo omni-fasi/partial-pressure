@@ -1,6 +1,6 @@
 # PARTIAL PRESSURE
 
-PARTIAL PRESSURE is a first-person survival engineering game set on the seabed, described as "Stationeers, but underwater". Every room holds real gas, every hull panel carries a real load, and every watt comes from a source the player has to build or find. The game runs solo and offline on native Linux, built with Godot 4.7.
+PARTIAL PRESSURE is a first-person survival engineering game set on the seabed, described as "Stationeers, but underwater". Every room holds real gas, every hull panel carries a real load, and every watt comes from a source the player has to build or find. The game runs solo and offline on Linux and Windows, built with Godot 4.7.
 
 The central choice is the pressure the player lives at. At one atmosphere the habitat is comfortable and breathable, but the hull carries the whole weight of the ocean, so airlocks and decompression are required. At ambient pressure the hull carries nothing and a moon pool can stay open, but at depth normal air is toxic (nitrogen narcosis and oxygen toxicity), so the player must mix trimix and later heliox, and cannot simply surface again. Deeper levels make both options harder in different ways.
 
@@ -17,6 +17,10 @@ Start the game from the application menu entry "Partial Pressure", or from a ter
 ```
 
 `play.sh` runs `build_out/partial-pressure.x86_64` when that export exists. Otherwise it runs the project in the Godot editor runtime with `godot --path .`. When `nvidia-smi` works, it also sets the NVIDIA PRIME render offload variables. Any arguments are passed through to the game.
+
+On Windows, unpack `PartialPressure-windows-x86_64.zip` and run `PartialPressure.exe`; keep it in the same folder as `PartialPressure.pck`. The game is not signed, so Windows may ask once: choose "More info", then "Run anyway". A graphics card with Vulkan is needed.
+
+`tools/export.sh` makes both builds (Godot 4.7.2 with its export templates).
 
 ## Default controls
 

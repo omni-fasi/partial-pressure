@@ -86,3 +86,9 @@ Commits use the GitHub no-reply identity; push works through the repo-local gh c
 - Not done by a human yet: playing it, listening to it in the game.
 - Known weak points: one small turbine leaves the workshop waiting most of the time for a careless player; hand-built boats look clumsy (ballast tanks stick out); first opening of the build window and the map takes about 0.1 s; deepest named places up to 4 minutes apart; the 5% simulation budget is used up and the big base leaves about 1 ms of GPU time at 60 fps on High; small labels on the helm panel.
 - Open questions to the owner: keep the story or make it an optional mystery; is the new interface right; Windows build; licence.
+
+## 0.4.1: Windows, and ray tracing in exported games
+- Windows export preset, `assets/icons/app.ico`, both builds through `tools/export.sh`. Tested through Proton on the RTX, not on a real Windows machine.
+- Ray-traced reflections never worked in any exported build before 0.4.1: release builds of Godot leave `max_index` unknown and refuse every indexed BLAS. `Soup` in render/rt/rt_scene.gd writes the triangles out instead. Everything a hit shader reads by address must sit in a buffer the BLAS is made of, or the card is lost.
+- Glowing specks in some worlds: two early exits of the trace shader did not write `out_metal`, so old graphics memory was read as metal. Every exit must write every image.
+- Lesson: judge a release by running the exported game on the card, in a world, not only its menu. An `override.cfg` beside the executable with an `[autoload]` pointing at a `user://` script drives it.

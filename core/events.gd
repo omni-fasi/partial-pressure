@@ -27,6 +27,7 @@ signal removed(kind: String, id: String, structure: Structure)
 signal crafted(id: String, count: int)
 signal device_used(device: Device)
 signal scanned(id: String)
+signal learned(blueprint: String, from: String)                   ## a blueprint became known (Game.learn)
 signal discovered(id: String)                                  ## biome, wreck, creature, log
 signal depth_record(metres: int)
 signal docked(sub: Node, structure: Structure)

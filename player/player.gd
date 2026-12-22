@@ -260,7 +260,7 @@ func _measure_water() -> void:
 		if not f.wet: _depth = 0.0; surface_y = y - 10.0
 		else:
 			surface_y = f.surface_y
-			if medium.comp and f.comp != medium.comp:             # water ends at the floor between the two cells
+			if medium.structure and medium.comp and f.comp != medium.comp:   # water ends at the floor between the two cells
 				var s := medium.structure; var l := s.to_local(f.pos)
 				surface_y = minf(surface_y, (s.xform * Vector3(l.x, (floorf(l.y / Defs.CELL) + 1.0) * Defs.CELL, l.z)).y)
 			_depth = clampf(surface_y - y, 0.0, _eye)

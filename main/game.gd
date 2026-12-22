@@ -2,11 +2,13 @@ extends Node3D
 ## The playing scene. Creates every system in order; a missing file is skipped so the game always runs.
 ## Each system is a Node with an optional `start(is_new: bool)` called once all of them exist.
 const SYSTEMS := [
-	["terrain", "res://world/terrain.gd"], ["env", "res://world/sea_env.gd"], ["resources", "res://world/resource_field.gd"],
-	["flora", "res://world/flora.gd"], ["fauna", "res://world/fauna.gd"], ["sites", "res://world/sites.gd"],
+	["terrain", "res://world/terrain.gd"], ["caves", "res://world/caves/caves.gd"], ["env", "res://world/sea_env.gd"],
+	["resources", "res://world/resource_field.gd"], ["flora", "res://world/flora.gd"], ["fauna", "res://world/fauna.gd"],
+	["sites", "res://world/sites.gd"], ["pois", "res://world/pois/pois.gd"],
 	["structures", "res://build/structure_manager.gd"], ["subs", "res://vehicles/sub_manager.gd"], ["fx", "res://art/fx.gd"],
 	["player", "res://player/player.gd"], ["builder", "res://build/builder.gd"], ["hazards", "res://world/hazards.gd"],
-	["story", "res://main/story.gd"], ["ui", "res://ui/ui_root.gd"],
+	["story", "res://main/story.gd"], ["probes", "res://art/reflection_probes.gd"], ["rt", "res://render/rt/rt_reflections.gd"],
+	["ui", "res://ui/ui_root.gd"],
 ]
 var sys := {}
 func _ready() -> void:

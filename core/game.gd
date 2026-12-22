@@ -13,6 +13,7 @@ var seed_ := 1337
 var difficulty := "standard"      ## relaxed | standard | hard
 var creative := false             ## free building, no needs
 var flags := {}                   ## small persistent facts (objectives, story)
+var known := {}                   ## blueprint id -> {"from": where it was found, "t": Sim.time}. See knows() / learn().
 var pending_load := {}            ## save data the game scene must apply after building the world
 
 func _ready() -> void:
@@ -26,10 +27,24 @@ func day_phase() -> float: return fposmod(Sim.time / Defs.DAY_LENGTH + 0.33, 1.0
 func sun() -> float: return clampf(sin((day_phase() - 0.25) * TAU) * 1.4 + 0.1, 0.02, 1.0)
 func need_scale() -> float: return {"relaxed": 0.55, "standard": 1.0, "hard": 1.4}.get(difficulty, 1.0)
 
+# ---- blueprints -----------------------------------------------------------------------------------------------------
+## Can the player make or build `id` (an item, device, panel or recipe id)? Things marked `"blueprint": "<bp id>"` in their data
+## stay locked until that blueprint is learned (several things may share one blueprint). Creative mode knows everything.
+func knows(id: String) -> bool:
+	if creative: return true
+	var bp := Registry.blueprint_of(id)
+	return bp == "" or known.has(bp)
+## Learn a blueprint (found on a data tape, in a wreck, by research). Returns false if it was already known.
+func learn(bp: String, from := "") -> bool:
+	if bp == "" or known.has(bp): return false
+	known[bp] = {"from": from, "t": Sim.time}
+	Events.learned.emit(bp, from)
+	return true
+
 func save_path(slot: String) -> String: return SAVE_DIR + slot + ".ppsave"
 func save_game(slot := "quick") -> bool:
 	if state != State.PLAYING and state != State.PAUSED: return false
-	var d := {"version": VERSION, "seed": seed_, "difficulty": difficulty, "creative": creative, "flags": flags.duplicate(true), "sim": Sim.to_data(),
+	var d := {"version": VERSION, "seed": seed_, "difficulty": difficulty, "creative": creative, "flags": flags.duplicate(true), "known": known.duplicate(true), "sim": Sim.to_data(),
 		"meta": {"day": day(), "when": Time.get_datetime_string_from_system(false, true), "depth": -int(player.global_position.y) if player else 0}}
 	Events.game_saving.emit(d)
 	var tmp := save_path(slot) + ".tmp"
@@ -51,13 +66,13 @@ func list_saves() -> Array:
 	return out
 
 func start_new(seed_value: int, difficulty_ := "standard", creative_ := false) -> void:
-	seed_ = seed_value; difficulty = difficulty_; creative = creative_; flags = {}; pending_load = {}
+	seed_ = seed_value; difficulty = difficulty_; creative = creative_; flags = {}; known = {}; pending_load = {}
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://main/game.tscn")
 func start_load(slot: String) -> bool:
 	var d := read_save(slot)
 	if d.is_empty(): return false
-	seed_ = d.seed; difficulty = d.difficulty; creative = d.creative; flags = d.flags; pending_load = d
+	seed_ = d.seed; difficulty = d.difficulty; creative = d.creative; flags = d.flags; known = d.get("known", {}); pending_load = d
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://main/game.tscn")
 	return true

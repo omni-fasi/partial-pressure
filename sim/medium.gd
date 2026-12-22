@@ -11,3 +11,5 @@ var pos := Vector3.ZERO
 ## Partial pressure of a gas here, kPa (0 when wet).
 func partial(gas: int) -> float: return 0.0 if wet or comp == null else comp.partial(gas)
 func in_sea() -> bool: return comp == null
+## True in the air or water under a pocket of trapped gas (comp is then an AirPocket and structure is null).
+func in_pocket() -> bool: return comp is AirPocket

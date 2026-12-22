@@ -92,7 +92,7 @@ func stats() -> Dictionary:
 		return {"ms_gpu": 0.0, "rays": 0, "blas": 0, "tlas_instances": 0, "vram_mb": 0.0, "on": false, "error": ""}
 	return {"ms_gpu": _effect.ms_gpu, "rays": _effect.launches if mode == 1 else 0, "blas": _scene.blas_count,
 		"tlas_instances": _scene.tlas_count, "vram_mb": _scene.vram_mb(), "on": mode == 1 and _effect.ready, "error": _effect.error,
-		"frames": _effect.traced_frames, "readbacks": _scene.readbacks, "scene": _scene.counts()}
+		"frames": _effect.traced_frames, "readbacks": _scene.readbacks, "read_ms": _scene.read_ms, "cpu_ms": _scene.cpu_ms, "cpu_max": _scene.cpu_max, "sync_max": _scene.sync_max, "wait_max": _scene.wait_max, "split": _effect.split, "scene": _scene.counts()}
 
 ## Adds a node (and the meshes under it) to what the rays can hit.
 func track(node: Node) -> void:
@@ -155,7 +155,8 @@ func _detach() -> void:
 
 # ------------------------------------------------------------------------------------------------- per frame
 func _process(dt: float) -> void:
-	if mode == 0 or not _started: return
+	if not _started: return
+	if mode == 0: _scene.admit(); return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null: return
 	_attach_t -= dt

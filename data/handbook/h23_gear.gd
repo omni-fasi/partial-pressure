@@ -28,7 +28,7 @@ When the reel is empty the line stops you. One line per reel. Lines stay where y
 	o["gear_lights"] = {"title": "Light sticks and marker buoys", "cat": "Deep", "order": 320, "links": ["gear_way_home", "gear_reel"], "body": """Light sticks glow for ten minutes where they land. Buoys stand until you take them back.
 
 [b]Light sticks.[/b] {key:primary} snaps one and throws it; it sticks to whatever it hits. {key:secondary} picks green or amber. Use one colour for the way in and the other for danger. A stick lights the water round it while it is one of the few nearest you; further off it is a glowing point you can steer by.
-[b]Marker buoys.[/b] A weight, a short line, a float and an amber lamp that blinks every two seconds. {key:primary} sets one on the bottom where you look, or straight below you, with the next number. {key:secondary} sets one and asks for a name. Every buoy shows on the compass with its name and range.
+[b]Marker buoys.[/b] A weight, a short line, a float and an amber lamp that blinks every two seconds. {key:primary} sets one on the bottom where you look, or straight below you, with the next number. {key:secondary} sets one and asks for a name. Every buoy is on the compass and the map with its name.
 [b]Take it back.[/b] {key:interact} on a buoy puts it back in your pockets. {key:alt_interact} renames it.
 
 Light sticks are made at the chem bench, buoys at the fabricator."""}

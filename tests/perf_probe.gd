@@ -19,6 +19,15 @@ var _draws := 0.0
 var _objs := 0.0
 var _prims := 0.0
 var _n := 0
+var hitch_ms := 40.0                  ## frames longer than this (wall clock) while `watching` are kept with the scripts that ran in them
+var watching := false
+var hitches: Array = []               ## [ms, "script ms, ...", main thread ms, render cpu ms, frame]
+var walls := PackedFloat32Array()     ## ms per watched frame
+var gpus := PackedFloat32Array()      ## GPU ms per watched frame
+var _last := 0
+var _main_ms := 0.0
+var _rc_ms := 0.0
+var _shown := {}
 
 func _init() -> void:
 	process_priority = -1000; process_physics_priority = -1000
@@ -63,8 +72,8 @@ func release() -> void:
 func _run(list: Array, method: StringName, dt: float) -> void:
 	var i := 0
 	while i < list.size():
+		if not is_instance_valid(list[i][0]): list.remove_at(i); continue
 		var n: Node = list[i][0]
-		if not is_instance_valid(n): list.remove_at(i); continue
 		i += 1
 		if not n.is_inside_tree() or not n.can_process(): continue
 		if method == &"_process" and n.is_processing(): n.set_process(false)
@@ -80,8 +89,55 @@ func _physics_process(dt: float) -> void:
 	_run(phys, &"_physics_process", dt)
 
 func _process(dt: float) -> void:
+	_wall()
 	if _iter == 0: _iter = Time.get_ticks_usec()
 	_run(procs, &"_process", dt)
+
+## tools/gd caps the CPU: when that cap bites, the whole program is stopped for a while, which is no fault of the game.
+static var _stat_path := ""
+static func throttled_ms() -> float:
+	if _stat_path == "":
+		_stat_path = "-"
+		var c := FileAccess.open("/proc/self/cgroup", FileAccess.READ)
+		if c: _stat_path = "/sys/fs/cgroup" + c.get_line().get_slice("::", 1) + "/cpu.stat"
+	var f := FileAccess.open(_stat_path, FileAccess.READ)
+	while f and not f.eof_reached():
+		var l := f.get_line()
+		if l.begins_with("throttled_usec"): return float(l.get_slice(" ", 1)) / 1000.0
+	return 0.0
+
+func _wall() -> void:
+	var now := Time.get_ticks_usec()
+	if watching and _last > 0:
+		var ms := (now - _last) / 1000.0
+		var wait := waited_ms(); var pipes := pipelines()
+		walls.append(ms)
+		if ms > hitch_ms * 0.75:
+			var th := throttled_ms()
+			if ms > hitch_ms: hitches.append([ms, _top(_shown, 4, 0.001), _main_ms, _rc_ms, Engine.get_process_frames(), th - _thr + wait - _wait, pipes - _pipes, _gpu_now])
+			_thr = th
+		_wait = wait; _pipes = pipes
+	if watching and Engine.get_process_frames() % 5 == 0: _thr = throttled_ms()
+	_last = Time.get_ticks_usec() if watching else 0
+var _thr := 0.0
+var _wait := 0.0
+var _pipes := 0
+var _gpu_now := 0.0
+
+## ms this thread has waited for a free core since it started (the test runs at idle priority: everything else goes first).
+static func waited_ms() -> float:
+	var f := FileAccess.open("/proc/self/schedstat", FileAccess.READ)
+	return float(f.get_line().get_slice(" ", 1)) / 1000000.0 if f else 0.0
+
+static func pipelines() -> int:
+	var n := 0
+	for i: int in [RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE,
+		RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]: n += RenderingServer.get_rendering_info(i)
+	return n
+
+func watch(on: bool) -> void:
+	watching = on; recording = on; _last = 0
+	if on: hitches.clear(); walls.clear(); gpus.clear(); _shown = {}; _frame.clear()
 
 func _pre_draw() -> void:
 	var now := Time.get_ticks_usec()
@@ -98,6 +154,8 @@ func _pre_draw() -> void:
 	for k in _frame:
 		cost[k] = cost.get(k, 0.0) + _frame[k]; peak[k] = maxf(peak.get(k, 0.0), _frame[k])
 	if main + rc > _worst_ms: _worst_ms = main + rc; _worst = _frame.duplicate()
+	_main_ms = main; _rc_ms = rc; _gpu_now = rg
+	if watching: _shown = _frame.duplicate(); gpus.append(rg)
 	_frame.clear()
 	_n += 1
 

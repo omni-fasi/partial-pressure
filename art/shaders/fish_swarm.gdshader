@@ -47,6 +47,6 @@ void fragment() {
 	if (fade < 0.999 && ign(FRAGCOORD.xy + seed * 40.0) > fade) discard;
 	vec3 n = NORMAL; vec3 a; float r; float sp; vec3 b;
 	life_surface(part, opos, UV, COLOR, VERTEX, n, a, r, sp, b);
-	NORMAL = n; ALBEDO = a * (0.88 + 0.24 * seed); ROUGHNESS = mix(r, 0.16, sheen); SPECULAR = mix(sp, 0.75, sheen); BACKLIGHT = b + a * 0.55 * sheen;
+	NORMAL = n; ALBEDO = a * (0.55 + 0.20 * seed); ROUGHNESS = mix(r, 0.16, sheen); SPECULAR = mix(sp, 0.75, sheen); BACKLIGHT = b + a * 0.55 * sheen;
 	EMISSION = glow_color * COLOR.a * glow_energy;
 }

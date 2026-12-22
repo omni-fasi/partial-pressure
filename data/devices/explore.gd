@@ -7,7 +7,7 @@ static func data() -> Dictionary:
 			"watts": 600.0, "tier": 1, "place": "any", "blueprint": "bp_rov",
 			"cost": {"steel_plate": 6, "titanium_plate": 2, "mechanical_parts": 4, "electronics": 4, "copper_wire": 12, "battery_cell": 2, "rare_earth": 2, "calcite_spar": 1, "polymer": 2},
 			"ports": [{"type": "power", "name": "power", "pos": Vector3(-0.75, 0.35, -0.75), "dir": Vector3.FORWARD}],
-			"desc": "A small camera vehicle on 150 m of tether, and the console that flies it. Goes where a diver cannot, looks, scans and brings small things home. The cradle has to be under water."},
+			"desc": "A small camera vehicle on 150 m of tether, and the console that flies it. Goes where a diver cannot, scans, and brings small things home. Stand it on the seabed, or in a room with a moon pool."},
 		"sonar_mast": {"name": "Sonar mast", "cat": "control", "script": "res://sim/devices/sonar_mast.gd", "mount": "seabed", "size": Vector3(2.4, 7.0, 2.4),
 			"watts": 400.0, "tier": 1, "place": "outdoor", "blueprint": "bp_sonar_mast",
 			"cost": {"titanium_plate": 4, "steel_plate": 8, "electronics": 4, "adv_electronics": 1, "calcite_spar": 2, "copper_wire": 12},

@@ -7,19 +7,20 @@ extends RefCounted
 ## Graphics: video/quality is a preset (low medium high ultra) that also sets the detail options of PRESETS; each can then be changed alone.
 ##   reflections: auto (ray traced while the frame budget holds, else screen space) | off | screen | hybrid (screen space + ray tracing)
 ##   ao: off | low (contact shading) | high (SSAO)    indirect: SSIL    volumetric: low | medium | high    probes: room reflection probes
-##   upscale: off | fsr1 | fsr2 with video/scale    aa: off | fxaa | smaa | taa | msaa2 | msaa4
+##   scale: share of the screen's resolution the 3D picture is drawn at; every preset has its own (a lit base costs per pixel)
+##   upscale: off | fsr1 | fsr2, how it is brought back up    aa: off | fxaa | smaa | taa | msaa2 | msaa4
 const DEFAULTS := {
-	"video/mode": "fullscreen", "video/vsync": true, "video/fps_cap": 0, "video/scale": 1.0, "video/quality": "high", "video/fov": 75.0, "video/brightness": 1.0, "video/ui_scale": 1.0,
+	"video/mode": "fullscreen", "video/vsync": true, "video/fps_cap": 0, "video/scale": 0.77, "video/quality": "high", "video/fov": 75.0, "video/brightness": 1.0, "video/ui_scale": 1.0,
 	"video/reflections": "auto", "video/ao": "high", "video/indirect": false, "video/volumetric": "high", "video/probes": true, "video/upscale": "fsr1", "video/aa": "smaa",
-	"video/graphics": 2,
+	"video/graphics": 3,
 	"controls/sensitivity": 1.0, "controls/invert_y": false,
 	"comfort/effects": 1.0, "comfort/motion": 1.0, "comfort/subtitles": true,
 }
 const PRESETS := {
-	"low": {"video/reflections": "off", "video/ao": "off", "video/indirect": false, "video/volumetric": "low", "video/probes": true, "video/aa": "fxaa"},
-	"medium": {"video/reflections": "screen", "video/ao": "low", "video/indirect": false, "video/volumetric": "medium", "video/probes": true, "video/aa": "fxaa"},
-	"high": {"video/reflections": "auto", "video/ao": "high", "video/indirect": false, "video/volumetric": "high", "video/probes": true, "video/aa": "smaa"},
-	"ultra": {"video/reflections": "auto", "video/ao": "high", "video/indirect": true, "video/volumetric": "high", "video/probes": true, "video/aa": "smaa"},
+	"low": {"video/reflections": "off", "video/ao": "off", "video/indirect": false, "video/volumetric": "low", "video/probes": true, "video/aa": "fxaa", "video/scale": 0.5},
+	"medium": {"video/reflections": "screen", "video/ao": "low", "video/indirect": false, "video/volumetric": "medium", "video/probes": true, "video/aa": "fxaa", "video/scale": 0.62},
+	"high": {"video/reflections": "auto", "video/ao": "high", "video/indirect": false, "video/volumetric": "high", "video/probes": true, "video/aa": "smaa", "video/scale": 0.77},
+	"ultra": {"video/reflections": "auto", "video/ao": "high", "video/indirect": true, "video/volumetric": "high", "video/probes": true, "video/aa": "smaa", "video/scale": 1.0},
 }
 const RT_PATH := "res://render/rt/rt_reflections.gd"
 const SENSITIVITY := 0.0022                   ## radians per pixel at 1.0, the player's own default
@@ -43,8 +44,12 @@ static func load() -> void:
 				continue
 			var id := "%s/%s" % [s, k]
 			if s == "sound" or (DEFAULTS.has(id) and (typeof(v) == typeof(DEFAULTS[id]) or v is int and DEFAULTS[id] is float)): _v[id] = v
-	# files from before the graphics page wrote the old default, medium, without anybody choosing it
-	if not c.has_section_key("video", "graphics") and _v.get("video/quality") == "medium": _v["video/quality"] = DEFAULTS["video/quality"]
+	# files from before the graphics page wrote the old default, medium, without anybody choosing it; older pages had no scale per preset
+	if int(c.get_value("video", "graphics", 0)) < 3:
+		var level: String = _v["video/quality"]; var scale: float = _v["video/scale"]
+		if not c.has_section_key("video", "graphics") and level == "medium" or not PRESETS.has(level): level = DEFAULTS["video/quality"]
+		_loaded = true; set_preset(level); _v["video/scale"] = minf(scale, _v["video/scale"]) if c.has_section_key("video", "scale") else _v["video/scale"]
+		_v["video/graphics"] = 3
 	for id: String in ["video/quality", "video/reflections", "video/ao", "video/volumetric", "video/upscale", "video/aa"]:
 		if not String(_v[id]) in _choices(id): _v[id] = DEFAULTS[id]
 
@@ -65,7 +70,7 @@ static func reset(section: String) -> void:
 	_ensure()
 	if section == "keys": _keys = {}; return
 	if section == "graphics":
-		for id: String in PRESETS["high"].keys() + ["video/quality", "video/upscale", "video/scale"]: _v[id] = DEFAULTS[id]
+		for id: String in PRESETS["high"].keys() + ["video/quality", "video/upscale"]: _v[id] = DEFAULTS[id]
 		return
 	for id: String in _v.keys():
 		if id.begins_with(section + "/"): _v.erase(id)

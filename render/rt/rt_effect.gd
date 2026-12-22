@@ -1,19 +1,19 @@
 extends CompositorEffect
-## The ray-traced reflection pass. Runs after the opaque pass and the sky (POST_SKY), while the engine still keeps diffuse and
-## specular light apart (needs_separate_specular), so the reflection can take the place of the right part of the light.
+## The ray-traced reflection pass. Runs after the opaque pass and the sky (POST_SKY), before the sea haze and everything transparent.
 ##
 ## How it composites, and why (Godot 4.7, forward clustered):
-##   The engine's own SSR is sampled inside the scene shader:  indirect = indirect * (1 - ssr.a) + ssr.rgb,  then the whole
-##   indirect term is weighted by the split-sum environment BRDF (Fresnel with roughness) and goes to the specular buffer with
-##   the lamps' direct specular. A compositor effect cannot reach inside that shader, so this pass does the same sum from outside:
-##     specular buffer S = direct + K * (E * (1 - a) + ssr)     K: environment BRDF, E: probe/sky light, a: SSR confidence
-##     direct is recomputed here from the same lamps (GGX, same attenuation), K * ssr from the SSR buffer, so
-##     K * E * (1 - a) = S - direct - K * ssr, and the ray-traced light R replaces it where the ray has an answer (weight w):
-##     colour += w * (1 - a) * K * R - w * (S - direct - K * ssr)
+##   The engine's own SSR is sampled inside the scene shader:  indirect = indirect * (1 - ssr.a) + ssr.rgb,  and the indirect
+##   term is weighted by the split-sum environment BRDF (Fresnel with roughness). A compositor effect cannot reach inside that
+##   shader. Asking the engine for a separate specular buffer would allow an exact swap, but it makes every material compile a
+##   second set of pipelines at once: +400 MB of memory and a long stall (measured), so this pass works from the finished colour:
+##     colour C = diffuse + direct + K * (E * (1 - a) + ssr)     K: environment BRDF, E: probe/sky light, a: SSR confidence
+##     metal has no diffuse light:  K * E * (1 - a) = C - direct - K * ssr, direct recomputed here from the same lamps (GGX)
+##     paint and plastic:  E is taken as the ambient light, K is a few per cent, so what is left over is small
+##     colour += w * ((1 - a) * K * R - K * E * (1 - a))         R: ray-traced light, w: how sure the ray's answer is
 ##   Where SSR found the reflection it stays (screen space first), the ray tracer fills where it did not, the probes and the sky
-##   keep what neither reaches (rough surfaces, rays that leave a room). The engine adds S back afterwards (merge specular).
-##   Ray hits that are on screen and not hidden take their light straight from this frame's colour + specular buffers (exact
-##   lighting, shadows, emission: an SSR-quality answer with exact geometry); hits off screen are shaded here.
+##   keep what neither reaches (rough surfaces, rays that leave a room).
+##   Ray hits that are on screen and not hidden take their light straight from this frame's colour buffer (exact lighting,
+##   shadows, emission: an SSR-quality answer with exact geometry); hits off screen are shaded here.
 const S := preload("res://render/rt/rt_shaders.gd")
 const CTX := &"rt_reflections"
 const PARAM_BYTES := 464
@@ -70,13 +70,14 @@ var _params := PackedFloat32Array()
 var _bytes := PackedByteArray()
 var _states := {}                     ## RenderSceneBuffers instance id -> per-view state
 var _frame := 0
-var _ts_names := PackedStringArray(["rt>", "rt<"])
+var _ts_names := PackedStringArray(["rt>", "rt trace", "rt rays", "rt temporal", "rt spatial", "rt<"])
+var split := {}                       ## ms per part, for tests and tuning
 
 func _init() -> void:
 	effect_callback_type = EFFECT_CALLBACK_TYPE_POST_SKY
 	needs_motion_vectors = false          # asking for them makes the engine double every multimesh (CPU and GPU): flora alone is hundreds of MB
 	needs_normal_roughness = true
-	needs_separate_specular = true
+	needs_separate_specular = false       # see above: it doubles every pipeline
 	_params.resize(PARAM_BYTES / 4)
 
 ## Frees every GPU object of this pass and of the scene. Safe to call twice.
@@ -154,7 +155,7 @@ func _render_callback(type: int, data: RenderData) -> void:
 	if size.x < 16 or size.y < 16: return
 	var cx := sd.get_cam_transform()
 	if main_cam.origin != Vector3.INF and (cx.origin.distance_to(main_cam.origin) > 0.75 or cx.basis.z.dot(main_cam.basis.z) < 0.9): return
-	if not rb.has_texture(FC, &"specular") or not rb.has_texture(FC, &"normal_roughness"): return
+	if not rb.has_texture(FC, &"normal_roughness"): return
 	_frame += 1
 	_read_timestamps()
 	_rd.capture_timestamp(_ts_names[0])                     # the structure builds count too
@@ -163,7 +164,7 @@ func _render_callback(type: int, data: RenderData) -> void:
 	var st := _state(rb, size)
 	var half: Vector2i = st.half
 	var ssr := _ssr_texture(rb)
-	var vel := rb.get_velocity_layer(0, false) if rb.has_velocity_buffer(false) else RID()
+	var vel := rb.get_texture(&"render_buffers", &"velocity") if rb.has_texture(&"render_buffers", &"velocity") else RID()     # only with TAA or FSR 2
 	if not vel.is_valid(): vel = _black
 	_params[112] = 0.0 if vel == _black else 1.0
 	_write_params(sd, size, half, st)
@@ -171,7 +172,7 @@ func _render_callback(type: int, data: RenderData) -> void:
 	var color := rb.get_color_layer(0, false)
 	var depth := rb.get_depth_layer(0, false)
 	var normal := rb.get_texture(FC, &"normal_roughness")
-	var spec := rb.get_texture(FC, &"specular")
+	var t_metal := rb.get_texture(CTX, &"metal")
 
 	var cur: int = st.parity; var prev := 1 - cur
 	var t_trace := rb.get_texture(CTX, &"trace"); var t_aux := rb.get_texture(CTX, &"aux"); var t_glass := rb.get_texture(CTX, &"glass")
@@ -182,26 +183,30 @@ func _render_callback(type: int, data: RenderData) -> void:
 
 	var set0 := UniformSetCacheRD.get_cache(_rt_shader, 0, [
 		_u_as(0, scene.tlas), _u_buf(1, _ubo, RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER),
-		_u_tex(2, depth, _nearest), _u_tex(3, normal, _nearest), _u_tex(4, color, _nearest), _u_tex(5, spec, _nearest),
+		_u_tex(2, depth, _nearest), _u_tex(3, normal, _nearest), _u_tex(4, color, _nearest), _u_img(5, t_metal),
 		_u_img(6, t_trace), _u_img(7, t_aux), _u_img(8, g_cur), _u_img(9, t_glass),
 		_u_buf(10, scene.records, RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER), _u_buf(11, _lamps, RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER)])
+	_rd.capture_timestamp(_ts_names[1])
 	var rl := _rd.raytracing_list_begin()
 	_rd.raytracing_list_bind_raytracing_pipeline(rl, _pipeline)
 	_rd.raytracing_list_bind_uniform_set(rl, set0, 0)
 	_rd.raytracing_list_trace_rays(rl, 0, _sbt, half.x, half.y, 1)
 	_rd.raytracing_list_end()
 	launches = half.x * half.y
+	_rd.capture_timestamp(_ts_names[2])
 
 	var gx := ceili(half.x / 8.0); var gy := ceili(half.y / 8.0)
 	_dispatch("temporal", [_u_tex(0, t_trace, _nearest), _u_buf(1, _ubo, RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER), _u_tex(2, g_cur, _nearest),
 		_u_tex(3, h_prev, _nearest), _u_tex(4, g_prev, _nearest), _u_tex(5, n_prev, _nearest), _u_tex(6, vel, _nearest),
 		_u_img(7, h_cur), _u_img(8, n_cur)], gx, gy)
+	_rd.capture_timestamp(_ts_names[3])
 	_dispatch("spatial", [_u_tex(0, h_cur, _nearest), _u_buf(1, _ubo, RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER), _u_tex(2, g_cur, _nearest),
 		_u_tex(3, t_aux, _nearest), _u_img(4, t_filt)], gx, gy)
+	_rd.capture_timestamp(_ts_names[4])
 	_dispatch("composite", [_u_tex(0, t_filt, _nearest), _u_buf(1, _ubo, RenderingDevice.UNIFORM_TYPE_UNIFORM_BUFFER), _u_tex(2, g_cur, _nearest),
-		_u_tex(3, t_aux, _nearest), _u_tex(4, depth, _nearest), _u_tex(5, normal, _nearest), _u_tex(6, spec, _nearest), _u_img(7, color),
+		_u_tex(3, t_aux, _nearest), _u_tex(4, depth, _nearest), _u_tex(5, normal, _nearest), _u_tex(6, t_metal, _nearest), _u_img(7, color),
 		_u_tex(8, ssr, _linear), _u_buf(11, _lamps, RenderingDevice.UNIFORM_TYPE_STORAGE_BUFFER)], ceili(size.x / 8.0), ceili(size.y / 8.0))
-	_rd.capture_timestamp(_ts_names[1])
+	_rd.capture_timestamp(_ts_names[5])
 	st.parity = prev
 	st.frames = int(st.frames) + 1
 	st.traced = _frame
@@ -251,6 +256,7 @@ func _state(rb: RenderSceneBuffersRD, size: Vector2i) -> Dictionary:
 			rb.create_texture(CTX, StringName(n), f16, use, RenderingDevice.TEXTURE_SAMPLES_1, half, 1, 1, true, false)
 		for n: String in ["count0", "count1"]:
 			rb.create_texture(CTX, StringName(n), RenderingDevice.DATA_FORMAT_R16_SFLOAT, use, RenderingDevice.TEXTURE_SAMPLES_1, half, 1, 1, true, false)
+		rb.create_texture(CTX, &"metal", RenderingDevice.DATA_FORMAT_R16G16_SFLOAT, use, RenderingDevice.TEXTURE_SAMPLES_1, half, 1, 1, true, false)
 		st = {"size": size, "half": half, "parity": 0, "frames": 0, "traced": -1, "prev": Projection.IDENTITY}
 		_states[id] = st
 	return st
@@ -312,9 +318,12 @@ func _u_as(b: int, as_: RID) -> RDUniform:
 ## GPU time of the pass, from the engine's timestamp queries (they come back a few frames late).
 func _read_timestamps() -> void:
 	if _frame % 8 != 0: return
-	var a := -1.0; var b := -1.0
+	var at := PackedFloat64Array(); at.resize(_ts_names.size()); at.fill(-1.0)
 	for i in _rd.get_captured_timestamps_count():
-		var n := _rd.get_captured_timestamp_name(i)
-		if n == _ts_names[0]: a = float(_rd.get_captured_timestamp_gpu_time(i))
-		elif n == _ts_names[1]: b = float(_rd.get_captured_timestamp_gpu_time(i))
-	if a >= 0.0 and b > a: ms_gpu = lerpf(ms_gpu, (b - a) / 1e6, 0.5) if ms_gpu > 0.0 else (b - a) / 1e6      # ns
+		var k := _ts_names.find(_rd.get_captured_timestamp_name(i))
+		if k >= 0: at[k] = float(_rd.get_captured_timestamp_gpu_time(i))
+	var last := at.size() - 1
+	if at[0] < 0.0 or at[last] <= at[0]: return
+	var ms := (at[last] - at[0]) / 1e6                                       # ns
+	ms_gpu = lerpf(ms_gpu, ms, 0.2) if ms_gpu > 0.0 else ms
+	for k in range(1, at.size()): split[_ts_names[k]] = snappedf((at[k] - at[k - 1]) / 1e6, 0.01)

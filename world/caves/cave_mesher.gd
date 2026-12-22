@@ -17,7 +17,8 @@ const NB := 9                                   ## blocks per edge that hold cel
 const UNIFORM := 3.0                            ## a 2 m block whose corners are all this far from a wall has no wall in it
 const KEEP := WorldGen.CAVE_CUT + 3.0           ## the seabed patch is kept this close to a void; the terrain's ragged cut lies inside it
 const LIP_R := 1.0                              ## how round the edge of a way in is
-const SINK := 0.06                              ## and sits this much under the true seabed, so the terrain wins where both exist
+const SINK := 0.05                              ## and sits this much under the true seabed, so the terrain wins where both exist
+const BAND := 1.3                               ## rock and seabed both cover the lip this far to each side; the cave shader picks the edge
 const BIG := 4.0
 const NEAR := 0.75                              ## interpolated samples closer than this to a wall are worked out exactly
 
@@ -26,11 +27,13 @@ class Out:
 	var n := PackedVector3Array()
 	var c := PackedColorArray()
 	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()                  ## walls only: x how far past the lip, on the seabed side (< 0 in the cave)
 	var idx := PackedInt32Array()
 	func arrays() -> Array:
 		if idx.is_empty(): return []
 		var a := []; a.resize(Mesh.ARRAY_MAX)
 		a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_NORMAL] = n; a[Mesh.ARRAY_COLOR] = c; a[Mesh.ARRAY_TEX_UV] = uv; a[Mesh.ARRAY_INDEX] = idx
+		if uv2.size() == v.size(): a[Mesh.ARRAY_TEX_UV2] = uv2
 		return a
 
 static func origin(key: Vector3i) -> Vector3: return Vector3(key) * SIZE
@@ -130,7 +133,7 @@ static func build(key: Vector3i) -> Dictionary:
 	var cells := S - 1
 	var vid := PackedInt32Array(); vid.resize(cells * cells * cells); vid.fill(-1)
 	var walls := Out.new(); var ground := Out.new()
-	var pos := PackedVector3Array(); var nrm := PackedVector3Array(); var is_ground := PackedByteArray(); var vvoid := PackedFloat32Array(); var owned := PackedByteArray()
+	var pos := PackedVector3Array(); var nrm := PackedVector3Array(); var is_ground := PackedByteArray(); var vvoid := PackedFloat32Array(); var edge := PackedFloat32Array(); var owned := PackedByteArray()
 	var corner := PackedFloat32Array(); corner.resize(8)
 	# the cells that need a vertex: the four round every edge the surface crosses, where this chunk owns the edge
 	var want_cell := PackedByteArray(); want_cell.resize(cells * cells * cells)
@@ -154,31 +157,25 @@ static func build(key: Vector3i) -> Dictionary:
 							if not want_cell[cc]: want_cell[cc] = 1; todo.append(cc)
 	for cc in todo:
 		var i := cc % C1 - PAD; var j := (cc / C1) % C1 - PAD; var k := cc / C2 - PAD
-		if true:
-			if true:
-				if true:
-					var s := _si(i, j, k)
-					for q in 8: corner[q] = f[s + (q & 1) + ((q >> 1) & 1) * S + (q >> 2) * S * S]
-					var acc := Vector3.ZERO; var cnt := 0
-					for e: Vector2i in EDGES:
-						var a := corner[e.x]; var b := corner[e.y]
-						if (a > 0.0) == (b > 0.0): continue
-						acc += _corner(e.x).lerp(_corner(e.y), a / (a - b)); cnt += 1
-					var lp := acc / cnt
-					var p := o + (Vector3(i, j, k) + lp) * VOX
-					var g := Vector3.ZERO                                       # the field's gradient, trilinear between the corners
-					for q in 8:
-						var w := (lp.x if q & 1 else 1.0 - lp.x) * (lp.y if (q >> 1) & 1 else 1.0 - lp.y) * (lp.z if (q >> 2) & 1 else 1.0 - lp.z)
-						g += _grad(f, s + (q & 1) + ((q >> 1) & 1) * S + (q >> 2) * S * S) * w
-					var nn := g.normalized() if g.length_squared() > 1e-10 else Vector3.UP
-					var gnd := false; var vv := 0.0
-					if surf:
-						vv = _tri(vf, s, lp)
-						gnd = p.y - _bil(hg, i, k, lp) > -vv
-						if gnd: p.y -= SINK
-					vid[(i + PAD) + (j + PAD) * cells + (k + PAD) * cells * cells] = pos.size()
-					pos.append(p); nrm.append(nn); is_ground.append(1 if gnd else 0); vvoid.append(vv)
-					owned.append(1 if i >= 0 and j >= 0 and k >= 0 else 0)
+		var s := _si(i, j, k)
+		for q in 8: corner[q] = f[s + (q & 1) + ((q >> 1) & 1) * S + (q >> 2) * S * S]
+		var acc := Vector3.ZERO; var cnt := 0
+		for e: Vector2i in EDGES:
+			var a := corner[e.x]; var b := corner[e.y]
+			if (a > 0.0) == (b > 0.0): continue
+			acc += _corner(e.x).lerp(_corner(e.y), a / (a - b)); cnt += 1
+		var lp := acc / cnt
+		var p := o + (Vector3(i, j, k) + lp) * VOX
+		var g := Vector3.ZERO                                       # the field's gradient, trilinear between the corners
+		for q in 8:
+			var w := (lp.x if q & 1 else 1.0 - lp.x) * (lp.y if (q >> 1) & 1 else 1.0 - lp.y) * (lp.z if (q >> 2) & 1 else 1.0 - lp.z)
+			g += _grad(f, s + (q & 1) + ((q >> 1) & 1) * S + (q >> 2) * S * S) * w
+		var nn := g.normalized() if g.length_squared() > 1e-10 else Vector3.UP
+		var e := -99.0; var vv := 0.0
+		if surf: vv = _tri(vf, s, lp); e = p.y - _bil(hg, i, k, lp) + vv
+		vid[(i + PAD) + (j + PAD) * cells + (k + PAD) * cells * cells] = pos.size()
+		pos.append(p); nrm.append(nn); is_ground.append(1 if e > -0.8 else 0); vvoid.append(vv); edge.append(e)
+		owned.append(1 if i >= 0 and j >= 0 and k >= 0 else 0)
 	if pos.is_empty(): out.ms = (Time.get_ticks_usec() - t0) / 1000.0; return out
 	# the quads of every edge this chunk owns, with their vertices made on first use
 	var map := PackedInt32Array(); map.resize(pos.size()); map.fill(-1)
@@ -195,22 +192,25 @@ static func build(key: Vector3i) -> Dictionary:
 						if (a > 0.0) == (b > 0.0): continue
 						var q := _quad(vid, i, j, k, ax, cells)
 						if q.x < 0 or q.y < 0 or q.z < 0 or q.w < 0: continue
-						var want := Vector3.ZERO; want[ax] = 1.0 if b > a else -1.0       # towards the water
+						var flip := (b > a) != (ax == 1)                                 # the front faces the water, whatever shape the quad is
 						for half in 2:
 							var ia := q.x; var ib := q.y if half == 0 else q.z; var ic := q.z if half == 0 else q.w
-							if (pos[ic] - pos[ia]).cross(pos[ib] - pos[ia]).dot(want) < 0.0: var t := ib; ib = ic; ic = t
+							if flip: var t := ib; ib = ic; ic = t
 							faces.append(pos[ia]); faces.append(pos[ib]); faces.append(pos[ic])
-							if is_ground[ia] and is_ground[ib] and is_ground[ic]:
-								if (vvoid[ia] + vvoid[ib] + vvoid[ic]) / 3.0 > KEEP:      # plain seabed: the terrain draws it
-									faces.resize(faces.size() - 3); continue
+							var em := (edge[ia] + edge[ib] + edge[ic]) / 3.0
+							if em > 0.0 and (vvoid[ia] + vvoid[ib] + vvoid[ic]) / 3.0 > KEEP:      # plain seabed: the terrain draws it
+								faces.resize(faces.size() - 3); continue
+							if em > -BAND:
 								for id: int in [ia, ib, ic]:
-									if gmap[id] < 0: gmap[id] = ground.v.size(); _ground_vertex(ground, pos[id], nrm[id])
+									if gmap[id] < 0: gmap[id] = ground.v.size(); _ground_vertex(ground, pos[id] - nrm[id] * SINK, nrm[id])
 									ground.idx.append(gmap[id])
-							else:
+							if em < BAND:
 								for id: int in [ia, ib, ic]:
-									if map[id] < 0: map[id] = walls.v.size(); _wall_vertex(walls, pos[id], nrm[id], f, o, _info(infos, pos[id]))
+									if map[id] < 0: map[id] = walls.v.size(); walls.uv2.append(Vector2(edge[id], 0.0)); _wall_vertex(walls, pos[id], nrm[id], f, o, _info(infos, pos[id]))
 									walls.idx.append(map[id])
 	_formations(walls, faces, pos, nrm, owned, is_ground, o)
+	var had := walls.uv2.size(); walls.uv2.resize(walls.v.size())
+	for q in range(had, walls.v.size()): walls.uv2[q] = Vector2(-99.0, 0.0)
 	out.walls = walls.arrays(); out.ground = ground.arrays(); out.faces = faces; out.verts = walls.v.size() + ground.v.size()
 	if not faces.is_empty():
 		var box := AABB(faces[0], Vector3.ZERO)
@@ -304,7 +304,7 @@ static func _wall_vertex(w: Out, p: Vector3, n: Vector3, f: PackedFloat32Array, 
 			c.r = 1.0 - floor_ * 0.45 * smoothstep(-0.2, 0.3, patch); c.g = 1.0
 			c.b = smoothstep(0.15, 0.6, heat) * floor_ * smoothstep(-0.3, 0.2, patch)                       # bacterial mats where it is warm
 		_:
-			c.r = 1.0 - floor_ * 0.7; c.g = 0.55
+			c.r = 1.0 - floor_ * 0.8 * smoothstep(-0.25, 0.25, patch); c.g = 0.55
 	w.v.append(p); w.n.append(n); w.c.append(c); w.uv.append(Vector2(sky, heat))
 
 ## What the cave says about the 2 m block round p: kind, daylight and warmth change slowly, so one look serves a block.

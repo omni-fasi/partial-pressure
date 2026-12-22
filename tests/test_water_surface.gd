@@ -121,7 +121,7 @@ func _reflector() -> void:
 	T.check(_on(geo) == 0.0, "and keeps its fallback")
 	a.queue_free(); cam.queue_free()
 	PlanarReflector.force = -1
-	Game.env = keep_env
+	Game.env = keep_env if is_instance_valid(keep_env) else null
 
 # ------------------------------------------------------------------------------------------------- meshes
 func _meshes() -> void:

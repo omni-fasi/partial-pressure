@@ -18,12 +18,28 @@ vec2 ring_grad(vec2 p) {
 		float x = (dist - front) / w;
 		if (abs(x) > 3.0) { continue; }
 		float k = 34.0 / (1.0 + 0.9 * age);
-		float amp = r.w * 0.006 * exp(-1.15 * age) / sqrt(1.0 + 5.0 * front);
+		float amp = r.w * 0.013 * exp(-1.15 * age) / sqrt(1.0 + 5.0 * front);
 		float ph = k * (dist - front);
 		float dh = amp * exp(-x * x) * (k * cos(ph) - 2.0 * x / w * sin(ph));
 		g += dh * d / max(dist, 1e-3);
 	}
 	return g;
+}
+
+// How much the crests of the rings gather light (over 0) and the troughs spread it (under 0) just below p.
+float ring_light(vec2 p) {
+	float o = 0.0;
+	for (int i = 0; i < 8; i++) {
+		vec4 r = rings[i];
+		float age = ring_now - r.z;
+		if (r.w <= 0.0 || age < 0.0 || age > 3.5) { continue; }
+		float dist = distance(p, r.xy);
+		float front = 0.04 + 0.55 * age;
+		float x = (dist - front) / (0.07 + 0.15 * age);
+		if (abs(x) > 3.0) { continue; }
+		o += min(r.w, 1.6) * exp(-0.9 * age) * exp(-x * x) * sin(34.0 / (1.0 + 0.9 * age) * (dist - front) + 1.57);
+	}
+	return clamp(o, -0.7, 1.6);
 }
 
 // Slope of the small waves: three drifting layers of noise. agit 0 still .. 1 water rushing in.

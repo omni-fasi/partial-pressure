@@ -16,8 +16,9 @@ func _ready() -> void:
 		var s = load("res://" + a.trim_prefix("res://").trim_prefix("./"))
 		if s == null or not s.can_instantiate(): fails += 1; print("BROKEN ", a); continue
 		var n: Node = s.new(); n.set("T", self); add_child(n)
-		print("== ", a)
+		print("== ", a); var t0 := Time.get_ticks_msec()
 		await n.run()
+		print("   took %.1f s" % ((Time.get_ticks_msec() - t0) / 1000.0))
 		n.queue_free()
 		await get_tree().process_frame
 	print("RESULT passed=%d failed=%d" % [passes, fails])

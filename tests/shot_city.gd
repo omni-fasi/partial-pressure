@@ -1,13 +1,13 @@
 extends Node3D
 ## Haldane at night with the sea, the ground and the sites (no creatures, no player): the town from 60 m dark, the same with
-## power, the street, inside the power house and the workshop, the gassed rooms, the greenhouse, the dock, the tube. Also
+## power, the lane between the modules, a diver's view of it, inside the power house and the workshop, the gassed rooms, the greenhouse, the dock, the tube. Also
 ## measures what the town costs to draw. SHOT_ONLY=town_dark,street,... renders only those; SHOT_DIAG=1 splits the draw calls by
-## group. PNGs go to user://shots/city/.
+## group; SHOT_SEED=7 renders another world's town. PNGs go to user://shots/city/<seed>/.
 var T
 var sys := {}
 var cam: Camera3D
 var lamp: SpotLight3D
-const OUT := "user://shots/city/%s.png"
+const OUT := "user://shots/city/%d/%s.png"
 const Plan := preload("res://world/sites/city/plan.gd")
 const Starter := preload("res://main/starter_base.gd")
 
@@ -15,7 +15,8 @@ func _frames(n: int) -> void:
 	for i in n: await get_tree().process_frame
 
 func run() -> void:
-	Game.world = self; Game.seed_ = 1337; Game.difficulty = "standard"; WorldGen.setup(1337)
+	var sd := int(OS.get_environment("SHOT_SEED")) if OS.get_environment("SHOT_SEED") != "" else 1337
+	Game.world = self; Game.seed_ = sd; Game.difficulty = "standard"; WorldGen.setup(sd)
 	Sim.reset(Vector3(0, WorldGen.height(0, 0) + 1.0, 0)); Sim.time = Defs.DAY_LENGTH * 0.72; Sim.running = false
 	cam = Camera3D.new(); cam.near = 0.04; cam.far = 700; cam.fov = 62.0; add_child(cam); cam.make_current()
 	lamp = SpotLight3D.new(); lamp.light_energy = 5.0; lamp.spot_range = 30.0; lamp.spot_angle = 34.0; lamp.spot_angle_attenuation = 0.75
@@ -35,15 +36,29 @@ func run() -> void:
 	var s: Structure = city.structure
 	var rid := get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(rid, true)
+	city.live(0.5)                                  # folds the hull together for drawing, as in the game
+	var plan: Plan = city.plan; var land: RefCounted = city.seabed()
 	var mid := s.to_world(Vector3(40.0, 2.0, 16.0))
-	var west := s.to_world(Vector3(-30.0, 0.0, 40.0))
-	var dir: Vector3 = west - mid; dir.y = 0.0; dir = dir.normalized()
-	var far: Vector3 = mid + dir * 62.0; far.y = maxf(mid.y + 12.0, WorldGen.height(far.x, far.z) + 4.0)
-	if only.is_empty() or only.has("town_dark"):
-		await _view("town_dark", far, mid, false)
-		await _cost("town from 60 m, dark", city)
-	if only.is_empty() or only.has("trapped_dark"):
-		await _view("trapped_dark", s.to_world(Vector3(1.2, 4.6, 6.6)), s.to_world(Vector3(6.0, 3.2, 3.2)), false)
+	# seen against the vent glow, or from wherever the ground lets a diver look: the side with the fewest metres of hill between
+	var dir := Vector3.ZERO; var best := INF
+	for a in 12:
+		var v := (s.xform.basis * Vector3(cos(a * TAU / 12.0), 0, sin(a * TAU / 12.0))).normalized(); var hill := 0.0
+		for q in [15.0, 35.0, 62.0, 90.0, 140.0]: hill = maxf(hill, WorldGen.height(mid.x + v.x * q, mid.z + v.z * q) - mid.y - q * 0.12)
+		if absf(v.dot(s.xform.basis.x)) > 0.8: hill += 6.0
+		if hill < best - 0.5: best = hill; dir = v
+	var far: Vector3 = mid + dir * 62.0; far.y = maxf(mid.y + 6.0, WorldGen.height(far.x, far.z) + 3.0)
+	var eye := func(x: float, z: float, up := 1.6) -> Vector3: return s.to_world(land.on(x, z, up))
+	var inn := func(id: String, p: Vector3) -> Vector3: return s.to_world(plan.origin(id) + p)
+	var dc: Vector2 = plan.dome; var ba: Rect2 = plan.basin(); var cut: float = plan.cut * 2.5; var hulk: Dictionary = plan.hulks[0] if not plan.hulks.is_empty() else {"at": Vector2(40, 16)}
+	var dark := {
+		"town_dark": [far, mid, false],
+		"eye_dark": [eye.call(cut + 13.0, 19.0), eye.call(cut - 14.0, 14.0, 1.5), true],
+		"hulk_dark": [eye.call(hulk.at.x - 8.0, hulk.at.y + 3.0), eye.call(hulk.at.x, hulk.at.y, 0.8), true],
+		"trapped_dark": [inn.call("dorm_b", Vector3(1.2, 4.55, 3.9)), inn.call("dorm_b", Vector3(8.0, 3.0, 2.0)), true],
+	}
+	for id: String in dark:
+		if only.is_empty() or only.has(id): await _view(id, dark[id][0], dark[id][1], dark[id][2])
+		if id == "town_dark" and (only.is_empty() or only.has("cost")): await _cost("town from 60 m, dark", city)
 	# power on: the well, the repairs, the cable, every breaker
 	city.set_bore(true)
 	for st: String in ["bearing", "exciter", "windings"]: city.fixed[st] = true
@@ -51,24 +66,32 @@ func run() -> void:
 	for bid: String in Plan.ORDER: city.breaker(bid).throw_switch(true)
 	for i in 400: Sim.step(Defs.SIM_DT)
 	for i in 4: city.live(0.5)
-	print("  lit buildings: %d of %d, turbine %.0f W" % [city.lit_count(), Plan.ORDER.size(), city.out_w])
+	for i in 90: await get_tree().process_frame
+	print("  lit buildings: %d of %d, turbine %.0f W, %s" % [city.lit_count(), Plan.ORDER.size(), city.out_w, plan.signature()])
+	var out_there: Vector3 = mid + dir * 150.0; out_there.y = maxf(mid.y + 22.0, WorldGen.height(out_there.x, out_there.z) + 5.0)
+	var g := (plan.gap.x + 1.0) * 2.5
 	var views := {
+		"town_far": [out_there, mid, false],
 		"town_lit": [far, mid, false],
-		"town_lit_high": [mid + dir * 70.0 + Vector3(0, 30.0, 0), mid, false],
-		"street": [s.to_world(Vector3(-2.0, 2.2, 16.5)), s.to_world(Vector3(40.0, 1.6, 15.0)), false],
-		"street_east": [s.to_world(Vector3(78.0, 3.0, 16.5)), s.to_world(Vector3(30.0, 1.2, 15.5)), false],
-		"power_inside": [s.to_world(Vector3(68.9, 2.9, 11.8)), s.to_world(Vector3(63.5, 0.9, 6.5)), true],
-		"workshop_inside": [s.to_world(Vector3(54.0, 1.8, 11.8)), s.to_world(Vector3(47.0, 0.8, 4.0)), true],
-		"base_room": [s.to_world(Vector3(20.6, 4.6, 7.0)), s.to_world(Vector3(24.0, 3.6, 3.2)), true],
-		"records_room": [s.to_world(Vector3(6.0, 4.4, 26.8)), s.to_world(Vector3(12.0, 3.4, 21.0)), false],
-		"greenhouse": [s.to_world(Vector3(45.0, 5.0, 19.5)), s.to_world(Vector3(45.0, 1.5, 36.0)), false],
-		"dock": [s.to_world(Vector3(57.0, 6.0, 30.0)), s.to_world(Vector3(69.0, 1.0, 42.0)), false],
-		"tube": [s.to_world(Vector3(26.0, 1.7, 1.25)), s.to_world(Vector3(42.0, 0.9, 1.25)), false],
+		"town_lit_high": [mid + dir * 60.0 + Vector3(0, 30.0, 0), mid, false],
+		"street": [eye.call(-3.0, 16.5, 2.2), eye.call(36.0, 15.0, 1.6), true],
+		"street_east": [eye.call(80.0, 17.0, 3.0), eye.call(40.0, 15.5, 1.2), true],
+		"eye_lit": [eye.call(cut + 13.0, 19.0), eye.call(cut - 14.0, 14.0, 1.5), true],
+		"eye_power": [eye.call(56.0, 21.5), s.to_world(plan.origin("power") + Vector3(4.0, 2.5, 8.0)), true],
+		"power_inside": [inn.call("power", Vector3(8.9, 2.9, 7.6)), inn.call("power", Vector3(2.5, 0.9, 5.0)), true],
+		"workshop_inside": [inn.call("workshop", Vector3(3.6, 1.8, 9.2)), inn.call("workshop", Vector3(6.0, 0.8, 2.0)), true],
+		"mess_inside": [inn.call("mess", Vector3(5.0, 1.75, 3.0)), inn.call("mess", Vector3(4.6, 0.6, 6.2)), true],
+		"base_room": [inn.call("dorm_a", Vector3(5.5, 4.6, 4.3)), inn.call("dorm_a", Vector3(9.0, 3.5, 0.8)), true],
+		"records_room": [inn.call("admin", Vector3(9.0, 4.4, 5.2)), inn.call("admin", Vector3(2.0, 3.2, 2.8)), true],
+		"growth": [s.to_world(land.on(plan.rect("workshop").end.x + 2.2, 13.6, 1.4)), s.to_world(plan.origin("workshop") + Vector3(9.0, 1.6, 9.0)), true],
+		"greenhouse": [eye.call(dc.x - 8.0, dc.y - 10.0, 2.6), eye.call(dc.x, dc.y, 2.0), true],
+		"dock": [s.to_world(Vector3(ba.end.x + 1.0, land.at(ba.end.x, ba.position.y) + 5.5, ba.position.y - 2.0)), s.to_world(Vector3(ba.get_center().x, land.at(ba.position.x, ba.end.y) + 1.0, ba.get_center().y)), true],
+		"tube": [s.to_world(Vector3(g - 9.0, 1.7, 1.25)), s.to_world(Vector3(g, 1.0, 1.25)), true],
 	}
 	for id: String in views:
 		if not only.is_empty() and not only.has(id): continue
 		await _view(id, views[id][0], views[id][1], views[id][2])
-		if id in ["town_lit", "street", "power_inside"]: await _cost(id, city)
+		if id in ["town_lit", "street", "eye_lit", "power_inside"] and (only.is_empty() or only.has("cost")): await _cost(id, city)
 		if OS.get_environment("SHOT_DIAG") != "" and id in ["street", "power_inside"]: await _diag(city)
 	Game.world = null
 
@@ -85,7 +108,6 @@ func _diag(city: Node3D) -> void:
 	for c: Node in city.get_children():
 		var key := c.get_class()
 		if c.name.begins_with("inside_"): key = "interiors"
-		elif c.name.begins_with("glow_"): key = "glow"
 		elif c.get("pattern") != null: key = "beacons"
 		elif c is StaticBody3D and c.get_child_count() > 0 and c.get_child(0) is MeshInstance3D and not ("site" in c): key = "kits " + String(c.name)
 		elif "site" in c: key = "props"
@@ -107,11 +129,11 @@ func _diag(city: Node3D) -> void:
 		for c: Node in kinds[key2]: if c is Node3D: (c as Node3D).visible = true
 		print("  DIAG body %-40s %3d nodes: %5.0f draw calls" % [key2, kinds[key2].size(), all - d2])
 
-func _view(id: String, at: Vector3, to: Vector3, inside: bool) -> void:
+func _view(id: String, at: Vector3, to: Vector3, lit: bool) -> void:
 	cam.global_position = at; cam.look_at(to)
-	lamp.visible = not inside
+	lamp.visible = lit
 	for i in 50: await get_tree().process_frame
-	await T.shot(OUT % id, 12)
+	await T.shot(OUT % [Game.seed_, id], 12)
 	print("  %s depth %.0f m, draws %d, prims %dk" % [id, -at.y, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME) / 1000])
 
 ## Draw calls and GPU time with the town shown and hidden.

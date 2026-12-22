@@ -144,7 +144,7 @@ No fuel: a reactor out of pellets or a fuel cell out of hydrogen.
 [b]If it goes over 850 K[/b] the core is being destroyed. Leave. A ruined core takes the room with it.
 
 A ruined core can be welded and refuelled."""}
-	o["em_bends"] = {"title": "Bends", "cat": "Emergencies", "order": 70, "links": ["bends", "saturation", "airlocks", "dev_airlock_panel"], "body": """Go back down. To the depth the suit says. Then wait.
+	o["em_bends"] = {"title": "Bends", "cat": "Emergencies", "order": 70, "links": ["bends", "dev_recompression_chamber", "saturation", "airlocks", "dev_airlock_panel"], "body": """Go back down. To the depth the suit says. Then wait.
 
 The suit says "Bubbles forming. Go down to 22 m". In a room it says "Recompress to 2.6 bar".
 

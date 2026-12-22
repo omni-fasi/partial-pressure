@@ -10,7 +10,7 @@ var st: Node                                      ## story
 var b: Node                                       ## builder
 var s: Structure                                  ## the base grid
 var bad := 0                                      ## health failures so far, so one broken step does not print a thousand lines
-const SEED := 1337
+const SEED := 1337                                 ## PP_SEED in the environment plays another world
 const LANDER: Array[Vector3i] = [Vector3i(0, 1, 0), Vector3i(1, 1, 0), Vector3i(2, 1, 0)]
 
 func run() -> void:
@@ -25,12 +25,12 @@ func lap(what: String) -> void: print("  [%5.1f s] %s" % [(Time.get_ticks_msec()
 
 func boot(load_slot := "") -> void:
 	_t0 = Time.get_ticks_msec()
-	Game.seed_ = SEED; Game.difficulty = "standard"; Game.creative = false; Game.flags = {}; Game.pending_load = {}
+	Game.seed_ = int(OS.get_environment("PP_SEED")) if OS.get_environment("PP_SEED") != "" else SEED; Game.difficulty = "standard"; Game.creative = false; Game.flags = {}; Game.known = {}; Game.pending_load = {}
 	if load_slot != "":
 		var d := Game.read_save(load_slot)
 		T.check(not d.is_empty(), "save %s reads back" % load_slot)
 		if d.is_empty(): return
-		Game.seed_ = d.seed; Game.difficulty = d.difficulty; Game.creative = d.creative; Game.flags = d.flags; Game.pending_load = d
+		Game.seed_ = d.seed; Game.difficulty = d.difficulty; Game.creative = d.creative; Game.flags = d.flags; Game.known = d.get("known", {}); Game.pending_load = d
 	g = load("res://main/game.tscn").instantiate(); add_child(g)
 	await frames(20)
 	p = Game.player; st = Game.sys("story"); b = Game.sys("builder"); s = Sim.base

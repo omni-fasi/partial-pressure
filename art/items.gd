@@ -15,6 +15,12 @@ static func mesh(item_id: String) -> ArrayMesh:
 		_meshes[item_id] = k.mesh()
 	return _meshes[item_id]
 
+static func _rov(k: MeshKit) -> void:
+	var rov := ItemModel.ROV; k.xf = Transform3D(Basis.from_scale(Vector3.ONE * 0.5), Vector3.ZERO); rov._make(k, k)
+	for s: float in [-1.0, 1.0]: k.xf = Transform3D(Basis.from_scale(Vector3.ONE * 0.5), Vector3(0.024 * s, -0.165, -0.46) * 0.5); rov._jaw(k, s)
+	k.xf = Transform3D.IDENTITY
+	for x: float in [-0.2, 0.2]: k.cyl(0.018, 0.004, Vector3(x, 0.02, -0.327) * 0.5, Mats.glow(Color("ffe2b0"), 0.6), Vector3(90, 0, 0), 16, 0.0)
+
 ## Hand tools are drawn with the long hose that runs to the diver's belt. A loose tool has none.
 class Loose extends MeshKit:
 	func tube(points: PackedVector3Array, r: float, mat: Variant, seg := 10, fillet := 0.08) -> MeshKit:
@@ -35,6 +41,7 @@ static func _own(k: MeshKit, id: String) -> bool:
 		"fins": _fins(k)
 		"suit_thermal": _suit(k)
 		"suit_hard": _hard_suit(k)
+		"rov": _rov(k)
 		_: return false
 	return true
 

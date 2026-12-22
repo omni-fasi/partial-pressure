@@ -37,9 +37,20 @@ var _rope: MeshInstance3D
 var _sling: Node3D
 var _vent_in := 0.0
 var _slipped := false
+var _rehoming := false                        ## moving to GearWorld: its state goes along, nothing to store or restore
 
-## Puts a crate on the bottom at `floor_point`. Returns it, already in the tree.
+## The crate with this id that is in the sea now, or null.
+static func live(id: String) -> HeavyCrate:
+	if id == "" or GearWorld.it == null or not GearWorld.it.is_inside_tree(): return null
+	for n in GearWorld.it.get_tree().get_nodes_in_group("liftable"):
+		if n is HeavyCrate and (n as HeavyCrate).crate_id == id and not n.is_queued_for_deletion(): return n
+	return null
+
+## Puts a crate on the bottom at `floor_point`. Returns it, already in the tree. A crate with this id that was towed away and is still
+## in the sea is returned as it is, never doubled.
 static func place(parent: Node, floor_point: Vector3, loot_: Variant = {}, id := "", title_ := "") -> HeavyCrate:
+	var there := live(id)
+	if there: return there
 	var c := HeavyCrate.new(); c.crate_id = id; c.loot = loot_
 	if title_ != "": c.title = title_
 	c.home_pos = floor_point + Vector3(0, SIZE.y * 0.5, 0)
@@ -71,28 +82,55 @@ static func bag_shell(k: MeshKit, m: Callable) -> void:
 	k.cyl(0.322, 0.03, Vector3(0, 0.40, 0), m.call("paint_orange"), Vector3.ZERO, 20, 0.0).cyl(0.06, 0.04, Vector3(0, 0.0, 0), m.call("rubber"), Vector3.ZERO, 12, 0.006)
 	k.cyl(0.022, 0.06, Vector3(0.22, 0.62, 0), m.call("brass"), Vector3(0, 0, -40), 10, 0.004)
 
+## The meshes are modelled once and shared by every crate. The pois system calls warm() while the game loads.
+static var _parts := {}
+static func warm() -> void: for id: String in ["shell", "lid", "sling", "bag", "rope"]: _mesh_of(id)
+static func _mesh_of(id: String) -> Mesh:
+	if _parts.has(id): return _parts[id]
+	var k := MeshKit.new(); var out: Mesh
+	match id:
+		"shell": shell(k, ToolShapes.world)
+		"lid": lid_shell(k, ToolShapes.world)
+		"bag": bag_shell(k, ToolShapes.world)
+		"sling":
+			for x: float in [-0.36, 0.36]: for z: float in [-0.24, 0.24]: k.tube(PackedVector3Array([Vector3(x, SIZE.y * 0.5 - 0.02, z), Vector3(0, SIZE.y * 0.5 + 0.55, 0)]), 0.012, "rubber_orange", 6, 0.0)
+			k.ring(0.04, 0.01, Vector3(0, SIZE.y * 0.5 + 0.57, 0), "steel", Vector3(90, 0, 0), 14, 6)
+		"rope":
+			var rc := CylinderMesh.new(); rc.top_radius = 0.006; rc.bottom_radius = 0.006; rc.height = 1.0; rc.radial_segments = 6; rc.rings = 1
+			rc.cap_top = false; rc.cap_bottom = false; rc.material = Mats.get_mat("rubber_orange"); out = rc
+	if out == null: out = k.mesh()
+	_parts[id] = out
+	return out
+static func _part(id: String) -> MeshInstance3D:
+	var n := MeshInstance3D.new(); n.mesh = _mesh_of(id)
+	if id == "sling": n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return n
+
 func _ready() -> void:
 	add_to_group("liftable"); collision_layer = Defs.L_DEVICE; collision_mask = FLOOR_MASK
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING; safe_margin = 0.02
 	var c := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = SIZE; c.shape = b; add_child(c)
-	var k := MeshKit.new(); shell(k, ToolShapes.world); add_child(k.node(true))
+	add_child(_part("shell"))
 	_lid = Node3D.new(); _lid.position = Vector3(0, SIZE.y * 0.5 - 0.05, -SIZE.z * 0.5 + 0.01); add_child(_lid)
-	var l := MeshKit.new(); lid_shell(l, ToolShapes.world); _lid.add_child(l.node(true))
+	_lid.add_child(_part("lid"))
 	_sling = Node3D.new(); add_child(_sling)
-	var s := MeshKit.new()
-	for x: float in [-0.36, 0.36]: for z: float in [-0.24, 0.24]: s.tube(PackedVector3Array([Vector3(x, SIZE.y * 0.5 - 0.02, z), Vector3(0, SIZE.y * 0.5 + 0.55, 0)]), 0.012, "rubber_orange", 6, 0.0)
-	s.ring(0.04, 0.01, Vector3(0, SIZE.y * 0.5 + 0.57, 0), "steel", Vector3(90, 0, 0), 14, 6); _sling.add_child(s.node(false))
+	_sling.add_child(_part("sling"))
 	_bag = Node3D.new(); _bag.position = Vector3(0, SIZE.y * 0.5 + 0.58, 0); add_child(_bag)
-	var g := MeshKit.new(); bag_shell(g, ToolShapes.world); _bag.add_child(g.node(true))
-	var rc := CylinderMesh.new(); rc.top_radius = 0.006; rc.bottom_radius = 0.006; rc.height = 1.0; rc.radial_segments = 6; rc.rings = 1; rc.cap_top = false; rc.cap_bottom = false; rc.material = Mats.get_mat("rubber_orange")
-	_rope = MeshInstance3D.new(); _rope.mesh = rc; _rope.top_level = true; _rope.visible = false; _rope.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_rope)
+	_bag.add_child(_part("bag"))
+	_rope = _part("rope"); _rope.top_level = true; _rope.visible = false; _rope.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(_rope)
 	if home_pos == Vector3.INF: home_pos = global_position
 	_show()
 
 func _enter_tree() -> void:
-	if GearWorld.it and crate_id != "" and GearWorld.it.crates.has(crate_id) and is_node_ready(): apply_state(GearWorld.it.crates[crate_id])
+	if GearWorld.it and crate_id != "" and GearWorld.it.crates.has(crate_id) and is_node_ready() and not _rehoming: apply_state(GearWorld.it.crates[crate_id])
 func _exit_tree() -> void:
-	if GearWorld.it and crate_id != "": GearWorld.it.crates[crate_id] = to_state()
+	if GearWorld.it and crate_id != "" and not _rehoming: GearWorld.it.crates[crate_id] = to_state()
+
+## A crate on a bag no longer belongs to the place that made it: it moves under GearWorld, which never streams out.
+func _rehome() -> void:
+	var gw := GearWorld.it
+	if gw == null or not gw.is_inside_tree() or get_parent() == gw: return
+	_rehoming = true; reparent(gw, true); _rehoming = false
 
 # ---- gas -------------------------------------------------------------------------------------------------------------
 ## mol of gas that makes the crate exactly weightless at height y.
@@ -127,7 +165,7 @@ func lift(by: Node) -> bool:
 	bag_mol = draw_gas(pl, need, p); state = LIFTED; _slipped = false
 	Sfx.play("valve", global_position); _bubbles(0.8)
 	if pl.suit.bottle_fraction(pl.suit.active_tank) < 0.25: _say("%s is low." % Suit.SLOT_NAMES.get(pl.suit.active_tank, "The bottle"), "warn")
-	_wake(); _show()
+	_rehome(); _wake(); _show()
 	return true
 
 ## Lets the gas out: the crate settles and the bag comes back to `by`.
@@ -196,7 +234,7 @@ func _tow(me: Vector3, flat: Vector3, dt: float) -> Vector3:
 	return flat
 
 func _far(me: Vector3) -> bool:
-	var pl := Game.player as Node3D
+	var pl: Node3D = Game.player as Node3D if is_instance_valid(Game.player) else null
 	return pl == null or not is_instance_valid(pl) or pl.global_position.distance_to(me) > WAKE_RANGE
 
 func _floor_y(me: Vector3) -> float:
@@ -318,10 +356,15 @@ func scan_info() -> Dictionary:
 func _say(text: String, kind := "info") -> void: Events.toast.emit(text, kind)
 
 # ---- saving ----------------------------------------------------------------------------------------------------------
-func to_state() -> Dictionary: return {"pos": global_position, "state": state, "bag": bag_mol}
+## A crate that has left its place carries all it needs to be put back without it.
+func to_state() -> Dictionary:
+	var d := {"pos": global_position, "state": state, "bag": bag_mol}
+	if moved() and state != GONE: d["loot"] = loot; d["home"] = home_pos; d["title"] = title; d["yaw"] = rotation.y
+	return d
 func apply_state(d: Dictionary) -> void:
 	state = int(d.get("state", REST)); bag_mol = float(d.get("bag", 0.0)); towed_by = null
 	if state == GONE: queue_free(); return
 	if d.get("pos") is Vector3: global_position = d.pos
+	if d.has("yaw"): rotation.y = float(d.yaw)
 	if is_node_ready(): _show()
 	_wake()

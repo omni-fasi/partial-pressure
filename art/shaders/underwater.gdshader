@@ -16,7 +16,6 @@ uniform float caustic = 1.0;
 uniform float shafts = 1.0;
 uniform int shaft_steps = 8;
 uniform int lamp_steps = 5;
-uniform int ao_taps = 9;                           // contact shading, 0 = off
 uniform float haze = 0.22;                         // how strongly water lights up in a lamp beam
 uniform float lens_y = 0.0;                        // water surface next to the camera
 uniform float outside_dim = 1.0;                   // removes the room's fill light from things beyond the window
@@ -210,9 +209,8 @@ void fragment() {
 
 	float dep = sea_h - wp.y;
 	bool net = caustic > 0.001 && dep > 0.4 && dep < 42.0 && !end_room && D < 60.0;
-	bool near_ao = ao_taps > 0 && D < 26.0;
 	vec3 n = vec3(0.0, 1.0, 0.0);
-	if (d > 0.0 && (net || near_ao)) {                         // normal from depth, taking the flatter neighbour so edges stay clean
+	if (d > 0.0 && net) {                         // normal from depth, taking the flatter neighbour so edges stay clean
 		vec2 px = 1.0 / VIEWPORT_SIZE;
 		float dl = texture(depth_tex, uv - vec2(px.x, 0.0)).x; float dr = texture(depth_tex, uv + vec2(px.x, 0.0)).x;
 		float du = texture(depth_tex, uv - vec2(0.0, px.y)).x; float dd = texture(depth_tex, uv + vec2(0.0, px.y)).x;
@@ -220,21 +218,6 @@ void fragment() {
 		vec3 hy = abs(du - d) < abs(dd - d) ? wp - world_at(uv - vec2(0.0, px.y), du, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX) : world_at(uv + vec2(0.0, px.y), dd, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX) - wp;
 		n = normalize(cross(hy, hx));
 		if (dot(n, rd) > 0.0) { n = -n; }
-	}
-	if (near_ao && d > 0.0) {                                  // corners and things standing on floors; cheaper than the engine's SSAO, which needs a normal prepass
-		float size = min(0.62 * PROJECTION_MATRIX[1][1] * 0.5 / D, 0.16);
-		vec2 asp = vec2(VIEWPORT_SIZE.y / VIEWPORT_SIZE.x, 1.0) * size;
-		float ph = ign(FRAGCOORD.xy) * TAU; float sum = 0.0;
-		for (int i = 0; i < ao_taps; i++) {
-			float r = (float(i) + 0.6) / float(ao_taps); float an = ph + float(i) * 2.399963;
-			vec2 q = uv + vec2(cos(an), sin(an)) * asp * r;
-			float dq = texture(depth_tex, q).x;
-			vec3 v = world_at(q, max(dq, 1e-6), INV_PROJECTION_MATRIX, INV_VIEW_MATRIX) - wp;
-			float vv = dot(v, v);
-			sum += max(dot(v, n) - 0.012 * D * 0.35 - 0.008, 0.0) / (sqrt(vv) + 0.04) * max(1.0 - vv / 0.55, 0.0);
-		}
-		float ao = clamp(1.0 - 1.25 * sum / float(ao_taps), 0.25, 1.0);
-		col *= mix(ao, 1.0, max(smoothstep(0.5, 1.6, max(col.r, col.g)), smoothstep(16.0, 26.0, D)));   // lamps and glowing dials keep their light
 	}
 	if (net && d > 0.0) {
 		float face = smoothstep(0.05, 0.75, dot(n, sun_uw));

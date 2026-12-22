@@ -8,7 +8,7 @@ const CostRow := preload("res://ui/widgets/cost_row.gd")
 const Progress := preload("res://data/items/progress.gd")
 const LINE_ITEM := {"power": "copper_wire", "data": "copper_wire", "gas": "pipe", "water": "pipe"}
 const LINE_DESC := {"power": "Joins machines into one circuit. Carries %s before it burns.", "gas": "Joins gas ports. Holds %s before it bursts.", "water": "Joins water ports.", "data": "Lets controllers read and switch machines."}
-const TABS := [["fav", "Favourites"], ["hull", "Hull"], ["power", "Power"], ["gas", "Air and gas"], ["water", "Water and heat"], ["living", "Living"], ["industry", "Making things"], ["control", "Control"], ["submarine", "Submarine"], ["lines", "Pipes and cables"], ["remove", "Take apart"]]
+const TABS := [["fav", "Favourites"], ["hull", "Hull"], ["power", "Power"], ["gas", "Air and gas"], ["water", "Water and heat"], ["living", "Living"], ["industry", "Making things"], ["control", "Control"], ["submarine", "Submarine"], ["lines", "Pipes and cables"], ["decor", "Furnishings"], ["remove", "Take apart"]]
 const MOUNTS := {"floor": "Stands on a floor", "wall": "Hangs on a wall", "ceiling": "Hangs from a ceiling", "seabed": "Stands on the seabed", "any": "Goes anywhere"}
 static var _tab := "hull"                  ## remembered between openings
 

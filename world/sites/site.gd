@@ -59,14 +59,14 @@ static func rough(x: float, z: float, h: float, r: float) -> float:
 	return worst
 ## Best flat spot near (x, z) close to `depth` metres down. Same answer every time for the same world.
 ## Level ground over `wide` metres matters more than hitting the depth exactly.
-static func seek(x: float, z: float, depth: float, span := 60.0, step := 6.0, away := 70.0, wide := 7.0) -> Vector3:
+static func seek(x: float, z: float, depth: float, span := 60.0, step := 6.0, away := 70.0, wide := 7.0, keep_off := Vector3.INF, keep_r := 0.0) -> Vector3:
 	var best := Vector3(x, WorldGen.height(x, z), z); var score := INF
 	var dz := -span * 0.5
 	while dz <= span * 0.5:
 		var dx := -span
 		while dx <= span:
 			var px := x + dx; var pz := z + dz; var h := WorldGen.height(px, pz)
-			if Vector2(px, pz).length() > away and absf(px) < 1150.0:
+			if Vector2(px, pz).length() > away and absf(px) < 1150.0 and (keep_r <= 0.0 or Vector2(px - keep_off.x, pz - keep_off.z).length() > keep_r):
 				var s := absf(-h - depth) * 0.15 + slope(px, pz) + rough(px, pz, h, wide) * 1.6 + Vector2(dx, dz).length() * 0.015
 				if s < score: score = s; best = Vector3(px, h, pz)
 			dx += step

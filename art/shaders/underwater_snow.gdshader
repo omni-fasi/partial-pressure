@@ -26,7 +26,10 @@ void vertex() {
 	light = vec3(0.0);
 	if (a > 0.0) {
 		light = down * exp(kd * min(p.y - sea_h, 0.0)) * vec3(0.55, 0.85, 0.9) * 1.5;
-		for (int i = 0; i < lamp_n; i++) { light += lamp_at(i, p) * 4.0 * lamp_fx[i].y; }
+		for (int i = 0; i < lamp_n; i++) {
+			vec3 l = lamp_at(i, p) * 4.0 * lamp_fx[i].y;
+			light += l / (1.0 + 1.8 * max(l.r, max(l.g, l.b)));          // a flake right at a lamp is a flake, not a second lamp
+		}
 		light *= exp(-ext * r) * a;
 		if (fract(ph * 91.7) > 0.972) { light += vec3(0.12, 0.75, 0.9) * glow * a * pow(max(sin(wtime * (0.5 + ph) + ph * 60.0), 0.0), 9.0) * exp(-ext * r) * 2.0; }
 	}

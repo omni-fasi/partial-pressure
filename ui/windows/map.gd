@@ -100,6 +100,7 @@ class Chart extends Control:
 	const CENTER := Vector2(0, 700)
 	static var _seed := -1
 	static var _h := PackedFloat32Array()
+	static var _halt := false
 	static var _task := -1
 	static var _rows := []                    ## PackedFloat32Array per row, filled by the workers
 	static var _lock := Mutex.new()
@@ -181,18 +182,22 @@ void fragment() {
 		sound_out(); resized.connect(redraw)
 		if Recorder.it: Recorder.it.explored_changed.connect(_on_seen)
 	func _exit_tree() -> void:
+		if _task >= 0: _halt = true; WorkerThreadPool.wait_for_group_task_completion(_task); _task = -1; _halt = false; _gather()      # a job left running would hang the game on quit
 		if Recorder.it and Recorder.it.explored_changed.is_connected(_on_seen): Recorder.it.explored_changed.disconnect(_on_seen)
 	func _on_seen() -> void: _seen_dirty = true
 
 	## Samples the seabed once per seed. The rows fill in from the north while you watch. Each worker writes only its own row.
 	static func sound_out() -> void:
-		if _seed == WorldGen._seed and _tex != null: return
+		if _seed == WorldGen._seed and _tex != null:
+			if _shown < N and _task < 0: _shown = 0; _task = WorkerThreadPool.add_group_task(_sound_row, N, -1, false, "sea chart")      # closed half way: go on
+			return
 		if _task >= 0: WorkerThreadPool.wait_for_group_task_completion(_task); _task = -1
 		WorldGen.height(0, 0); _seed = WorldGen._seed
 		_rows = []; _rows.resize(N); _h = PackedFloat32Array(); _h.resize(N * N); _shown = 0
 		_tex = ImageTexture.create_from_image(Image.create_from_data(N, N, false, Image.FORMAT_RF, _h.to_byte_array()))
 		_task = WorkerThreadPool.add_group_task(_sound_row, N, -1, false, "sea chart")
 	static func _sound_row(row: int) -> void:
+		if _halt or _rows[row] is PackedFloat32Array: return
 		var z := WorldGen.Z_MIN + (row + 0.5) * SPAN / N; var r := PackedFloat32Array(); r.resize(N)
 		for x in N: r[x] = WorldGen.height(WorldGen.X_MIN + (x + 0.5) * SPAN / N, z)
 		_lock.lock(); _rows[row] = r; _lock.unlock()
@@ -268,7 +273,7 @@ void fragment() {
 			for v in WorldGen.vents(): if Recorder.it.is_explored(v.x, v.z): _things.append({"name": "", "pos": v, "color": Color("e58a6a"), "glyph": "vent"})
 		for s: Structure in Sim.structures.values():
 			for d: Device in s.devices.values():
-				if d.def_id != "sonar_station" or not d.active or not d.has_method("contacts"): continue
+				if not d.def_id in ["sonar_station", "sonar_mast"] or not d.active or not d.has_method("contacts"): continue
 				_things.append({"name": "", "pos": d.world_pos(), "color": UITheme.OK, "glyph": "ping", "range": d.call("range_m")})
 				for c: Dictionary in d.call("contacts"):
 					if c.kind == "creature": _things.append({"name": c.name, "pos": c.pos, "color": UITheme.BAD, "glyph": "echo"})

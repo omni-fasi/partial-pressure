@@ -107,6 +107,15 @@ func _cap() -> void:
 
 func _changes() -> void:
 	var room_a: Compartment = s.cell_comp[Vector3i(0, 0, 0)]
+	# solid plates hide what is behind them, doors and holes do not
+	var solid := func() -> int: return ((probes._walls[s] as OccluderInstance3D).occluder as ArrayOccluder3D).vertices.size() / 4
+	var plates := 0
+	for q: Panel3 in s.panels.values(): if q.type == "hull": plates += 1
+	T.check(probes._walls.has(s) and solid.call() == plates, "every hull plate hides what is behind it, no door does (%d)" % plates)
+	var hole := Structure.face_key(Vector3i(0, 0, 0), Vector3i(0, 0, -1)); s.damage_panel(hole, 0.7); await _tick(1)
+	T.check(solid.call() == plates - 1, "a plate with a leak lets the eye through")
+	s.panels[hole].hp = 1.0; s.panel_changed.emit(hole); await _tick(1)
+	T.check(solid.call() == plates, "a mended one does not")
 	# a lamp in room A: under the view, so it counts; switching it captures the room again
 	var o := OmniLight3D.new(); o.light_energy = 1.5; o.omni_range = 6.0; s.body.add_child(o); o.position = Vector3(2.5, 2.2, 2.5)
 	await _tick(2)
@@ -129,6 +138,16 @@ func _changes() -> void:
 	n0 = probes.captures; o.light_energy = 0.31
 	for i in 12: await _tick(1)
 	T.check(probes.captures == n0, "a flicker of a few percent does not")
+	# room lamps: the nearest few cast shadows, or they would shine through their walls
+	var row: Array[OmniLight3D] = []
+	for i in 9:
+		var r := OmniLight3D.new(); r.omni_range = 8.5; r.light_energy = 1.0; r.set_meta(&"room_lamp", true); s.body.add_child(r); r.position = Vector3(2.5 + i, 2.2, 2.5); row.append(r)
+	await _tick(2)
+	var cast := row.filter(func(r: OmniLight3D) -> bool: return r.shadow_enabled)
+	T.check(cast.size() == probes.QUALITY["high"].lamps and cast[0] == row[0] and not row[8].shadow_enabled, "the nearest room lamps cast shadows, up to the cap (%d)" % cast.size())
+	T.check(not o.shadow_enabled, "a lamp that is not a room lamp is left alone")
+	for r in row: r.queue_free()
+	for i in 12: await _tick(1)
 	# water
 	n0 = probes.captures; box_a.at = -100.0; room_a.water = room_a.volume * 0.5
 	for i in 12: await _tick(1)
@@ -211,7 +230,8 @@ func _settings() -> void:
 	# an old file wrote medium without anybody choosing it; a new one keeps what was chosen
 	var c := ConfigFile.new(); c.set_value("video", "quality", "medium"); c.save(CFG); Settings.load()
 	T.check(Settings.value("video/quality") == "high", "an old file's medium becomes the new default")
-	c.set_value("video", "graphics", 2); c.set_value("video", "reflections", "sideways"); c.save(CFG); Settings.load()
+	T.near(float(Settings.value("video/scale")), Settings.PRESETS["high"]["video/scale"], 0.001, "and takes that preset's render scale")
+	c.set_value("video", "graphics", 3); c.set_value("video", "reflections", "sideways"); c.save(CFG); Settings.load()
 	T.check(Settings.value("video/quality") == "medium" and Settings.value("video/reflections") == "auto", "a chosen medium stays, nonsense falls back")
 	T.check(Settings.rt_reason() != "" or Settings.rt_supported(), "ray tracing is either available or says why not (%s)" % Settings.rt_reason())
 	DirAccess.remove_absolute(CFG); Settings.path = keep; Settings.load()
@@ -224,8 +244,13 @@ func _env() -> void:
 		T.check(env.quality == q and env.environment.ssr_max_steps == env.QUALITY[q].ssr, "%s sets its SSR steps" % q)
 	T.check(env.sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "ultra has four shadow splits")
 	T.check(env._pass.layers == env.CAMERA_ONLY and env.sun.layers == env.CAMERA_ONLY and env._snow.layers == env.CAMERA_ONLY, "the sea pass, the snow and the sun are camera-only")
-	env.set_ao("high"); T.check(env.environment.ssao_enabled and int(env._sea.get_shader_parameter("ao_taps")) == 0, "SSAO replaces the contact shading")
-	env.set_ao("low"); T.check(not env.environment.ssao_enabled and int(env._sea.get_shader_parameter("ao_taps")) > 0, "low is the contact shading")
+	env.set_ao("low"); T.check(env.environment.ssao_enabled, "low is a light SSAO")
+	env.set_ao("off"); T.check(not env.environment.ssao_enabled, "off is off")
+	env.set_ao("high"); T.check(env.environment.ssao_enabled, "high is on")
+	var bulb := OmniLight3D.new(); bulb.light_size = 0.12; bulb.shadow_enabled = true; add_child(bulb)
+	env.set_quality("high"); env._slow_t = 0.0; env._process(0.05); T.check(bulb.light_size == 0.0, "high does not pay for soft lamp shadows")
+	env.set_quality("ultra"); env._slow_t = 0.0; env._process(0.05); T.near(bulb.light_size, 0.12, 0.001, "ultra gives them back")
+	bulb.queue_free()
 	env.set_indirect(true); T.check(env.environment.ssil_enabled, "indirect light is SSIL")
 	env.set_volumetric("low"); T.check(int(env._sea.get_shader_parameter("shaft_steps")) == 0, "low volumetric light has no sunbeams")
 	env.set_volumetric("high"); T.check(int(env._sea.get_shader_parameter("lamp_steps")) == 8, "high has eight steps a beam")
@@ -269,7 +294,7 @@ func _env() -> void:
 	caves.set("on", false); env._slow_t = 0.0
 	for i in 60: env._process(0.1)
 	T.check(env.cave < 0.05 and env.sun.light_energy > sun_open * 0.8, "out of the cave, daylight comes back")
-	Game.world = was_world
+	Game.world = was_world if is_instance_valid(was_world) else null
 	env.queue_free(); world.queue_free()
 	await get_tree().process_frame
 

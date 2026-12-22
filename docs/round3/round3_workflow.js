@@ -8,8 +8,8 @@ export const meta = {
   ],
 }
 
-const ROOT = '/home/omni/Projects/partial-pressure'
-const SHOTS = '/home/omni/.local/share/godot/app_userdata/PARTIAL PRESSURE/shots'
+const ROOT = '.'
+const SHOTS = '~/.local/share/godot/app_userdata/PARTIAL PRESSURE/shots'
 
 const COMMON = `You are one of 13 agents building round 3 of PARTIAL PRESSURE, a Godot 4.7.2 underwater survival-engineering game ("Stationeers on the seabed") in ${ROOT} (GDScript, Forward+, Jolt). Read docs/ROUND3.md first (this round's brief: shared interfaces, ids, ownership), then docs/CONTRACT.md and docs/DESIGN.md, then docs/research/godot.md section 7 (API pitfalls). Read the existing code you build on before writing. The game already works (about 8500 passing checks): do not break it.
 

@@ -33,27 +33,29 @@ void fragment() {
 	float fres = mix(f0 + (1.0 - f0) * pow(1.0 - c, 5.0), 1.0, tir);
 	fres = max(fres, below * 0.08);
 	// the reflection: the mirrored ray walked through the depth buffer; what it meets is looked up on screen. Where it meets
-	// nothing on screen the mirror shows the dark water under it.
-	vec3 refl = vec3(0.006, 0.010, 0.012);
+	// nothing on screen the mirror takes a blurred average of the last place it saw, dimmed: lit rock stays lit, dark stays dark.
+	vec3 refl = vec3(0.0002, 0.0003, 0.00035);
 	if (fres > 0.05) {
 		vec3 r = reflect(-VIEW, nv);
-		float tt = 0.25;
+		float tt = 0.25; vec2 last = SCREEN_UV; bool met = false;
 		for (int i = 0; i < 14; i++) {
 			vec3 q = VERTEX + r * tt;
 			vec4 cp = PROJECTION_MATRIX * vec4(q, 1.0);
 			if (cp.w <= 0.0) break;
 			vec2 ruv = cp.xy / cp.w * 0.5 + 0.5;
-			if (ruv.x < 0.0 || ruv.x > 1.0 || ruv.y < 0.0 || ruv.y > 1.0) break;
+			if (ruv.x < 0.0 || ruv.x > 1.0 || ruv.y < 0.0 || ruv.y > 1.0) { last = clamp(ruv, vec2(0.0), vec2(1.0)); break; }
+			last = ruv;
 			float d = textureLod(depth_tex, ruv, 0.0).r;
 			vec4 sv = INV_PROJECTION_MATRIX * vec4(ruv * 2.0 - 1.0, d, 1.0);
 			float sz = sv.z / sv.w;
 			if (q.z < sz && q.z > sz - 0.35 * tt - 0.5) {
 				float edge = smoothstep(0.0, 0.1, ruv.x) * smoothstep(1.0, 0.9, ruv.x) * smoothstep(0.0, 0.1, ruv.y) * smoothstep(1.0, 0.9, ruv.y);
-				refl = mix(refl, textureLod(screen_tex, ruv, 1.0).rgb, edge);
+				refl += mix(textureLod(screen_tex, ruv, 5.0).rgb * 0.45, textureLod(screen_tex, ruv, 1.0).rgb, edge); met = true;
 				break;
 			}
 			tt *= 1.33;
 		}
+		if (!met) refl += textureLod(screen_tex, mix(last, SCREEN_UV, 0.35), 5.0).rgb * 0.45;
 	}
 	vec3 thru = textureLod(screen_tex, SCREEN_UV + slope * 0.06, 0.0).rgb * gas_tint;
 	vec3 col = mix(thru, refl * (below > 0.5 ? 1.1 : 0.9), fres);

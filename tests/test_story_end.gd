@@ -77,18 +77,19 @@ func _play(saved: Dictionary, how: String) -> void:
 	else: hand.interact(p, "interact")
 	await get_tree().create_timer(7.0, true).timeout
 	T.check(st.ending == how, "%s: the story ends that way (%s)" % [how, st.ending])
-	T.check(st._end != null and is_instance_valid(st._end) and get_tree().paused, "%s: the end card is up and the game waits" % how)
+	T.check(st._card != null and st._card.visible and st._card_title.text == ("Three knocks" if how == "open" else "Ring the surface"), "%s: the last page is on its card" % how)
+	T.check(not get_tree().paused and Game.state == Game.State.PLAYING, "%s: and the game goes on under it" % how)
+	T.check(not st.current.is_empty() and st.current.get("id") != "choose", "%s: there is still something to do (%s)" % [how, st.current.get("id")])
 	if how == "open":
 		T.check(kes.opened and (kes.structure.panels[kes.pot_door()] as Panel3).open, "open: the pot door stands open")
 	else:
 		T.check(kes.rang and not kes.opened, "radio: the shore is called, the pot still shut")
-	st._close_end()
-	T.check(not get_tree().paused and st._end == null, "%s: carry on closes the card" % how)
-	# the other way still works afterwards, without a second end card
+	st._card.visible = false
+	# the other way still works afterwards, without a second last page
 	if how == "open": hand.interact(p, "interact")
 	else: knock.interact(p, "interact")
 	await get_tree().create_timer(3.0, true).timeout
-	T.check(kes.rang and kes.opened and st.ending == how and st._end == null, "%s: the other ending afterwards only adds a line" % how)
+	T.check(kes.rang and kes.opened and st.ending == how and not st._card.visible, "%s: the other ending afterwards only adds a line" % how)
 	Game.pending_load = {}
 	g.queue_free()
 	await get_tree().process_frame

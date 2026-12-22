@@ -131,8 +131,7 @@ func _drop(r: Room) -> void:
 	if r.job >= 0: WorkerThreadPool.wait_for_task_completion(r.job); r.job = -1
 	if r.node: r.node.queue_free()
 	for s: Dictionary in r.slots:
-		var n: Node = s.node
-		if n and is_instance_valid(n): n.set("leaving", true)
+		if is_instance_valid(s.node): (s.node as Node).set("leaving", true)
 	rooms.erase(r.key)
 
 func _commit() -> void:
@@ -182,8 +181,8 @@ func _plan(r: Room) -> void:
 func _keep(r: Room, eye: Vector3) -> void:
 	var near := eye.distance_to(r.c.pos) < minf(float(fauna.sight) * 1.2 + 10.0, REACH)
 	for s: Dictionary in r.slots:
-		var n: Node = s.node
-		if n and is_instance_valid(n):
+		if is_instance_valid(s.node):                                                  # test it before it is typed: a freed one cannot be assigned
+			var n: Node = s.node
 			if n.get("dead") and s.back <= Sim.time: s.back = Sim.time + BACK_AFTER
 			if n.get("leaving"): s.node = null
 			continue

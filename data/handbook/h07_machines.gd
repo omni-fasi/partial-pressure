@@ -86,7 +86,7 @@ One lump every nine seconds at full power into a 12-slot hopper. What comes up d
 It must stand within 3 m of the ground. "Hopper is full" means it has stopped. Empty it before you sleep.
 
 It is loud, and creatures that hunt by sound come to it. Do not leave one running where a harker can find it."""}
-	o["dev_sonar_station"] = {"title": "Sonar station", "cat": "Machines", "order": 113, "device": "sonar_station", "links": ["sea_hunters", "dev_helm", "power_budget"], "body": """Maps the seabed around you, and whatever is moving on it. 450 W.
+	o["dev_sonar_station"] = {"title": "Sonar station", "cat": "Machines", "order": 113, "device": "sonar_station", "links": ["dev_sonar_mast", "sea_hunters", "dev_helm", "power_budget"], "body": """Maps the seabed around you, and whatever is moving on it. 450 W.
 
 Open the map with {key:map}. The list shows animals, wrecks, boats and vents, nearest first, with a bearing (0 is north) and depth.
 

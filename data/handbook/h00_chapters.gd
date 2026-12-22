@@ -58,6 +58,7 @@ The machines that make, clean, move and store gas are listed below, with their g
 [url=bends]The bends, and how to plan an ascent[/url]
 [url=saturation]Living at depth[/url]
 [url=airlocks]Airlocks[/url]
+[url=dev_recompression_chamber]The recompression chamber[/url]
 [/ul]"""}
 	o["ch_power"] = {"title": "Power: the chapter", "cat": "Power", "order": 0, "links": ["power_budget", "tides", "circuits", "dev_turbine_small", "dev_battery_small", "dev_crank"], "body": """Every watt comes from somewhere and the tide stops four times a day.
 
@@ -105,6 +106,7 @@ Exploring:
 [url=finds_wrecks]Wrecks and finds[/url]
 [url=cave_diving]Diving in caves[/url] and [url=cave_places]the caves[/url]
 [url=town_haldane]Haldane[/url], the drowned town
+[url=cave_air]Trapped air[/url]
 [url=gear_way_home]Finding your way home[/url]
 [url=prog_blueprints]Blueprints and the journal[/url]
 [/ul]"""}
@@ -123,10 +125,12 @@ Exploring:
 [url=logic_examples]Logic examples[/url]
 [url=program_words]Program words[/url], the complete list
 [/ul]"""}
-	o["ch_sea_life"] = {"title": "Sea life: the chapter", "cat": "Sea life", "order": 0, "links": ["sea_fish", "sea_hunters", "sea_schools"], "body": """What is edible, what is harmless and what is not.
+	o["ch_sea_life"] = {"title": "Sea life: the chapter", "cat": "Sea life", "order": 0, "links": ["sea_fish", "sea_hunters", "sea_schools", "sea_caves", "sea_deep_floor"], "body": """What is edible, what is harmless and what is not.
 
 [ul]
 [url=sea_fish]Fish[/url], [url=sea_schools]schools[/url], [url=sea_crabs]crabs[/url], [url=sea_jellies]jellies[/url]
+[url=sea_caves]Life in the caves[/url], [url=sea_cave_eel]the crevice eel[/url], [url=sea_warm_life]warm water life[/url]
+[url=sea_haldane_life]What lives in Haldane[/url], [url=sea_deep_floor]the deep floor[/url]
 [url=sea_sitter]Lantern sitter[/url], [url=sea_drover]drover[/url]
 [url=sea_hunters]Living with hunters[/url]: [url=sea_courser]courser[/url], [url=sea_harker]harker[/url], [url=sea_tenant]the tenant[/url]
 [/ul]"""}

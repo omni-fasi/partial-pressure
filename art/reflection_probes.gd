@@ -8,6 +8,10 @@ extends Node3D
 ## few frames). Only the rooms nearest the camera hold a live probe (the reflection atlas has a fixed number of slots): the farthest
 ## one gives its slot up first. Probes are children of the structure's view, so they ride along with submarines.
 ##
+## The same bookkeeping hands out lamp shadows: a room lamp without one shines through its walls into the next room, so the lamps
+## nearest the camera cast shadows, far enough out that no lit wall in sight is lit through another wall.
+## And it tells the renderer which hull plates are solid, so rooms and seabed behind a wall are not drawn at all.
+##
 ## For others:
 ##   set_quality(level)  set_enabled(on)  refresh(structure = null)  stats() -> {boxes, live, queued, captures, wanted}
 ##   probes_of(structure) -> Array[ReflectionProbe] (live ones)   covered(world_pos) -> bool (a live probe lights this point)
@@ -26,12 +30,14 @@ const SLOW := 0.25                         ## s between looks at what changed
 const STAGGER := 6                         ## frames between two probes started
 const MIN_GAP := 1.5                       ## s before the same probe is captured again
 const REACH := 48.0                        ## m: farther rooms never hold a probe
+const LAMP_RANGE := 5.0                    ## m: smaller lights (dials, burners) never cast
+const LAMP_SEEN := 9.0                     ## m past the edge of a lamp's light within which it may cast
 const FILL := Color(0.060, 0.056, 0.052)   ## the light in an unlit corner while a probe captures
 const QUALITY := {
-	"low": {"cap": 6, "shadows": false, "lod": 6.0},
-	"medium": {"cap": 10, "shadows": false, "lod": 4.0},
-	"high": {"cap": 14, "shadows": true, "lod": 2.0},
-	"ultra": {"cap": 14, "shadows": true, "lod": 1.0},
+	"low": {"lamps": 3, "cap": 6, "shadows": false, "lod": 6.0},
+	"medium": {"lamps": 4, "cap": 10, "shadows": false, "lod": 4.0},
+	"high": {"lamps": 6, "cap": 14, "shadows": true, "lod": 2.0},
+	"ultra": {"lamps": 6, "cap": 14, "shadows": true, "lod": 1.0},
 }
 
 class Box:
@@ -60,7 +66,10 @@ var _live: Array[Box] = []
 var _queue: Array[Box] = []
 var _lights := {}                          ## Light3D -> Structure (only lamps fixed in a structure)
 var _pending: Array[Light3D] = []          ## lamps not placed yet
+var _walls := {}                           ## Structure -> OccluderInstance3D over its solid plates
+var _walls_dirty := {}
 var _hold: Node3D                          ## probes of structures without a view
+var _casting: Array[Light3D] = []          ## lamps that cast shadows now
 var _slow_t := 0.0
 var _cool := 0
 var _clock := 0.0
@@ -131,7 +140,7 @@ func boxes_of(s: Structure) -> Array:
 # ------------------------------------------------------------------------------------------------- structures
 func _watch(s: Structure) -> void:
 	if _boxes.has(s): return
-	_boxes[s] = []; _dirty[s] = true
+	_boxes[s] = []; _dirty[s] = true; _walls_dirty[s] = true
 	var list := [[s.compartments_changed, _on_rooms.bind(s)], [s.panel_changed, _on_panel.bind(s)], [s.device_added, _on_device.bind(s)], [s.device_removed, _on_device.bind(s)]]
 	for c: Array in list: (c[0] as Signal).connect(c[1])
 	_conns[s] = list
@@ -142,12 +151,36 @@ func _unwatch(s: Structure) -> void:
 		if (c[0] as Signal).is_connected(c[1]): (c[0] as Signal).disconnect(c[1])
 	_conns.erase(s)
 	for b: Box in _boxes[s]: _forget(b)
-	_boxes.erase(s); _dirty.erase(s)
+	_boxes.erase(s); _dirty.erase(s); _walls_dirty.erase(s)
+	if _walls.has(s) and is_instance_valid(_walls[s]): (_walls[s] as Node).queue_free()
+	_walls.erase(s)
 	for l: Variant in _lights.keys():
 		if _lights[l] == s: _lights.erase(l)
 
 func _on_rooms(s: Structure) -> void: _dirty[s] = true
-func _on_panel(key: Vector4i, s: Structure) -> void: _touch(s, Structure.face_center(key))
+func _on_panel(key: Vector4i, s: Structure) -> void: _touch(s, Structure.face_center(key)); _walls_dirty[s] = true
+
+## Nothing shows through: a plain plate without a hole in it.
+static func _solid(p: Panel3) -> bool:
+	return p.seals() and not p.ruptured and p.hp >= 0.6 and not p.def.get("transparent", false) and not p.def.get("operable", false) and not p.def.get("always_open", false)
+
+func _wall_up(s: Structure) -> void:
+	var v := PackedVector3Array(); var idx := PackedInt32Array(); var h := Defs.CELL * 0.5
+	for k: Vector4i in s.panels:
+		if not _solid(s.panels[k]): continue
+		var c := Structure.face_center(k); var a := Vector3(0, h, 0) if k.w != 1 else Vector3(h, 0, 0); var b := Vector3(0, 0, h) if k.w != 2 else Vector3(h, 0, 0)
+		var n := v.size()
+		v.append_array([c - a - b, c + a - b, c + a + b, c - a + b]); idx.append_array([n, n + 1, n + 2, n, n + 2, n + 3])
+	var node: OccluderInstance3D = _walls[s] if _walls.has(s) and is_instance_valid(_walls[s]) else null
+	if v.is_empty():
+		if node: node.queue_free(); _walls.erase(s)
+		return
+	if node == null:
+		node = OccluderInstance3D.new(); node.name = "Walls"; node.occluder = ArrayOccluder3D.new(); _walls[s] = node
+		var parent := _parent_for(s)
+		if parent == _hold: node.transform = s.xform
+		parent.add_child(node)
+	(node.occluder as ArrayOccluder3D).set_arrays(v, idx)
 func _on_device(d: Device, s: Structure) -> void: _touch(s, d.xform.origin)
 ## Something changed at this structure-local point: the probes that see it are captured again.
 func _touch(s: Structure, p: Vector3) -> void:
@@ -223,6 +256,10 @@ func _resolve(l: Light3D) -> void:
 	var v := StructureView.of(l)
 	if v == null or v.structure == null or not _boxes.has(v.structure): return
 	_lights[l] = v.structure
+	var lv := l.get_parent()
+	if l is OmniLight3D and (l as OmniLight3D).omni_range >= LAMP_RANGE and lv is LampVisual and lv.shadow_range > 0.0:
+		if lv._cast: lv._set_cast(false)
+		lv.shadow_range = 0.0; l.set_meta(&"room_lamp", true)             # from here on its shadow is ours
 	if not l.visibility_changed.is_connected(_on_switch): l.visibility_changed.connect(_on_switch.bind(l))
 	_place_light(l, v.structure)
 
@@ -243,6 +280,25 @@ static func _signature(b: Box) -> float:
 	for l in b.lights:
 		if is_instance_valid(l) and l.is_visible_in_tree(): sum += l.light_energy * (l.light_color.r + l.light_color.g + l.light_color.b)
 	return sum
+
+func _lamp_shadows(eye: Vector3) -> void:
+	var cap: int = QUALITY[quality].lamps
+	var best: Array[Light3D] = []; var score := PackedFloat32Array()
+	for l: Variant in _lights:
+		if not is_instance_valid(l) or not l.has_meta(&"room_lamp") or l.light_energy < 0.05 or not l.is_visible_in_tree(): continue
+		var d: float = l.global_position.distance_to(eye)
+		if d > l.omni_range + LAMP_SEEN: continue
+		if l.shadow_enabled: d -= 1.5
+		var i := best.size()
+		while i > 0 and score[i - 1] > d: i -= 1
+		if i >= cap: continue
+		best.insert(i, l); score.insert(i, d)
+		if best.size() > cap: best.resize(cap); score.resize(cap)
+	for l: Variant in _casting:
+		if is_instance_valid(l) and not best.has(l): l.shadow_enabled = false
+	for l in best:
+		if not l.shadow_enabled: l.shadow_enabled = true                     # setting it again would draw a cached shadow map once more
+	_casting = best
 
 ## The diver's own lamp must not be painted into the rooms: it lives on a layer only the camera sees.
 func _own_lamp() -> void:
@@ -267,6 +323,13 @@ func _tick() -> void:
 	for s: Structure in _dirty.keys():
 		if _boxes.has(s): _cut(s)
 	_dirty.clear()
+	for s: Structure in _walls:                                # the view was made again (a load)
+		if not is_instance_valid(_walls[s]) or (_walls[s] as Node).get_parent() != _parent_for(s): _walls_dirty[s] = true
+	for s: Structure in _walls_dirty:
+		if not _boxes.has(s): continue
+		if _walls.has(s) and is_instance_valid(_walls[s]) and (_walls[s] as Node).get_parent() != _parent_for(s): (_walls[s] as Node).queue_free(); _walls.erase(s)
+		_wall_up(s)
+	_walls_dirty.clear()
 	var n := mini(_pending.size(), 64)
 	for i in n: _resolve(_pending[i])
 	_pending = _pending.slice(n)
@@ -283,8 +346,10 @@ func _tick() -> void:
 ## The live set: the boxes nearest the camera, as many as the atlas holds. A live box keeps its slot against a slightly nearer one.
 func _choose() -> void:
 	var cam := get_viewport().get_camera_3d()
-	if cam == null or not enabled: return
+	if cam == null: return
 	var eye := cam.global_position
+	_lamp_shadows(eye)
+	if not enabled: return
 	var cap: int = QUALITY[quality].cap
 	var best: Array[Box] = []
 	for s: Structure in _boxes:

@@ -22,10 +22,29 @@ void vertex() {
 	shore = COLOR.r;
 }
 
-// The room above, where there is no planar picture: its light, brighter overhead, and its lamp.
-vec3 room_window(vec3 p, vec3 T) {
+// The room above, where there is no planar picture (medium and low): a plain box in the hull's paint, cream over a green dado with
+// an orange line between, ribs and two pipes along the ceiling, and the room's lamp.
+vec3 room_window(vec3 p, vec3 T, vec3 o, vec3 ex, vec3 ez) {
 	vec3 rc = room_light.rgb * (0.025 + 0.42 * room_light.w);
-	vec3 c = rc * (0.3 + 0.7 * smoothstep(-0.1, 1.0, T.y));
+	vec2 lp = vec2(dot(p - o, ex), dot(p - o, ez)); vec2 ld = vec2(dot(T, ex), dot(T, ez));
+	vec2 hs = sea_below > 0.5 ? vec2(1.25) : walls.xy;
+	float high = sea_below > 0.5 ? 2.35 : max(2.35 - walls.z, 0.3);
+	vec2 ts = max((hs - sign(ld) * lp) / max(abs(ld), vec2(1e-4)), vec2(0.0));
+	float t_side = min(ts.x, ts.y); float t_top = high / max(T.y, 1e-3);
+	vec2 at = lp + ld * min(t_side, t_top); vec3 paint;
+	if (t_top < t_side) {
+		float rib = smoothstep(0.045, 0.03, abs(fract(at.x / 1.25) - 0.5) * 1.25);
+		paint = mix(vec3(0.92, 0.84, 0.68), vec3(0.34, 0.30, 0.24), rib);
+		paint = mix(paint, vec3(0.62, 0.17, 0.05), smoothstep(0.05, 0.035, abs(at.y - 0.62)));
+		paint = mix(paint, vec3(0.30, 0.31, 0.30), smoothstep(0.08, 0.06, abs(at.y - 0.38)));
+	} else {
+		float up = T.y * t_side + (2.35 - high); float along = ts.x < ts.y ? at.y : at.x;
+		paint = mix(vec3(0.22, 0.30, 0.25), vec3(0.82, 0.74, 0.58), smoothstep(0.98, 1.0, up));
+		paint = mix(paint, vec3(0.75, 0.20, 0.05), smoothstep(0.05, 0.035, abs(up - 1.0)));
+		paint *= 1.0 - 0.6 * smoothstep(0.03, 0.015, abs(fract(along / 1.25) - 0.5) * 1.25);
+		paint *= mix(0.35, 1.0, smoothstep(0.08, 0.12, up)) * mix(0.6, 1.0, smoothstep(0.0, 1.6, up));
+	}
+	vec3 c = rc * paint * 1.15;
 	vec3 dl = room_lamp.xyz - p; float dd = length(dl);
 	float a = max(dot(T, dl / max(dd, 1e-3)), 0.0);
 	c += room_light.rgb * room_lamp.w * (pow(a, 300.0) * 5.0 + pow(a, 18.0) * 0.12) / (1.0 + dd * dd * 0.1);
@@ -75,7 +94,7 @@ void fragment() {
 	vec3 window = vec3(0.0);
 	if (F < 0.999) {
 		vec3 Tu = normalize(vec3(T.x, max(T.y, 0.015), T.z));
-		window = planar_live(2) ? planar_look(wp, Tu) : room_window(wp, Tu);
+		window = planar_live(2) ? planar_look(wp, Tu) : room_window(wp, Tu, o, ex, ez);
 	}
 	vec3 col = window * (1.0 - F) + mirror * F;
 	// the edge of the window: the whole horizon of the room squeezed into a ring, brighter than either side

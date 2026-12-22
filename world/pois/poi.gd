@@ -74,6 +74,7 @@ func _prop(p: Dictionary) -> void:
 			if inv == null:
 				inv = Inventory.new(12, str(p.title))
 				Loot.fill(inv, Loot.roll(str(p.table), float(e.depth), hash("%s/%s/%d" % [id, key, int(e.seed)])))
+				if id == "survey_camp_0" and (st.loot as Dictionary).is_empty() and inv.count("data_tape") == 0: inv.add("data_tape")      # the first tape the story sends the diver for is always there
 				st.loot[key] = inv
 			l.inv = inv; add_child(l); loots[key] = l
 			_near(l)

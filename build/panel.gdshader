@@ -70,8 +70,9 @@ void fragment() {
 		float chip = smoothstep(0.605, 0.675, n2 * 0.62 + edge * 0.19 + n1 * 0.10 + foul * 0.06 - outside * (0.05 - edge * 0.05));
 		c *= 0.86 + 0.24 * n1;
 		c = mix(c, mix(bare * 0.55, rust * 0.7, outside), chip * 0.7); metal = chip * 0.4 * (1.0 - outside); rough = mix(rough, 0.5 + outside * 0.3, chip);
-		// 1970s gloss enamel: a thin hard coat over the pigment, dull and thin outside where the sea has worked on it.
-		coat = (1.0 - chip) * mix(0.85, 0.3, outside) * (0.8 + 0.2 * n2); cav = 1.0 - 0.35 * chip;
+		// 1970s gloss enamel: a thin hard coat over the pigment, dull outside, where the sea has worked on it and
+		// water against enamel reflects a tenth of what air does.
+		coat = (1.0 - chip) * mix(0.85, 0.12, outside) * (0.8 + 0.2 * n2); cav = 1.0 - 0.12 * chip;
 	} else if (k == 1) {
 		// The vertex colour is the metal's own reflectance (sRGB); the photo only adds its grain (mean 0.30 linear).
 		c *= bare * 3.1; metal = 0.9 - 0.25 * n2; rough = 0.30 + n1 * 0.26; c *= 0.86 + 0.24 * n2;

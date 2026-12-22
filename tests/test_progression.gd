@@ -60,15 +60,19 @@ func _locks() -> void:
 		var out: Dictionary = Registry.recipes[r].out
 		if out.keys().any(func(i: String) -> bool: return i in OPEN): T.check(Game.knows(r), "recipe %s for a first-hour thing is open" % r)
 	# ids other files define later get their blueprint from the table
+	var real_item: Variant = Registry.items.get("scooter_mk2"); var real_dev: Variant = Registry.devices.get("sonar_mast"); Progress._sig = -1
 	Registry.items["scooter_mk2"] = {"id": "scooter_mk2", "name": "Sea scooter mk2", "cat": "gear", "stack": 1}
 	Registry.devices["sonar_mast"] = {"id": "sonar_mast", "name": "Sonar mast", "cat": "control", "blueprint": "bp_own"}
 	Progress.ensure_locks()
 	T.check(Registry.blueprint_of("scooter_mk2") == "bp_scooter2" and not Game.knows("scooter_mk2"), "a late id gets the blueprint of the table")
 	T.check(Registry.blueprint_of("sonar_mast") == "bp_own", "a late id keeps a blueprint of its own")
-	Registry.items.erase("scooter_mk2"); Registry.devices.erase("sonar_mast"); Progress.ensure_locks()
+	Registry.items.erase("scooter_mk2"); Registry.devices.erase("sonar_mast")
+	if real_item != null: Registry.items["scooter_mk2"] = real_item
+	if real_dev != null: Registry.devices["sonar_mast"] = real_dev
+	Progress._sig = -1; Progress.ensure_locks()
 	# names, hints, lines
 	var all := Progress.all_blueprints()
-	T.check(all.size() >= 12 and all.has("bp_scooter") and all.has("bp_battery_bank") and not all.has("bp_scooter2"), "the blueprint list has what exists (%d)" % all.size())
+	T.check(all.size() >= 12 and all.has("bp_scooter") and all.has("bp_battery_bank") and all.has("bp_scooter2") == Registry.items.has("scooter_mk2"), "the blueprint list has what exists (%d)" % all.size())
 	for bp: String in all:
 		T.check(Progress.name_of(bp) != "" and Progress.hint_of(bp) != "" and not Progress.unlocks(bp).is_empty(), "%s has a name, a hint and something to unlock" % bp)
 	T.check(Progress.lock_line("scooter").begins_with("Blueprint not found: sea scooter.") and Progress.lock_line("scooter").contains("Sink"), "a lock says what opens it: " + Progress.lock_line("scooter"))
@@ -83,7 +87,7 @@ func _locks() -> void:
 func _crafting() -> void:
 	var fab: Device = o.fab
 	T.check(not fab.recipes().has("scooter") and fab.locked_recipes().has("scooter") and fab.recipes().has("pipe"), "the fabricator does not list a locked recipe")
-	var bag := Inventory.new(12); bag.add("battery_cell", 3); bag.add("mechanical_parts", 3); bag.add("titanium_plate", 1)
+	var bag := Inventory.new(12); bag.add("battery_cell", 3); bag.add("mechanical_parts", 3); bag.add("steel_plate", 3)
 	T.check(not fab.start("scooter", bag), "a locked recipe cannot start"); T.check(bag.count("battery_cell") == 3, "and takes nothing")
 	var w: UIWindow = ui.open_device(fab); await get_tree().create_timer(0.3).timeout
 	T.check(w.id == "crafter" and w._entries.has("scooter") and not w._entries.scooter.open_, "the window still shows it, greyed")

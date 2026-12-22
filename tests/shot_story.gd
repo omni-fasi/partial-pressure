@@ -1,7 +1,7 @@
 extends Node
 ## The goal as the diver sees it, on a light stage (the lander, the HUD and the windows; no 3D world, so it stays small):
 ## chapter 2 on the HUD, the journal's Goals page, and chapter 4 with the town's power half done.
-## PNGs go to user://shots/story/ as ch2_hud.png, ch2_journal.png, ch4_hud.png, ch4_journal.png.
+## PNGs go to user://shots/story/ as ch2_hud.png, ch2_journal.png, ch4_hud.png, ch4_journal.png, end_card.png.
 var T
 const OUT := "user://shots/story/%s.png"
 const UI := preload("res://tests/test_ui.gd")
@@ -71,6 +71,8 @@ func run() -> void:
 	ui.open("journal", {"tab": "goals"})
 	await T.shot(OUT % "ch4_journal", 16)
 	ui.close_all(); await frames()
+	st.ending = "open"; st._advance(); st._show_end("open")
+	await T.shot(OUT % "end_card", 24)
 	Game.player = null; Game.ui = null; Game.world = null; Game.state = Game.State.MENU; world.queue_free(); await frames(3)
 	Game.known = {}; Game.flags = {}
 	DirAccess.remove_absolute("user://test_settings_story.cfg")

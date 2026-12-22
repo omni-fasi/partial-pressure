@@ -31,6 +31,7 @@ var hint: Control
 var marks := {}                        ## id -> {pos, text, glyph, color}: anyone may add marks to the compass
 
 var _low: VBoxContainer
+var _lift: Control                              ## holds the subtitles above the instruments of a helm
 var _held_name: Label
 var _held_for := 0.0
 var _held_id := ""
@@ -68,7 +69,7 @@ func _ready() -> void:
 	_build_goal(); _build_low(); _build_strip()
 	crosshair = Crosshair.new(); add_child(crosshair)
 	prompt = Prompt.new(); add_child(prompt); prompt.anchor_left = 0.5; prompt.anchor_right = 0.5; prompt.offset_left = 38.0; prompt.offset_right = 38.0
-	_mode_label = UITheme.label("", "head", 21, UITheme.TEXT); _mode_label.add_theme_stylebox_override("normal", UITheme.plate()); _mode_label.visible = false; _mode_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; _low.add_child(_mode_label); _low.move_child(_mode_label, _low.get_child_count() - 3)
+	_mode_label = UITheme.label("", "head", 21, UITheme.TEXT); _mode_label.add_theme_stylebox_override("normal", UITheme.plate()); _mode_label.visible = false; _mode_label.size_flags_horizontal = Control.SIZE_SHRINK_CENTER; _low.add_child(_mode_label); _low.move_child(_mode_label, _low.get_child_count() - 4)
 	Events.toast.connect(func(t: String, k: String) -> void: toasts.say(t, k)); Events.item_gained.connect(func(id: String, n: int) -> void: toasts.gained(id, n))
 	Events.radio.connect(_on_radio); Events.alarm.connect(_on_alarm); Events.objective_changed.connect(_on_goal)
 	Events.game_loading.connect(func(_d: Dictionary) -> void: _alarms.clear())
@@ -94,6 +95,7 @@ func _build_low() -> void:
 	_tool_row = UITheme.hbox(18); _tool_row.mouse_filter = Control.MOUSE_FILTER_IGNORE; _tool_row.alignment = BoxContainer.ALIGNMENT_CENTER; _low.add_child(_tool_row)
 	_held_name = UITheme.label("", "head", 21); _held_name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; _outline(_held_name); _low.add_child(_held_name)
 	hotbar = Hotbar.new(); _low.add_child(hotbar)
+	_lift = Control.new(); _lift.custom_minimum_size.y = 250.0; _lift.mouse_filter = Control.MOUSE_FILTER_IGNORE; _lift.visible = false; _low.add_child(_lift)
 static func _outline(l: Label) -> void: l.add_theme_constant_override("outline_size", 7); l.add_theme_color_override("font_outline_color", Color(0.01, 0.03, 0.035, 0.75))
 
 func _build_strip() -> void:
@@ -112,6 +114,7 @@ func _layout() -> void:
 	for c: Control in [compass, warnings, life, around, crosshair, _low]: c.visible = play
 	if steering and Game.sys("subs"): compass.visible = false; hotbar.visible = false; around.visible = not Game.sys("subs").get("hud") is Node; crosshair.visible = false      # the helm has instruments of its own
 	else: hotbar.visible = true
+	_lift.visible = not hotbar.visible
 	toasts.visible = mode != Mode.HIDDEN; _strip.visible = mode == Mode.WINDOW; _goal.visible = play and _goal_sig != ""
 	if not play: prompt.visible = false
 	_mode_label.visible = play and _mode_label.text != ""

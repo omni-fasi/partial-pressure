@@ -55,7 +55,8 @@
 {"id": "ambience_shallow", "kind": "bed", "loop": true, "duration": 28, "text": "Underwater ambience in a shallow sea at 20 meters: gentle surge of waves far above, soft crackle of snapping shrimp, distant muffled boat hum, calm and peaceful"},
 {"id": "ambience_deep", "kind": "bed", "loop": true, "duration": 28, "text": "Deep ocean ambience at 300 meters: a very low rumbling drone, distant slow groans, sparse faint clicks, dark, empty and vast"},
 {"id": "ambience_trench", "kind": "bed", "loop": true, "duration": 28, "text": "Abyssal ocean trench ambience: almost silence with a very deep sub-bass drone, rare distant metallic pings, cold and eerie"},
-{"id": "ambience_room", "kind": "bed", "loop": true, "duration": 28, "text": "Room tone inside a small underwater habitat: soft air-conditioning hiss, faint distant machinery hum, the occasional tiny tick of metal, cozy and quiet"},
+{"id": "ambience_room", "kind": "bed", "loop": true, "duration": 28, "text": "Near silence inside an empty sealed steel room deep underwater, no machines running: very soft muffled pressure of the sea against thick metal walls, a faint low hollow room tone, a rare tiny tick of steel. No fans, no hum, no voices, no music"},
+  {"id": "ambience_works", "kind": "bed", "loop": true, "duration": 28, "text": "Low steady vibration of a working underwater base felt through its steel hull from other rooms: a deep soft muffled rumble of many machines far behind walls, warm, constant and even, no beeps, no voices, no music"},
 {"id": "storm", "kind": "bed", "loop": true, "duration": 24, "text": "A storm on the sea surface heard from underwater: heavy waves crashing far above, deep surging rumble, muffled and powerful"},
 
 {"id": "alarm_caution", "duration": 1.2, "text": "A 1970s industrial caution alarm, one cycle of a slow two-tone electronic beep, clear"},

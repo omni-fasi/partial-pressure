@@ -15,6 +15,8 @@ uniform float inside_ambient = 0.06;     // share of the open-water ambient that
 
 varying vec3 wpos;
 varying vec3 wnrm;
+// LIP (caves.gd turns this into a define for the chunks that hold a way in)
+// UV2.x: metres past the lip on the seabed side. The seabed lies just under the rock there; a ragged edge between them.
 varying float v_sky;
 varying float ls_cavity;
 varying float ls_f0;
@@ -62,11 +64,18 @@ void fragment() {
 	vec4 n_mid = mix(texture(tex_noise, q * 0.05 + 0.37), texture(tex_noise, qs * 0.05 + 0.71), steep);
 	vec4 n_near = mix(texture(tex_noise, q * 0.21 + 0.11), texture(tex_noise, qs * 0.19 + 0.53), steep);
 	float basalt = COLOR.g;
+	float lip = 0.0;
+#ifdef LIP
+	float past = UV2.x + (n_mid.r - 0.5) * 1.5 + (n_near.g - 0.5) * 1.1;
+	if (past > 0.0) discard;
+	lip = smoothstep(-0.9, 0.0, past);                       // sand spills over the edge
+#endif
 	float lava = step(0.9, basalt);
 
 	// silt lies where the mesh says floor, thinning out on the slopes
 	float silt = 1.0 - smoothstep(0.25, 0.75, COLOR.r + (n_mid.g - 0.5) * 0.5 + (n_near.b - 0.5) * 0.3);
 	silt *= smoothstep(0.25, 0.6, up.y);
+	silt = max(silt, lip * smoothstep(0.55, 0.85, up.y + (n_near.b - 0.5) * 0.4));
 	int rock_layer = basalt > 0.5 ? 2 : 1;
 	vec3 pw = pow(abs(up), vec3(5.0)); pw /= pw.x + pw.y + pw.z;
 	pw = max(pw - max(min(pw.x, min(pw.y, pw.z)), 0.06), 0.0); pw /= pw.x + pw.y + pw.z;
@@ -82,16 +91,21 @@ void fragment() {
 		col *= mix(1.0, 0.62 + 0.8 * band, 0.55 * steep);
 		col = mix(col, col * vec3(0.62, 0.55, 0.47), smoothstep(0.55, 0.75, n_mid.a) * 0.6);          // iron and manganese stain
 	} else {
-		col = alb * mix(vec3(3.0, 2.7, 2.45), vec3(2.2, 2.0, 1.85), lava);
+		col = alb * mix(vec3(3.0, 2.7, 2.45), vec3(2.2, 2.0, 1.85), lava) * mix(1.0, 1.7, lip);
 		col *= mix(1.0, 0.75 + 0.5 * n_near.r, 0.6);
 		col = mix(col, col * vec3(1.35, 0.85, 0.6), lava * smoothstep(0.58, 0.72, n_mid.b) * 0.7);    // oxidised red-brown crust
 	}
 	// flowstone (limestone) or bacterial mat (basalt, where it is warm)
 	float flow = COLOR.b * (1.0 - lava);
+	if (flow > 0.01) {                                                       // it runs down in tongues, thick at the top, ragged below
+		float run = texture(tex_noise, vec2(dot(wpos.xz, vec2(0.21, -0.17)) + n_mid.b * 0.06, wpos.y * 0.03)).r;
+		run = mix(n_mid.r, run, steep); // on a roof it only stains
+		flow = smoothstep(0.42, 0.78, flow * 0.75 + (run - 0.5) * 1.0 + (n_near.b - 0.5) * 0.3 + step(0.99, COLOR.b));
+	}
 	if (flow > 0.01) {
 		float rip = texture(tex_noise, vec2(wpos.y * 1.6 + n_near.g * 0.8, dot(wpos.xz, vec2(0.37, 0.29)) * 0.3)).g;
 		vec3 calc = vec3(0.90, 0.84, 0.70) * mix(0.78, 1.08, rip) * mix(0.85, 1.05, n_near.a);
-		col = mix(col, calc, smoothstep(0.1, 0.6, flow));
+		col = mix(col, calc, flow * 0.85);
 	}
 	float mat = COLOR.b * lava;
 	if (mat > 0.01) {
@@ -103,7 +117,9 @@ void fragment() {
 		vec3 sa; vec3 sn; vec2 sr;
 		layer_at(0, dpx, dpy, pw, sa, sn, sr);
 		float sl = dot(sa, vec3(0.3, 0.6, 0.1));
-		vec3 sc = sl * mix(vec3(0.62, 0.56, 0.47), vec3(0.42, 0.36, 0.31), basalt) * mix(0.8, 1.1, n_mid.r);
+		vec3 sc = sl * mix(vec3(0.62, 0.56, 0.47), vec3(0.24, 0.215, 0.195), basalt) * mix(0.8, 1.1, n_mid.r);
+		vec3 sea = mix(mix(sl * vec3(0.92, 0.90, 0.84), sl * vec3(0.52, 0.53, 0.46), smoothstep(45.0, 130.0, -wpos.y)), sl * vec3(0.44, 0.37, 0.30), smoothstep(230.0, 420.0, -wpos.y));
+		sc = mix(sc, sea, max(lip, smoothstep(0.5, 1.0, v_sky)));              // as the terrain colours its sand
 		float t = smoothstep(0.2, 0.8, silt + (sr.g - 0.6) * 0.4);
 		col = mix(col, sc, t); nw = mix(nw, normalize(mix(sn, up, 0.5)), t); ra = mix(ra, vec2(0.95, sr.g), t);
 	}

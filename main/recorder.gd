@@ -42,8 +42,8 @@ func reset() -> void: from_data({})
 func to_data() -> Dictionary:
 	return {"explored": explored.duplicate(), "markers": markers.duplicate(true), "power": power.duplicate(true), "deaths": deaths, "deepest": deepest, "built": built, "log": log.duplicate(true)}
 func from_data(d: Dictionary) -> void:
-	var e: PackedByteArray = d.get("explored", PackedByteArray())
-	if e.size() == N * N: explored = e.duplicate()
+	var e: Variant = d.get("explored")
+	if e is PackedByteArray and e.size() == N * N: explored = e.duplicate()
 	else: explored.resize(N * N); explored.fill(0)
 	markers.assign((d.get("markers", []) as Array).duplicate(true)); power = (d.get("power", {}) as Dictionary).duplicate(true)
 	deaths = d.get("deaths", 0); deepest = d.get("deepest", 0); built = d.get("built", 0); log = (d.get("log", []) as Array).duplicate(true); _said.clear(); _swept.clear(); _t = 0.0; _st = 0.0
@@ -61,7 +61,7 @@ func _look_around() -> void:
 	if p and is_instance_valid(p) and p.is_inside_tree(): reveal(p.global_position, REACH_SUB if p.get("aboard") != null else REACH)
 	for s: Structure in Sim.structures.values():
 		for d: Device in s.devices.values():
-			if d.def_id != "sonar_station" or not d.active: continue
+			if not d.def_id in ["sonar_station", "sonar_mast"] or not d.active: continue
 			var r := float(d.call("range_m")) if d.has_method("range_m") else 0.0
 			if s.kind == "base" and float(_swept.get(d.uid, 0.0)) >= r: continue
 			_swept[d.uid] = r; reveal(d.world_pos(), r)

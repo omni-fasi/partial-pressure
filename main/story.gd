@@ -12,8 +12,10 @@ extends Node
 ##   radio_up() -> bool   skip_tutorial()   ending: "" | "radio" | "open"   read_logs() -> Array of {id, title, author, date, text}   show_log(id)
 const Starter := preload("res://main/starter_base.gd")
 const Rec := preload("res://main/recorder.gd")
+const Progress := preload("res://data/items/progress.gd")
 const V := preload("res://build/structure_view.gd")
 const TICK := 0.5
+const END_CARD := 60.0                            ## s the last page stays up
 const HINT_AFTER := 210.0
 const SPEAKER := "Marigold"
 const SAFE_TOO_LONG := 150.0                      ## s a message waits for a quiet moment before it is dropped
@@ -21,6 +23,8 @@ const CHAPTERS := ["Survive", "Look around", "Deeper", "Haldane", "KESTREL"]
 ## The canyon sites whose papers tell what happened to KESTREL (the town and the caves have papers of their own).
 const TRAIL := ["container", "supply_boat", "lark", "junction", "bell", "rig", "bones", "wren", "post", "kestrel"]
 const TOWN_PLANS := ["bp_reactor", "bp_rov", "bp_composite"]
+const NEAR_PLANS := ["bp_detector", "bp_pinger"]  ## wrecks with drawings, a short swim out: marked while the tapes are being looked for
+const DEEPER_PLANS := ["bp_lift_bag", "bp_chamber"]
 const TAPE_FROM := "A data tape"                  ## what the research bench passes to Game.learn
 const POINTS := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
 
@@ -54,7 +58,7 @@ var _card_text: Label
 var _card_foot: Label
 var _card_left := 0.0
 var _card_at := Vector3.ZERO
-var _end: CanvasLayer
+var _card_leash := 4.5                            ## m the diver may move before the card goes away
 var _checklist: Node3D
 var _contact_end := 1857.0
 
@@ -92,7 +96,7 @@ func chapter_title() -> String: return CHAPTERS[clampi(chapter, 1, CHAPTERS.size
 ## Each step: id, title, text (String or Callable -> String), check (Callable -> bool); `ch` (chapter) is added here.
 ## Optional: lesson (skippable), when (Callable -> bool, skipped while false: a missing system, a choice not made),
 ## count (Callable -> [now, goal]), pos (Callable -> Vector3), hear ([system, id]: put on the map when the step comes up),
-## lifts (once done, the unfinished steps of earlier chapters are left behind, lessons excepted), hint, after (seconds before the hint).
+## drawings (blueprints whose wrecks are put on the map when the step comes up), lifts (once done, the unfinished steps of earlier chapters are left behind, lessons excepted), hint, after (seconds before the hint).
 func _table() -> Array:
 	var out: Array = []
 	var parts: Array = [_survive(), _look_around(), _deeper(), _haldane(), _kestrel()]
@@ -123,13 +127,14 @@ func _survive() -> Array:
 		{"id": "room", "lesson": true, "title": "A room of your own", "text": "Build a room against the lander: plates on every side and a door through. A closed room fills with sea water while you build it.",
 			"hint": "Hull plates seal a cell face. Replace one lander wall with a pressure door to join the rooms.", "check": func() -> bool: return not _own_rooms().is_empty()},
 		{"id": "drain", "lesson": true, "title": "Drain it", "text": "Push the water out. A room vent filling the room from a gas pipe drives it out through a hatch or pool below; a bilge pump does it without a hole.",
+			"hint": "A pump alone leaves a near vacuum: the room needs gas to take the water's place. A surface buoy on the vent's pipe gives plain air. It needs polymer: there is some in the supply boat's stores at the shelf edge, or cook kelp at a chemistry bench.",
 			"check": func() -> bool: return facts.has("drained")},
 		{"id": "breathe", "lesson": true, "title": "Make it breathable", "text": "Bring the new room's oxygen to 16 kPa or more and its carbon dioxide under 1 kPa.",
 			"check": func() -> bool: return facts.has("breathable")},
 		{"id": "pressure", "lesson": true, "title": "Choose a pressure", "text": "Left at sea pressure the hull carries nothing, but you breathe deep gas. Brought down to one atmosphere there is no narcosis and no bends, but every plate carries the whole sea. A room vent on Empty room does it, with an overboard vent on its pipe to take the gas.",
 			"check": func() -> bool: return facts.has("choice")},
 		{"id": "bends", "lesson": true, "title": "Coming up slowly", "when": func() -> bool: return facts.get("choice", "") == "one",
-			"text": "Going from the sea into one atmosphere is a decompression. Watch the ceiling on the HUD and wait it out before the inner door opens.",
+			"text": "Going from the sea into one atmosphere is a decompression. Watch the ceiling on the HUD and wait it out before the inner door opens. An airlock controller does the waiting for you.",
 			"check": func() -> bool: return facts.has("decompressed")},
 		{"id": "airlock", "lesson": true, "title": "An airlock", "when": func() -> bool: return facts.get("choice", "") == "one",
 			"text": "A small room with two doors and an airlock controller passes you between sea pressure and one atmosphere without flooding anything.",
@@ -137,6 +142,7 @@ func _survive() -> Array:
 		{"id": "electrolyser", "lesson": true, "title": "Make oxygen", "text": "An electrolyser splits water into oxygen and hydrogen. The lander has no floor to spare, so it goes in your room. Pipe the oxygen into the lander's tank and the hydrogen overboard. Hydrogen kept indoors burns.",
 			"hint": "Oxygen port to the tank pipe, hydrogen port to an overboard vent on the outside wall.", "check": func() -> bool: return facts.has("electrolysis")},
 		{"id": "lime", "lesson": true, "title": "Soda lime", "text": "Every breath and every smelt adds CO2. The scrubber uses a cartridge per 90 mol. Bake coral lime into more at a chemistry bench.",
+			"hint": "Drinking water runs out as well. A desalinator makes it from the sea.",
 			"check": func() -> bool: return facts.has("crafted_soda_lime")},
 	]
 
@@ -157,30 +163,32 @@ func _look_around() -> Array:
 			"text": "Inside a cave there is no straight up, and kicked silt hides the way back. Tie a guide reel off on the rock outside and run it in with you. Reels are made at the fabricator.",
 			"hint": "Use the reel on rock to tie off. Its option key winds the line in and pulls you home along it.", "check": func() -> bool: return facts.has("reel")},
 		{"id": "bench", "title": "A research bench", "when": func() -> bool: return Registry.devices.has("research_bench"),
-			"text": "Damaged data tapes turn up in crates, wrecks and caves. A research bench at home reads them into plans. Build one: build menu, %s." % k.call("build_menu"),
+			"text": "Damaged data tapes turn up in crates, wrecks and caves. A research bench at home reads them into plans. Build one: build menu, %s." % k.call("build_menu"), "drawings": NEAR_PLANS,
 			"check": func() -> bool: return _any_device(["research_bench"]) != null},
 		{"id": "tape", "title": "Read a tape", "when": func() -> bool: return Registry.devices.has("research_bench"),
-			"text": "Load a data tape into the bench with %s. It reads one tape in three minutes, on power." % k.call("alt_interact"),
-			"hint": "No tapes yet? Open crates and lockers in wrecks. The journal counts the tapes you carry.", "check": func() -> bool: return facts.has("tape")},
+			"drawings": NEAR_PLANS, "pos": func() -> Vector3: return Vector3.INF if _has_item("data_tape") else _near_find().get("pos", Vector3.INF),
+			"text": func() -> String: return _tape_text(k.call("alt_interact")),
+			"hint": "The journal counts the tapes you carry.", "check": func() -> bool: return facts.has("tape")},
 	]
 
 func _deeper() -> Array:
 	var sink := func() -> Vector3: return _cave_pos("sink")
 	return [
 		{"id": "trimix", "lesson": true, "title": "Deep gas", "text": "Past 50 m nitrogen makes you slow and stupid; past 60 m the oxygen in air starts to poison. Fill a bottle with a helium mix and go below 60 m on it.",
-			"hint": "The lander's bottle station fills from the room, and the room gas is a third helium.", "check": func() -> bool: return facts.has("trimix")},
+			"hint": "The lander's bottle station fills from the room, and the room gas is a third helium: enough for the Sink, not for the vents. Cave divers left leaner bottles in boxes near the caves. A bottle's card says how deep it is good for.", "check": func() -> bool: return facts.has("trimix")},
 		{"id": "deep_room", "title": "The deep room", "when": func() -> bool: return _has_cave("sink"), "pos": sink,
-			"text": "The Sink team left a rebreather in the deepest gallery, about 90 m down, with its drawings in the lid. Take deep gas, a light and a line.",
+			"text": func() -> String: return "The Sink team left a rebreather in the deepest gallery, about %d m down, with its drawings in the lid. Take deep gas, a light and a line." % _depth_of(_sink_cache()),
 			"check": func() -> bool: return _has_bp("bp_rebreather")},
-		{"id": "titanium", "lesson": true, "title": "Titanium", "text": "Ilmenite is the black sand below 120 m. Smelted, it makes hull plate good for 260 m at one atmosphere.",
+		{"id": "titanium", "lesson": true, "title": "Titanium", "text": "Ilmenite is the heavy black sand on the slope. It needs a cutter. Smelted, it makes hull plate good for 260 m at one atmosphere.",
 			"check": func() -> bool: return facts.has("crafted_titanium_plate") or _has_item("titanium_plate")},
-		{"id": "vents", "lesson": true, "title": "The vent field", "text": "Hot water and gas come out of the plain below 200 m: heat for a vent generator, helium for deep gas.",
+		{"id": "sub", "lesson": true, "title": "A boat", "text": "The vents are too deep and too cold to swim to in a plain suit, and the way up is long. Go in a boat. Put down the drydock marker, close a hull round it, and give it a helm, thrusters, ballast and a battery.",
+			"hint": "Give it a small lock with an airlock controller. It lets the pressure off as fast as your blood allows and shows the time. The higher you keep the cabin's pressure, the shorter that wait: about 2 minutes back from the vents at the lander's pressure. A cabin at the pressure you dived to needs none until you leave it.",
+			"check": func() -> bool: return facts.has("sub")},
+		{"id": "vents", "lesson": true, "title": "The vent field", "text": "Hot water and gas come out of the plain below 200 m: heat for a vent generator, helium for deep gas. Take the boat: the water there drains a plain suit in minutes.",
 			"pos": func() -> Vector3: return _nearest_vent(), "check": func() -> bool: return facts.has("vents")},
 		{"id": "tubes", "title": "The lava tubes", "when": func() -> bool: return _has_cave("tubes"), "pos": func() -> Vector3: return _cave_pos("tubes"), "hear": ["caves", "tubes"],
-			"text": func() -> String: return "A lava tube runs into the rock under the vent field, %s, %d\u00a0m down. Haldane's power house crew surveyed it in 1973 and left the heated suit drawings in a warm room off a side branch. The high chamber holds vent gas: keep the helmet on." % [_where(_cave_pos("tubes")), _depth_of(_cave_pos("tubes"))],
+			"text": func() -> String: return "A lava tube runs into the rock under the vent field, %s, %d\u00a0m down. Haldane's power house crew surveyed it in 1973 and left the heated suit drawings in a warm room off a side branch. The high chamber holds vent gas: keep the helmet on. Park at the mouth, breathe lean gas on the rebreather, and be back aboard before the cold sets in. The water by the glowing seeps is warm: recover there." % [_where(_cave_pos("tubes")), _depth_of(_cave_pos("tubes"))],
 			"check": func() -> bool: return _has_bp("bp_thermal")},
-		{"id": "sub", "lesson": true, "title": "A boat", "text": "A submarine goes where a diver cannot. Put down the drydock marker, close a hull round it, and give it a helm, thrusters, ballast and a battery.",
-			"check": func() -> bool: return facts.has("sub")},
 	]
 
 func _haldane() -> Array:
@@ -195,7 +203,7 @@ func _haldane() -> Array:
 			"check": func() -> bool: return facts.has("haldane_power") or _town_running()},
 		{"id": "plans", "title": "The town's drawings", "when": is_town, "pos": town, "count": func() -> Array: return [_town_plans(), TOWN_PLANS.size()],
 			"text": "Three plan chests: the seabed reactor in the power house, the remote vehicle in the workshop, syntactic composite in the materials lab. The lab door is held by its actuator until the lab has power.",
-			"hint": "Each building has a breaker beside its door. If a closed breaker stays dead, the street cable is cut somewhere.", "check": func() -> bool: return _town_plans() >= TOWN_PLANS.size()},
+			"hint": "Each building has a breaker beside its way in. If a closed breaker stays dead, the main cable is cut somewhere.", "check": func() -> bool: return _town_plans() >= TOWN_PLANS.size()},
 	]
 
 func _kestrel() -> Array:
@@ -204,12 +212,14 @@ func _kestrel() -> Array:
 			"count": func() -> Array: return [_trail_read(), 6], "check": func() -> bool: return _trail_read() >= 6 or _log("wren_letter") or _log("post_tape")},
 		{"id": "junction", "title": "The shore cable", "text": func() -> String: return "The power cable to KESTREL was isolated at a junction %d m down the canyon. Close the breaker." % _site_depth("junction"),
 			"pos": func() -> Vector3: return _site_pos("junction"), "check": func() -> bool: return _site_get("junction", "closed") == true},
-		{"id": "reach", "title": "KESTREL", "lifts": true, "text": func() -> String: return "The station is at the bottom of the trench, %d m down. A diver needs heliox and days of decompression. A one-atmosphere boat with a docking collar does not, but only composite hull holds a dry room that deep. Its strobe still flashes." % _site_depth("kestrel"),
+		{"id": "reach", "title": "KESTREL", "lifts": true, "text": func() -> String: return "The station is at the bottom of the trench, %d m down. A diver needs heliox and a slow way up. A one-atmosphere boat with a docking collar does not, but only composite hull holds a dry room that deep. Its strobe still flashes." % _site_depth("kestrel"),
 			"pos": func() -> Vector3: return _site_pos("kestrel"), "check": func() -> bool: return _site_get("kestrel", "reached") == true},
 		{"id": "restore", "title": "Power and air", "text": "With power, KESTREL's scrubber and oxygen feed clean the hall by themselves. The shore cable, a docked boat or anything you build will do it.",
 			"pos": func() -> Vector3: return _site_pos("kestrel"), "check": func() -> bool: return facts.has("restored")},
 		{"id": "choose", "title": "Your call", "text": "Call the shore on the handset in the radio room, or knock three times on the pot and let them out.",
 			"pos": func() -> Vector3: return _site_pos("kestrel"), "check": func() -> bool: return ending != ""},
+		{"id": "after", "title": "Still out there", "when": func() -> bool: return ending != "", "text": "The hall is safe and the sea is still there. Some drawings have not been found: the journal's Blueprints page says where people last had them.",
+			"count": func() -> Array: return _plans_known(), "check": func() -> bool: var n := _plans_known(); return int(n[0]) >= int(n[1])},
 	]
 
 func _physics_process(dt: float) -> void:
@@ -286,7 +296,7 @@ func _latch_world() -> void:
 	if not facts.has("town_lit"):
 		var town := _site("city")
 		if town and town.get("found") == true and town.has_method("lit_count") and int(town.lit_count()) > 0:
-			facts["town_lit"] = true
+			facts["town_lit"] = true; Sfx.music("town_lights", 4.0)
 			_moment("lights", "Haldane has lights again, for the first time since 1976.")
 
 ## A guide line laid at least ten metres, its free end inside a cave.
@@ -332,8 +342,10 @@ func _walk() -> Dictionary:
 	return now
 
 ## The highest chapter whose place the diver has reached (Haldane, KESTREL). Steps of earlier chapters, lessons excepted, are left behind.
+## After the ending nothing is: what was passed by on the way comes back as the goal, and there is still something to do.
 func _lift() -> int:
 	var n := 0
+	if ending != "": return n
 	for o: Dictionary in _objectives: if o.get("lifts", false) and done.has(o.id): n = maxi(n, int(o.ch))
 	return n
 
@@ -344,6 +356,7 @@ func _set_current(o: Dictionary) -> void:
 	if not o.is_empty():
 		chapter = int(o.get("ch", chapter))
 		if o.has("hear"): _put_on_map(o.hear)
+		if o.has("drawings"): _mark_wrecks(o.drawings)
 		var text: String = (o.text as Callable).call() if o.text is Callable else o.text
 		c = {"id": id, "title": o.title, "text": text, "progress": 0.0, "goal": 0.0, "chapter": chapter, "chapter_title": chapter_title()}
 		if o.has("count"): var n: Array = (o.count as Callable).call(); c.progress = float(n[0]); c.goal = float(n[1])
@@ -366,6 +379,7 @@ func _begin_chapter(n: int) -> void:
 		2:
 			_tell_sink()
 			if _has_cave("sink"): _put_on_map(["caves", "sink"])
+		3: _mark_wrecks(DEEPER_PLANS)
 		4: _moment("haldane", "Northline's old mining town is down on the plain at the foot of the slope. Shut since seventy-six. Your KESTREL people used it for spares.", true)
 
 func _on_done(id: String, o: Dictionary, in_turn: bool) -> void:
@@ -442,6 +456,8 @@ func _on_discovered(id: String) -> void:
 	if id == "knocks" and radio_up(): _say("knocks", "We have that on our hydrophone too, every evening at six. The office says it is machinery on the old KESTREL cable.", 4.0)
 	if id == "site:supply_boat": _toast_once("corrie", "Her wheelhouse is open. Papers keep under water for a long time in a sleeve.")
 	if id == "haldane_power": facts["haldane_power"] = true
+	if id == "haldane_lit": _moment("all_lit", "All of Haldane, lit. You can see it from the slope now, if you ever need the way back.")
+	if id == "haldane_base": _moment("town_base", "A dry floor at the bottom of the slope. Put a bed and a bottle station in it and the deep is a short swim.")
 	if id.begins_with("log:"):
 		_hears_from_log(id.trim_prefix("log:"))
 		if id.begins_with("log:tape_"): facts["tape"] = true                 # a fragment read off a tape at the bench
@@ -492,11 +508,23 @@ func show_log(id: String) -> void:
 	if s == null or not s.has_method("log_entry"): return
 	var e: Dictionary = s.log_entry(id)
 	if e.is_empty(): return
-	if _card == null: _make_card()
-	_card_title.text = e.get("title", ""); _card_meta.text = "%s  ·  %s" % [e.get("author", ""), e.get("date", "")]; _card_text.text = e.get("text", "")
 	var where: Node = s.site(str(e.get("site", ""))) if s.has_method("site") else null
-	_card_foot.text = "Found at %s.   %d of %d read." % [where.title, read_logs().size(), int(s.log_count())] if where else ""
-	_card_left = clampf(9.0 + str(e.get("text", "")).length() * 0.07, 12.0, 40.0)
+	var from: String = where.title if where else _place_name(str(e.get("site", "")))
+	var foot := "%s%d of %d read." % ["Found at %s.   " % from if from != "" else "", read_logs().size(), int(s.log_count())]
+	var text := str(e.get("text", ""))
+	_show_card(e.get("title", ""), "%s  ·  %s" % [e.get("author", ""), e.get("date", "")], text, foot, clampf(9.0 + text.length() * 0.07, 12.0, 40.0), 4.5)
+
+## The name of a cave or a find, "" when it is neither.
+func _place_name(id: String) -> String:
+	var c := _cave(id)
+	if not c.is_empty(): return str(c.get("title", c.get("name", "")))
+	for e: Variant in _list("pois"): if e is Dictionary and str(e.get("id", "")) == id: return str(e.get("name", ""))
+	return ""
+
+func _show_card(title: String, meta: String, text: String, foot: String, seconds: float, leash: float) -> void:
+	if _card == null: _make_card()
+	_card_title.text = title; _card_meta.text = meta; _card_text.text = text; _card_foot.text = foot
+	_card_left = seconds; _card_leash = leash
 	_card_at = (Game.player as Node3D).global_position if Game.player else Vector3.ZERO
 	_card.visible = true; _card_box.modulate.a = 1.0
 
@@ -516,7 +544,7 @@ func _make_card() -> void:
 func _tick_card(dt: float) -> void:
 	if _card == null or not _card.visible: return
 	var gone: bool = Game.ui != null and Game.ui.has_method("is_open") and Game.ui.is_open()
-	if Game.player and (Game.player as Node3D).global_position.distance_to(_card_at) > 4.5: _card_left = minf(_card_left, 0.4)
+	if Game.player and (Game.player as Node3D).global_position.distance_to(_card_at) > _card_leash: _card_left = minf(_card_left, 0.4)
 	if Game.state == Game.State.PLAYING: _card_left -= dt
 	_card_box.modulate.a = clampf(_card_left / 0.4, 0.0, 1.0)
 	if _card_left <= 0.0 or gone: _card.visible = false
@@ -526,10 +554,11 @@ func _on_ended(kind: String) -> void:
 	if ending != "":
 		_toast("The shore answers. A saturation ship will be over KESTREL in six days." if kind == "radio" else "Ruth and Dag are out of the pot.", "good")
 		return
-	ending = kind; done["choose"] = true; _advance()
+	ending = kind; done["choose"] = true; _advance(); Sfx.music("ending", 5.0)
 	await get_tree().create_timer(3.5).timeout
 	_show_end(kind)
 
+## The last page: a paper card like any log, beside the diver. The game does not stop for it.
 func _show_end(kind: String) -> void:
 	var title := "Ring the surface" if kind == "radio" else "Three knocks"
 	var body := ("The set hums, finds the shore frequency and holds it. A coast station answers on the second call. You read out the depth, the pressure in the hall and two names. There is a long gap on the line.\n\nA saturation ship can be over KESTREL in six days. Somebody at Northline will have to explain the last three months.\n\nSix days. You have the power to give them that."
@@ -538,27 +567,7 @@ func _show_end(kind: String) -> void:
 	var rec: Node = Rec.it
 	var sites := Game.sys("sites")
 	var stats := "Day %d   ·   deepest %d m   ·   %d of %d logs" % [Game.day(), int(rec.get("deepest")) if rec else 0, read_logs().size(), int(sites.log_count()) if sites and sites.has_method("log_count") else 0]
-	_end = CanvasLayer.new(); _end.layer = 30; _end.process_mode = Node.PROCESS_MODE_ALWAYS; add_child(_end)
-	var shade := ColorRect.new(); shade.color = Color(0.0, 0.02, 0.03, 0.0); shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); _end.add_child(shade)
-	var mid := CenterContainer.new(); mid.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); _end.add_child(mid)
-	var v := UITheme.vbox(18); v.custom_minimum_size.x = 720; v.modulate.a = 0.0; mid.add_child(v)
-	v.add_child(UITheme.label(title, "head", 46, UITheme.TEXT))
-	var t := UITheme.text(body, 20, UITheme.TEXT); t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART; t.custom_minimum_size.x = 720; v.add_child(t)
-	v.add_child(UITheme.label(stats, "body", 16, UITheme.DIM))
-	var gap := Control.new(); gap.custom_minimum_size.y = 8; v.add_child(gap)
-	var b := UITheme.button("Carry on", _close_end); b.custom_minimum_size = Vector2(220, 46); b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN; v.add_child(b)
-	var tw := _end.create_tween(); tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tw.tween_property(shade, "color:a", 0.9, 2.5); tw.tween_property(v, "modulate:a", 1.0, 1.5)
-	get_tree().paused = true; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; b.grab_focus()
-
-func _close_end() -> void:
-	if _end: _end.queue_free(); _end = null
-	get_tree().paused = false
-	if Game.ui and Game.ui.has_method("is_open") and not Game.ui.is_open(): Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
-	_toast("KESTREL is yours to keep running.", "info")
-
-func _exit_tree() -> void:
-	if _end and get_tree(): get_tree().paused = false
+	_show_card(title, "KESTREL, %d m" % _site_depth("kestrel"), body, stats, END_CARD, 12.0)
 
 # ---- the checklist by the pool --------------------------------------------------------------------------------------------
 func _make_checklist() -> void:
@@ -631,6 +640,8 @@ func _has_cave(id: String) -> bool: return not _cave(id).is_empty()
 func _cave_pos(id: String) -> Vector3:
 	var at: Variant = _cave(id).get("pos")
 	return at if at is Vector3 else Vector3.INF
+## Where the case with the rebreather lies: the Sink's deepest gallery.
+static func _sink_cache() -> Vector3: return (WorldGen.cave("sink").get("spots", {}) as Dictionary).get("cache", Vector3.INF)
 func _cave_found(id: String) -> bool: return facts.has("found_" + id) or bool(_cave(id).get("found", false))
 ## Puts a place named by [system, id] on the map as heard of (once per session; hear() is harmless again after a load).
 func _put_on_map(place: Array) -> void:
@@ -639,6 +650,36 @@ func _put_on_map(place: Array) -> void:
 	var s := Game.sys(str(place[0]))
 	if s == null or not s.has_method("hear"): return
 	_placed[key] = true; s.call("hear", str(place[1]))
+
+## Wrecks known to hold drawings the diver does not have yet go on the map, with one short note.
+func _mark_wrecks(plans: Array) -> void:
+	var pois := Game.sys("pois")
+	if pois == null or not pois.has_method("holding"): return
+	var n := 0
+	for bp: String in plans:
+		if _has_bp(bp): continue
+		var id := str(pois.holding(bp))
+		if id == "" or _placed.has("pois:" + id): continue
+		_put_on_map(["pois", id]); n += int(_placed.has("pois:" + id))
+	if n > 0: _toast_once("wrecks_" + str(plans[0]), "New on your map: %s with drawings aboard." % ("a wreck" if n == 1 else "%d wrecks" % n))
+## The nearest place on the map worth searching: heard of, not visited, no deeper than 100 m. {} when there is none.
+func _near_find() -> Dictionary:
+	var home := _home(); var best := {}; var far := INF
+	for e: Variant in _list("pois"):
+		if not e is Dictionary or not e.get("heard", false) or e.get("found", false) or not e.get("pos") is Vector3: continue
+		var at: Vector3 = e.pos
+		if at.y > -100.0 and home.distance_to(at) < far: far = home.distance_to(at); best = e
+	return best
+func _tape_text(key: String) -> String:
+	if _has_item("data_tape"): return "Load a data tape into the bench with %s. It reads one tape in three minutes, on power." % key
+	var e := _near_find()
+	var where := "" if e.is_empty() else " Try %s, %s, %d\u00a0m down." % [str(e.get("name", "the nearest wreck")), _where(e.pos), _depth_of(e.pos)]
+	return "Find a data tape and load it into the bench with %s. Crates and lockers in wrecks often hold one.%s" % [key, where]
+## [blueprints known, blueprints there are].
+func _plans_known() -> Array:
+	var all: Array = Progress.all_blueprints(); var n := 0
+	for bp: String in all: n += int(_has_bp(bp))
+	return [n, all.size()]
 
 ## A blueprint found (creative knows everything already).
 func _has_bp(bp: String) -> bool: return Game.creative or Game.known.has(bp)
@@ -697,7 +738,7 @@ func _has_item(id: String) -> bool:
 	var inv: Inventory = p.get("inventory") if p else null
 	return inv != null and inv.count(id) > 0
 func _nearest_vent() -> Vector3:
-	var p := Game.player as Node3D
+	var p: Node3D = Game.player as Node3D if is_instance_valid(Game.player) else null
 	var from := p.global_position if p else Vector3.ZERO
 	var best := Vector3.INF
 	for v: Vector3 in WorldGen.vents(): if best == Vector3.INF or from.distance_squared_to(v) < from.distance_squared_to(best): best = v

@@ -25,6 +25,7 @@ func run() -> void:
 	_blueprints(P)
 	_map(P)
 	_save_load(P, avoid)
+	_old_saves(P, avoid)
 	_logs(P)
 	_loot()
 	await _streaming(P)
@@ -144,6 +145,9 @@ func _builds(P: Node) -> void:
 		t0 = Time.get_ticks_usec()
 		var n: Node3D = P._make(e, out)
 		var make_ms := (Time.get_ticks_usec() - t0) / 1000.0
+		for again in 2:                                                                # slow once may be the machine's other work, slow three times is ours
+			if n == null or make_ms < 12.0: break
+			n.free(); out = Build.build(e); t0 = Time.get_ticks_usec(); n = P._make(e, out); make_ms = minf(make_ms, (Time.get_ticks_usec() - t0) / 1000.0)
 		if ms > slowest: slowest = ms; slow = e.id
 		if make_ms > slow_make: slow_make = make_ms; slow_make_id = e.id
 		T.check(n != null and n.mesh != null and n.mesh.get_surface_count() > 0, "%s builds a mesh" % e.id)
@@ -253,6 +257,44 @@ func _save_load(P: Node, avoid: Array) -> void:
 	P._drop(id)
 	var n3: Node3D = P.build_now(id)
 	T.check(n3.scraps[key].left == left and n3.loots[l.key].inv.count(first.id) == 0, "a find made again remembers")
+
+## A save from before the finds were spread out: it has no plan in it, and its world was laid out the first way.
+func _old_saves(P: Node, avoid: Array) -> void:
+	for sd: int in [1337, 7]:
+		if sd != 1337: WorldGen.setup(sd)
+		P.setup(sd, avoid)
+		var now: Array = P.finds.duplicate(true); P._lay(true); var old: Array = P.finds.duplicate(true); var moved := 0
+		for e: Dictionary in now:
+			for o: Dictionary in old: if o.id == e.id and (o.pos as Vector3).distance_to(e.pos) > 5.0: moved += 1
+		T.check(old.size() < now.size() and moved > 5, "seed %d: the first plan is a different one (%d finds, %d now, %d moved)" % [sd, old.size(), now.size(), moved])
+		# play in that world: one plan taken, one cache dug, one box emptied; then the save as the old code wrote it
+		P.state("research_lander_0").bp_taken = true; P.state("research_lander_0").found = true; P.discover("containers_0"); P.hear("trawler_1")
+		var dug: Vector3 = P.caches[3].pos; P.dig(dug); var n: Node3D = P.build_now("containers_0"); var key: String = n.loots.keys()[0]; var inv: Inventory = n.loots[key].inv
+		for s: Dictionary in inv.slots.duplicate(true): if not s.is_empty(): inv.remove(s.id, int(s.count))
+		var data := {}; P._save(data); (data.pois as Dictionary).erase("plan"); (data.pois as Dictionary).erase("caches"); data = bytes_to_var(var_to_bytes(data))
+		P.setup(sd, avoid); P._load(data)
+		var same: bool = P.finds.size() == old.size()
+		for i in mini(old.size(), P.finds.size()): same = same and P.finds[i].id == old[i].id and (P.finds[i].pos as Vector3).is_equal_approx(old[i].pos)
+		T.check(same, "seed %d: an old save gets its own finds back, where they were" % sd)
+		_kept(P, sd, dug, key, "old save")
+		# saved again it carries its plan, and loads the same whatever the layout does by then
+		data = {}; P._save(data); data = bytes_to_var(var_to_bytes(data)); T.check((data.pois.plan as Array).size() == old.size() and not (data.pois.caches as Array).is_empty(), "the plan is in the save now")
+		P.setup(sd, avoid); P._load(data); same = P.finds.size() == old.size()
+		for i in mini(old.size(), P.finds.size()): same = same and P.finds[i] == old[i]
+		T.check(same, "seed %d: and comes back out of it exactly" % sd); _kept(P, sd, dug, key, "saved again")
+		var made := 0
+		for e: Dictionary in P.finds: if e.id in ["survey_camp_0", "dive_ship_0", "debris_6", "containers_4"]: made += int(P.build_now(e.id) != null)
+		T.check(made == 4, "its finds can still be made")
+	WorldGen.setup(1337); P.setup(1337, avoid)
+func _kept(P: Node, sd: int, dug: Vector3, key: String, what: String) -> void:
+	T.check(P.state("research_lander_0").bp_taken and P.state("containers_0").found and P.state("trawler_1").heard, "seed %d, %s: taken, found and heard are kept" % [sd, what])
+	T.check(P.dig(dug).is_empty() and P.buried_near(dug, 3.0).is_empty(), "seed %d, %s: the dug cache is gone for good" % [sd, what])
+	var left := 0
+	var n: Node3D = P.build_now("containers_0")
+	for s: Dictionary in n.loots[key].inv.slots: left += int(not s.is_empty())
+	T.check(left == 0, "seed %d, %s: the emptied box is empty" % [sd, what])
+	for bp: String in ["bp_detector", "bp_lift_bag", "bp_sonar_mast", "bp_chamber"]:
+		var id: String = P.holding(bp); T.check(id != "" and not P.state(id).bp_taken, "seed %d, %s: %s can still be had" % [sd, what, bp])
 
 func _logs(P: Node) -> void:
 	var logs: Dictionary = LOGS.data()

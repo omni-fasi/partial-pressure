@@ -112,6 +112,8 @@ static func facts(s: Dictionary) -> Array:
 		var m := bottle_mix(s); var p := bottle_kpa(s)
 		out.append(["Pressure", "%s of %d" % [Fmt.bar(p), int(bottle_top(s) / 100.0)], 0 if p > bottle_top(s) * 0.15 else 1]); out.append(["Holds", Suit.mix_name(m.to_data()), 0])
 		if m.total() > 0.01 and Suit.mix_name(m.to_data()) != "Air": out.append(["Mix", Show.mix(m), 0])
+		var good := breathing_range(m)
+		if good.y > 0.0: out.append(["Breathe it", ("from %d to %d m" % [int(good.x), int(good.y)] if good.x > 0.0 else "down to %d m" % int(good.y)) + (", deeper on a rebreather" if m.fraction(Defs.Gas.HE) > 0.5 else ""), 1 if good.x > 0.0 else 0])
 	if s.id == "rebreather": out.append(["Soda lime", "%d%% left" % int(meter(s) * 100.0), 0 if meter(s) > 0.15 else 1])
 	if float(d.get("food", 0.0)) != 0.0: out.append(["Food", "%+d" % int(d.food), 0])
 	if float(d.get("water", 0.0)) != 0.0: out.append(["Water", "%+d" % int(d.water), 0 if d.water > 0.0 else 1])
@@ -120,6 +122,12 @@ static func facts(s: Dictionary) -> Array:
 	if d.has("power"): out.append(["Cutting power", "%.1f" % float(d.power), 0])
 	if int(d.get("stack", 1)) > 1: out.append(["Stack", "%d of %d" % [int(s.count), int(d.stack)], 0])
 	return out
+## Depths where the oxygen of a mix neither starves nor poisons: x to y in metres, 16 to 140 kPa. y is 0 when there is no such depth.
+static func breathing_range(m: GasMix) -> Vector2:
+	var o2 := m.fraction(Defs.Gas.O2)
+	if o2 <= 0.0: return Vector2.ZERO
+	var per := Ocean.pressure(-1.0) - Ocean.pressure(0.0)
+	return Vector2(ceilf(maxf(0.0, (16.0 / o2 - Defs.ATM) / per)), floorf(maxf(0.0, (140.0 / o2 - Defs.ATM) / per)))
 ## Verb for using it straight from a slot, "" if it cannot be used like that.
 static func verb(s: Dictionary) -> String:
 	if s.is_empty(): return ""

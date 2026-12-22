@@ -12,7 +12,7 @@ const PRIORITY := -100
 const RADIUS := 0.28
 const STAND_H := 1.72
 const SMALL_H := 1.0                     ## crouched, on ladders and ledges
-const LAMP_ENERGY := 5.0
+const LAMP_ENERGY := 13.0
 const SWIM_H := 0.66                     ## stretched out flat: fits under a base that stands a metre off the seabed
 const EYE_STAND := 1.58
 const EYE_CROUCH := 0.84
@@ -130,9 +130,9 @@ func _ready() -> void:
 	camera = Camera3D.new(); camera.name = "Camera"; camera.near = 0.04; camera.far = 900.0; camera.fov = base_fov; head.add_child(camera)
 	camera.make_current()
 	lamp = SpotLight3D.new(); lamp.name = "Lamp"; lamp.position = Vector3(0.07, 0.17, -0.05)
-	lamp.spot_range = 40.0; lamp.spot_angle = 33.0; lamp.spot_angle_attenuation = 0.75; lamp.spot_attenuation = 0.85; lamp.light_energy = LAMP_ENERGY
-	lamp.light_color = Color(1.0, 0.95, 0.86); lamp.light_volumetric_fog_energy = 1.4; lamp.shadow_enabled = true; lamp.shadow_bias = 0.06
-	lamp.light_cull_mask = 0xFFFFF & ~Hands.LAYER; lamp.visible = false
+	lamp.spot_range = 40.0; lamp.spot_angle = 50.0; lamp.spot_angle_attenuation = 5.0; lamp.spot_attenuation = 0.85; lamp.light_energy = LAMP_ENERGY
+	lamp.light_color = Color(1.0, 0.95, 0.86); lamp.light_volumetric_fog_energy = 0.6; lamp.shadow_enabled = true; lamp.shadow_bias = 0.06
+	lamp.light_cull_mask = 0xFFFFF & ~Hands.LAYER; lamp.visible = false; lamp.light_projector = _beam()
 	camera.add_child(lamp)
 	hands = Hands.new(); hands.player = self; hands.name = "Hands"; camera.add_child(hands)
 	interactor = Interactor.new(); interactor.player = self; interactor.name = "Interactor"; add_child(interactor)
@@ -244,6 +244,12 @@ func _physics_process(dt: float) -> void:
 func _up() -> Vector3: return (get_parent() as Node3D).global_basis.y.normalized() if aboard else Vector3.UP
 func _frame() -> Basis: return (get_parent() as Node3D).global_basis.orthonormalized()
 func eye_pos() -> Vector3: return global_position + up_direction * _eye
+## Where the diver sees from, for whatever streams the world: the eye, or the camera of a vehicle flown from a console.
+func viewpoint() -> Vector3:
+	if mode == Mode.HELM and controlling and is_instance_valid(controlling) and controlling.has_method("rov"):
+		var r: Variant = controlling.call("rov")
+		if r is Node3D and is_instance_valid(r) and (r as Node3D).is_inside_tree(): return (r as Node3D).global_position
+	return global_position
 func look_dir() -> Vector3: return -(global_basis.orthonormalized() * Basis(Vector3.RIGHT, _pitch)).z
 func _flat_look() -> Vector3: return -global_basis.z.normalized()
 func height() -> float: return _h
@@ -266,11 +272,18 @@ func _measure_water() -> void:
 			_depth = clampf(surface_y - y, 0.0, _eye)
 	submersion = clampf(_depth / height(), 0.0, 1.0)
 
-## Terrain is a one-sided sheet and its collision loads around the player: never end up beneath it.
+var _cave_ok := Vector3.INF              ## the last place in a cave where the body was in open water
+## Terrain is a one-sided sheet and its collision loads around the player: never end up beneath it, unless a cave is there.
 func _stay_above_ground() -> void:
 	if medium.structure or mode == Mode.HELM or mode == Mode.LEDGE: return
 	var ground := WorldGen.height(global_position.x, global_position.z)
-	if global_position.y < ground - 0.7: global_position.y = ground + 0.15; velocity.y = maxf(velocity.y, 0.0); _prev_pos = position
+	if global_position.y >= ground - 0.7: _cave_ok = Vector3.INF; return
+	var caves := Game.sys("caves")
+	if caves and caves.has_method("holds"):
+		if caves.holds(global_position): _cave_ok = global_position; return
+		if _cave_ok != Vector3.INF and global_position.distance_to(_cave_ok) < 3.0:      # pushed into the cave wall: back into the water, not up through the roof
+			global_position = _cave_ok; velocity = Vector3.ZERO; _prev_pos = position; return
+	global_position.y = ground + 0.15; velocity.y = maxf(velocity.y, 0.0); _prev_pos = position
 
 # ---- walking (also the seabed in a hard suit)
 func _tick_walk(dt: float) -> void:
@@ -425,6 +438,9 @@ func _find_current() -> void:
 	_target_current = Vector3.ZERO
 	if medium.comp or global_position.y > -0.2: return
 	var p := global_position
+	if p.y < WorldGen.height(p.x, p.z) - 0.5:                # in a cave: its own water, not the sea's
+		var caves := Game.sys("caves")
+		if caves and caves.has_method("current_at"): _target_current = caves.current_at(p); return
 	var c := Ocean.current(p, Sim.time) * 0.55
 	c *= clampf(0.35 + (p.y - WorldGen.height(p.x, p.z)) * 0.16, 0.35, 1.0)
 	for s: Structure in Sim.structures.values():
@@ -855,7 +871,19 @@ func equip_slot(i: int) -> bool:
 ## A dive light made for thirty metres of dark water burns a close white wall out: turn it down near things.
 func _dim_lamp(dt: float) -> void:
 	var d := interactor.distance if interactor.distance < INF else 99.0
-	lamp.light_energy = lerpf(lamp.light_energy, lerpf(1.3, LAMP_ENERGY, smoothstep(0.8, 6.0, d)), 1.0 - exp(-5.0 * dt))
+	lamp.light_energy = lerpf(lamp.light_energy, lerpf(1.6, LAMP_ENERGY, smoothstep(0.8, 8.0, d)), 1.0 - exp(-5.0 * dt))
+
+## What the reflector throws: a hot middle and a wide weak spill that ends in nothing, never in a hard circle on the rock.
+static var _beam_tex: ImageTexture
+static func _beam() -> ImageTexture:
+	if _beam_tex: return _beam_tex
+	var img := Image.create_empty(256, 256, false, Image.FORMAT_RGB8)
+	for y in 256: for x in 256:
+		var r := Vector2(x - 127.5, y - 127.5).length() / 127.5
+		var v := (0.50 * exp(-r * r * 8.0) + 0.50 * exp(-r * r * 2.0)) * smoothstep(0.98, 0.40, r) * (1.0 + 0.05 * sin(r * 40.0) * exp(-r * 4.0))
+		img.set_pixel(x, y, Color(v, v, v).linear_to_srgb())
+	img.generate_mipmaps(); _beam_tex = ImageTexture.create_from_image(img)
+	return _beam_tex
 
 func set_lamp(on: bool) -> void:
 	lamp_on = on; lamp.visible = on; hands.set_fill(on); Sfx.play("relay", eye_pos())

@@ -9,7 +9,7 @@ static func data() -> Dictionary:
 		"coral_lime": {"name": "Coral lime", "cat": "raw", "stack": 40, "color": "efe7dc", "desc": "Dead coral, nearly pure calcium carbonate. Bakes into soda lime."},
 		"kelp_fiber": {"name": "Kelp fibre", "cat": "raw", "stack": 60, "color": "7d8f3a", "desc": "Tough fronds. Polymer feedstock, and edible if you must."},
 		"salvage": {"name": "Salvage", "cat": "raw", "stack": 30, "color": "8c8f94", "desc": "Twisted hull and dead machinery from the wrecks. Melts back into parts."},
-		"ore_titanium": {"name": "Ilmenite", "cat": "raw", "stack": 40, "color": "5c6470", "desc": "Heavy black sand below 120 m. The road to deeper hulls."},
+		"ore_titanium": {"name": "Ilmenite", "cat": "raw", "stack": 40, "color": "5c6470", "desc": "Heavy black sand from the slope and deeper. The road to deeper hulls."},
 		"lithium_clay": {"name": "Lithium clay", "cat": "raw", "stack": 40, "color": "c9a0c6", "desc": "Pale clay from cold seeps. Batteries."},
 		"sulfide_chunk": {"name": "Vent sulfide", "cat": "raw", "stack": 40, "color": "c8a62e", "desc": "Brassy chimney fragments. Copper, zinc and sulfur."},
 		"nodule": {"name": "Manganese nodule", "cat": "raw", "stack": 40, "color": "3f3a38", "desc": "Black potatoes from the deep plain: manganese, nickel, cobalt."},

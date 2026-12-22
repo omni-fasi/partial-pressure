@@ -109,7 +109,8 @@ static func veil(text: String, act: Callable) -> void:
 	v.add_child(pad(18)); var tip := UITheme.text(TIPS.pick_random(), 18, UITheme.TEXT.darkened(0.2)); tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; v.add_child(tip)
 	Game.add_child(layer)
 	var tree := Game.get_tree(); var seen := {"up": false}
-	var put := func(p: float, what: String) -> void: bar.value = maxf(bar.value, p); step.text = what
+	var cold := first_start()
+	var put := func(p: float, what: String) -> void: bar.value = maxf(bar.value, p); step.text = "First dive on this computer. Preparing the graphics can take two minutes" if cold else what
 	var up := func(_is_new: bool) -> void: seen.up = true
 	Events.game_started.connect(up, CONNECT_ONE_SHOT)
 	put.call(0.04, "Building the world")
@@ -134,6 +135,15 @@ static func veil(text: String, act: Callable) -> void:
 	var tw := layer.create_tween(); tw.tween_property(black, "modulate:a", 0.0, 0.7)
 	await tw.finished
 	layer.queue_free()
+
+## Has this computer never drawn the game world? Then the graphics driver still has to translate every shader, once, and the bar stands
+## still meanwhile. The engine keeps the result in user://vulkan (about 40 MB after a first game, next to nothing after the menu).
+static func first_start() -> bool:
+	if DisplayServer.get_name() == "headless" or RenderingServer.get_rendering_device() == null: return false
+	for f in DirAccess.get_files_at("user://vulkan"):
+		var h := FileAccess.open("user://vulkan/" + f, FileAccess.READ)
+		if h and h.get_length() > 20000000: return false
+	return true
 
 ## Work the world still has queued around the diver: seabed tiles and colliders, plants. A system may answer pending() -> int itself;
 ## otherwise its queues are counted (only those the main thread touches).

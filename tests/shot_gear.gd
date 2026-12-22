@@ -1,8 +1,29 @@
 extends Node
 ## The exploration gear in the real game: a guide line laid round a pillar in a dark rock tunnel, light sticks on the seabed at night,
 ## a marker buoy on the compass, the sonar scope, a lift bag raising a crate, and each new tool in the hand.
-## Usage: tools/gd shot tests/shot_gear.gd   (SHOTS=reel|sticks|buoy|pinger|lift|held to pick, HELD=ids, HIDE_SYS=flora to hide a
-## system, SKIP_SYS=rt to leave one out)
+## Usage: tools/gd shot tests/shot_gear.gd   (SHOTS=reel|sticks|buoy|pinger|lift|held to pick, HELD=ids, SYS=terrain,env,... to
+## choose the systems)
+## The sea, the starter base, the diver and the HUD: the parts of main/game.gd these pictures need. The whole game does not fit the
+## memory limit of a test run.
+class MiniGame extends Node3D:
+	const NEEDS := ["terrain", "env", "resources", "structures", "fx", "player", "ui"]
+	var want: Array = NEEDS
+	var sys := {}
+	func _ready() -> void:
+		Game.world = self; Sim.running = false; WorldGen.setup(Game.seed_); Sim.reset(Vector3(0, WorldGen.height(0, 0) + 1.0, 0))
+		for e: Array in (load("res://main/game.gd") as GDScript).get_script_constant_map().SYSTEMS:
+			if not want.has(e[0]): continue
+			var n: Node = load(e[1]).new(); n.name = String(e[0]).capitalize(); sys[e[0]] = n
+			match e[0]:
+				"player": Game.player = n
+				"ui": Game.ui = n
+				"env": Game.env = n
+			add_child(n)
+		load("res://main/starter_base.gd").build(Sim.base)
+		var rec: Node = load("res://main/recorder.gd").new(); rec.name = "Recorder"; Game.add_child(rec)      # Settings starts it in the real game
+		for k: String in sys: if sys[k].has_method("start"): sys[k].start(true)
+		Game.state = Game.State.PLAYING; Sim.running = true; Events.game_started.emit(true)
+
 var T
 const OUT := "user://shots/gear/%s.png"
 var p: Player
@@ -40,13 +61,7 @@ func side_cam(from: Vector3, at: Vector3, fov := 60.0) -> Camera3D:
 
 func run() -> void:
 	Game.seed_ = 1337
-	var g: Node = load("res://main/game.tscn").instantiate(); add_child(g)
-	for name: String in OS.get_environment("SKIP_SYS").split(",", false):        # leave a system out while it is being worked on
-		var n: Node = g.sys.get(name)
-		if n: g.sys.erase(name); n.queue_free()
-	for name: String in OS.get_environment("HIDE_SYS").split(",", false):        # keep it running, out of the picture (its threads stay safe)
-		var n := g.sys.get(name) as Node3D
-		if n: n.visible = false
+	var g := MiniGame.new(); g.want = Array(OS.get_environment("SYS").split(",", false)) if OS.get_environment("SYS") != "" else MiniGame.NEEDS; add_child(g)
 	await frames(120)
 	p = Game.player; var only := OS.get_environment("SHOTS")
 	rock_mat = StandardMaterial3D.new(); rock_mat.albedo_color = Color(0.30, 0.28, 0.25); rock_mat.roughness = 0.95
@@ -57,7 +72,7 @@ func run() -> void:
 	if only == "" or only.contains("pinger"): await _pinger()
 	if only == "" or only.contains("lift"): await _lift()
 	if only == "" or only.contains("held"): await _held()
-	g.queue_free(); Game.player = null
+	g.queue_free(); Game.player = null; if Game.has_node("Recorder"): Game.get_node("Recorder").queue_free()
 
 ## A rock tunnel 7 m wide, 5 m high, 34 m long, deep and at night, with a pillar in it. Tie off at the mouth, go round the pillar.
 func _reel() -> void:
@@ -128,6 +143,8 @@ func _buoy() -> void:
 	T.check(not get_tree().paused and GearMarkers.list().any(func(e: Dictionary) -> bool: return e.name == "North cave"), "the name sticks and the game goes on")
 	p.teleport(c + Vector3(1.0, 2.2, 13.0)); face(c + Vector3(2.0, 1.2, -1.0)); await frames(40)   # back off: both on the compass
 	await T.shot(OUT % "buoy_compass", 2)
+	if Game.ui and Game.ui.has_method("open"):                               # and on the map
+		Game.ui.open("map"); await frames(90); await T.shot(OUT % "buoy_map", 4); Game.ui.close_all()
 
 ## One ping by the starter base: the scope fills in over the sweep.
 func _pinger() -> void:
@@ -153,7 +170,7 @@ func _lift() -> void:
 	await frames(300)
 	cam.global_position = c + Vector3(4.0, 2.4, 3.6); cam.look_at(crate.global_position)
 	await T.shot(OUT % "crate_lifted", 2)
-	p.camera.make_current(); cam.queue_free()
+	p.camera.make_current(); cam.queue_free(); p.teleport(c + Vector3(0.8, 1.6, 4.6)); face(crate.global_position + Vector3(0, 0.5, 0)); await frames(20)
 	await T.shot(OUT % "crate_lifted_view", 2)
 	crate.tow(p); face(p.eye_pos() + Vector3(0, 0, -20)); p._pitch = -0.05
 	Input.action_press("move_forward"); await frames(240)

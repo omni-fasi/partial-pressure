@@ -7,7 +7,7 @@ const IDS := [
 	"cutter_loop", "weld_loop", "scan", "build", "remove", "pickup", "craft_done", "flare", "spear",
 	"door", "hatch", "creak_1", "creak_2", "creak_3", "creak_big", "breach", "rupture", "water_rush", "drip", "valve", "relay",
 	"hum_power", "hum_pump", "hum_fan", "hum_turbine", "hum_reactor", "electrolysis", "smelter_loop", "bubbles", "thruster",
-	"ambience_shallow", "ambience_deep", "ambience_trench", "ambience_room",
+	"ambience_shallow", "ambience_deep", "ambience_trench", "ambience_room", "ambience_works",
 	"alarm_caution", "alarm_danger", "sonar_ping", "radio_open",
 	"whale", "far_boom", "creature_click", "creature_roar", "explosion", "quake", "storm", "knock", "ui_hover"]
 
@@ -63,6 +63,13 @@ func run() -> void:
 	T.check(trench.trench > 0.9 and trench.deep < 0.05, "trench bed at 750 m")
 	var inside: Dictionary = Sfx.bed_weights(40.0, true)
 	T.check(inside.room == 1.0 and inside.shallow < Sfx.bed_weights(40.0, false).shallow * 0.5, "room bed replaces the sea inside a hull")
+	var hull := Structure.new(); T.check(Sfx.works_level(hull) == 0.0, "a hull with no machines has no machine rumble")
+	var level := 0.0
+	for id: String in ["scrubber_lime", "gas_pump", "smelter"]:
+		var m := Device.new(); m.def_id = id; m.def = Registry.devices[id]; m.on = true; m.active = true; hull.devices[hull.devices.size() + 1] = m
+		var now := Sfx.works_level(hull); T.check(now > level and now < 1.0, "%s adds to the rumble (%.2f)" % [id, now]); level = now
+	for m: Device in hull.devices.values(): m.active = false
+	T.check(Sfx.works_level(hull) == 0.0, "the rumble dies when the machines stop")
 	T.check(Sfx.bed_weights(10.0, false, "", 1.0).storm > 0.8 and Sfx.bed_weights(600.0, false, "", 1.0).storm < 0.01, "storm only near the surface")
 
 	# voices: never more than the cap, however many sounds are requested

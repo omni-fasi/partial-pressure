@@ -53,7 +53,7 @@ func run() -> void:
 	Events.alarm.connect(func(id: String, text: String, level: int) -> void: alarms[id] = [level, text])
 	Events.toast.connect(func(t: String, _k: String) -> void: toasts.append(t))
 	Sim.running = false
-	pumps(); water(); heat(); crafting(); algae_and_miner(); sensors(); doors(); airlock_sea(); airlock_deep(); chip(); rules(); examples(); overview(); saving()
+	pumps(); water(); heat(); crafting(); algae_and_miner(); sensors(); doors(); airlock_sea(); airlock_deep(); airlock_blood(); chip(); rules(); examples(); overview(); saving()
 	await sleeping()
 	Sim.reset()
 
@@ -228,6 +228,65 @@ func airlock_deep() -> void:
 	a.start("out"); t = until(func() -> bool: return not a.cycling(), 60.0); T.check(s.panels[ks[2]].open and at(Vector3i(2, 0, 0)).water < 0.01, "compressed to %.0f kPa in %.0f s" % [at(Vector3i(2, 0, 0)).pressure(), t]); print("   up in %.0f s" % t); T.near(low.pressure(), Defs.ATM, 1.5, "low side untouched")
 	a.start("in"); t = until(func() -> bool: return not a.cycling(), 90.0); T.check(s.panels[ks[0]].open, "decompressed in %.0f s" % t); print("   down in %.0f s" % t)
 	T.near(low.pressure(), Defs.ATM, 3.0, "the excess went back, not into the base"); T.near(deep.pressure(), 500.0, 8.0, "the deep room has its gas back")
+
+## Somebody in the lock with loaded blood: eased up along the ceiling, told why, never trapped.
+class Diver:
+	extends Node3D
+	var physio := Physiology.new()
+	var suit := Suit.new()
+	var dead := false
+	func breathe(dt: float) -> void:
+		var m := Sim.sample(global_position + Vector3.UP); physio.water = 90.0; physio.food = 90.0; physio.core_temp = Physiology.T_WELL
+		physio.step(dt, suit.breath(m), m, 0.1, 0.9); suit.consume(dt, physio.breathing_lpm(), m)
+func _diver(loaded_kpa: float, minutes: float, home_kpa: float) -> Diver:
+	var d := Diver.new(); d.suit.helmet = true; d.suit.gear.tank = Suit.filled("bottle_twin", [0.21, 0.35, 0.0, 0.44], 30000.0); add_child(d); d.global_position = s.to_world(Vector3(6.2, 0.6, 1.3))
+	d.physio.saturate(home_kpa, 0.4, 0.35); d.physio._fresh = false; var m := Medium.new(); m.wet = true; m.pressure = loaded_kpa; m.temp = 305.0
+	for i in int(minutes * 120.0): d.physio.step(0.5, {"source": "tank", "o2": 70.0, "n2": (loaded_kpa - 70.0) * 0.35, "he": (loaded_kpa - 70.0) * 0.65, "co2": 0.0, "h2": 0.0, "pressure": loaded_kpa}, m, 0.1, 0.9); d.physio.lung = 0.0
+	Game.player = d; return d
+var _worst := 0.0                         ## highest supersaturation of the last rides
+func _ride(a: Device, d: Diver, limit: float, until_status := "-") -> float:
+	var t := 0.0
+	while a.cycling() and t < limit and not a.status.begins_with(until_status): Sim.step(0.1); d.breathe(0.1); t += 0.1; _worst = maxf(_worst, d.physio.supersaturation())
+	return t
+func _wet_lock(depth: float, base_kpa: float) -> Array:
+	var l := lock(depth, base_kpa); s.set_panel(l[1], "door_ti"); s.set_panel(l[2], "door_ti"); run_for(1.5); (l[0] as Device).start("out"); until(func() -> bool: return not l[0].cycling(), 120.0); return l
+func airlock_blood() -> void:
+	print(" airlock, loaded blood"); var was: Variant = Game.player; var kpa := 344.0; var depth := 90.0; var deep := Ocean.pressure(-depth)
+	# nobody inside, a clear diver, a loaded one
+	var l := _wet_lock(depth, kpa); var a: Device = l[0]; a.start("in"); var plain := until(func() -> bool: return not a.cycling(), 120.0)
+	l = _wet_lock(depth, kpa); a = l[0]; var d := _diver(kpa, 0.0, kpa); toasts.clear(); a.on_use(d, "interact"); var t := _ride(a, d, 120.0)
+	T.near(t, plain, 0.25, "a clear diver cycles as fast as an empty lock (%.1f s)" % plain); T.check(toasts.is_empty(), "and is told nothing"); d.free(); Game.player = null
+	l = _wet_lock(depth, kpa); a = l[0]; d = _diver(deep, 7.0, kpa); T.check(d.physio.ceiling_kpa() > kpa + 100.0, "seven minutes at %d m load the blood (%.0f kPa)" % [int(depth), d.physio.ceiling_kpa()])
+	toasts.clear(); var hint: String = a._risk(d, "in"); T.check(hint.begins_with("Your blood is loaded. The lock brings you in slowly, "), "the window says so first: " + hint); a.on_use(d, "interact"); T.check(a.cycling(), "one press is enough"); _worst = 0.0
+	_ride(a, d, 8.0); var told := float(a.get("_ease_left")); T.check(a.status.begins_with("Easing the pressure for your blood, 0:") and a.status.ends_with("Stay on your bottle"), "says why, how long and what to breathe: " + a.status); T.check(toasts.size() == 1, "and once in a message: %s" % [toasts])
+	t = _ride(a, d, 300.0); T.check(s.panels[l[1]].open and t > 5.0 and t < 120.0 and _worst <= 1.0 and d.physio.bends < 0.001, "in after %.0f s, ratio never over %.2f" % [t, _worst]); T.near(t, told, 8.0, "as long as it said (%.0f s)" % told); d.free()
+	# how long after four minutes at the vents, by the cabin's pressure
+	var waits := []
+	for cabin: float in [Defs.ATM, 344.0, 500.0]:
+		l = _wet_lock(230.0, cabin); a = l[0]; d = _diver(Ocean.pressure(-230.0), 4.0, cabin); d.suit.gear.tank2 = Suit.filled("bottle_small", [1.0], 20000.0); d.suit.gear.breather = {"id": "rebreather", "count": 1}
+		a.on_use(d, "interact"); _worst = 0.0; waits.append(_ride(a, d, 600.0)); T.check(s.panels[l[1]].open and _worst <= 1.0 and d.physio.bends < 0.001, "from 230 m into %d kPa: %.0f s, ratio %.2f" % [int(cabin), waits.back(), _worst]); print("   230 m into %d kPa: %.0f s" % [int(cabin), waits.back()]); d.free()
+	T.check(waits[2] < waits[1] and waits[1] < waits[0] and waits[1] < 150.0, "a higher cabin pressure is a shorter wait: %s" % [waits])
+	# save and load half way
+	l = _wet_lock(depth, kpa); a = l[0]; d = _diver(deep, 7.0, kpa); a.on_use(d, "interact"); _ride(a, d, 10.0); var held := at(Vector3i(2, 0, 0)).pressure()
+	Sim.from_data(bytes_to_var(var_to_bytes(Sim.to_data()))); s = Sim.base; a = s.devices[a.uid]; bank = s.devices[bank.uid]; Sim.step(0.1); d.breathe(0.1); T.near(at(Vector3i(2, 0, 0)).pressure(), held, 25.0, "a loaded save keeps the pressure")
+	_ride(a, d, 300.0); T.check(s.panels[l[1]].open and d.physio.bends < 0.001, "and finishes, unhurt"); d.free()
+	# power fails: held, said, and both ways out work by hand
+	for way: int in [2, 1]:
+		l = _wet_lock(depth, kpa); a = l[0]; d = _diver(deep, 7.0, kpa); a.on_use(d, "interact"); _ride(a, d, 10.0); bank.on = false; run_for(1.0); held = at(Vector3i(2, 0, 0)).pressure(); run_for(5.0)
+		T.check(a.status.begins_with("No power") and absf(at(Vector3i(2, 0, 0)).pressure() - held) < 5.0, "without power the pressure is held: " + a.status)
+		a.on_use(d, "interact"); T.check(not a.cycling() and s.set_open(l[way], true), "one press releases, and the %s door opens by hand" % ("outer" if way == 2 else "inner")); run_for(20.0)
+		if way == 2: T.near(at(Vector3i(2, 0, 0)).pressure_at(0.1), Ocean.pressure(-depth + 0.1), 15.0, "back to the pressure of the sea")
+		d.free()
+	# the bottle runs dry: told to leave, and can; a base without gas in the lock still gets a diver in
+	l = _wet_lock(180.0, kpa); a = l[0]; d = _diver(Ocean.pressure(-180.0), 4.0, kpa); d.suit.gear.tank = Suit.filled("bottle_small", [0.21, 0.79], 100.0); d.suit.gear.tank2 = {}; a.on_use(d, "interact"); _ride(a, d, 20.0, "Nothing"); _ride(a, d, 1.0)
+	T.check(a.status == "Nothing to breathe. Use the emergency release", a.status); a.on_use(d, "interact"); T.check(not a.cycling() and s.set_open(l[1], true), "the release opens the way in"); d.free()
+	l = _wet_lock(depth, kpa); a = l[0]; d = _diver(deep, 7.0, kpa); at(Vector3i(2, 0, 0)).mix.take_fraction(1.0); run_for(3.0); a.on_use(d, "interact"); _worst = 0.0; t = _ride(a, d, 300.0); T.check(s.panels[l[1]].open and _worst <= 1.03 and d.physio.bends < 0.01, "a lock that lost its gas still eases (%.0f s, %.2f)" % [t, _worst]); d.free()
+	# a torn lock says so instead of counting for ever
+	l = _wet_lock(depth, kpa); a = l[0]; d = _diver(deep, 7.0, kpa); a.on_use(d, "interact"); _ride(a, d, 5.0); s.damage_panel(Structure.face_key(Vector3i(2, 0, 0), Vector3i(0, 0, -1)), 2.0); _ride(a, d, 40.0)
+	T.check(not a.cycling() and not s.panels[l[2]].locked and not s.panels[l[1]].locked, "a torn lock lets go of its doors: " + a.status); d.free()
+	# a small leak
+	l = _wet_lock(depth, kpa); a = l[0]; d = _diver(deep, 7.0, kpa); a.on_use(d, "interact"); s.damage_panel(Structure.face_key(Vector3i(2, 0, 0), Vector3i(0, 0, -1)), 0.55); t = _ride(a, d, 200.0); T.check(not a.cycling() or a.status.begins_with("Not getting"), "a leaking one finishes or says it cannot: %.0f s %s" % [t, a.status]); a.release(); T.check(s.set_open(l[2], true), "and lets go"); d.free()
+	Game.player = was
 
 func chip() -> void:
 	print(" chip language")

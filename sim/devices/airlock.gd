@@ -7,6 +7,7 @@ extends Device
 ## Going to a wet side: a valve lets that side's water in until both push equally. The room's gas is squeezed, not lost.
 ## Going to a dry side: the pump throws the water overboard, gas is let in from that side, and any excess is pumped back
 ## to the side you came from. So one-atmosphere base to sea and ambient base to deeper pressure are the same machine.
+## A diver inside whose blood is still loaded is brought up slowly: the lock never goes past what that body stands, and says how long.
 ## While resting only one door at a time can be open. The emergency release drops all locks and needs no power.
 enum Phase { IDLE, CLOSING, FLOOD, DRAIN, RELEASED }
 const MAX_CELLS := 4
@@ -35,6 +36,10 @@ var _warned := ""
 var _warned_at := -100.0
 var _stuck := 0.0
 var _last_gap := 0.0
+var _easing := false                       ## holding pressure for the diver inside
+var _ease_left := 0.0                     ## s of it, -1 = longer than anyone waits
+var _ease_t := 0.0
+var _told := false
 
 func _setup() -> void:
 	priority = 0
@@ -110,7 +115,7 @@ func start(goal: String) -> String:
 	if not on: return "Switched off"
 	if powered < 0.3: return "No power"
 	if state.side == goal and _panel(_door(goal)).open: return "Already open"
-	state.goal = goal; state.phase = Phase.CLOSING; _t = 0.0; _total = 0.0; _progress = 0.0; _stuck = 0.0
+	state.goal = goal; state.phase = Phase.CLOSING; _easing = false; _ease_t = 0.0; _told = false; _t = 0.0; _total = 0.0; _progress = 0.0; _stuck = 0.0
 	for k in _doors: _move(k, false); _lock(k, true)
 	Sfx.play("valve", world_pos())
 	return ""
@@ -158,22 +163,52 @@ func tick(dt: float) -> void:
 		Phase.DRAIN:
 			_drain(r, target, dt)
 			_measure(r, target, dt)
+			if _easing: _stuck = 0.0
+			if _stuck <= 8.0 and _least(target) > 0.0:
+				status = _ease_text(target, dt)
+				if not _told: _told = true; Events.toast.emit(status + ".", "warn")
 			if r.water < DRY and absf(r.pressure() - target.pressure()) < TOL: r.water = 0.0; _finish()
 
 func _drain(r: Compartment, target: Compartment, dt: float) -> void:
-	var lift := maxf(0.0, outside_pressure() - r.pressure())
+	var lift := maxf(0.0, outside_pressure() - r.pressure()); var least := _least(target); _easing = false
 	if r.water >= DRY * 0.5:
-		_load = PUMP_WATTS * (1.0 + lift / 1500.0)
-		r.remove_water(PUMP_RATE / (1.0 + lift / 3000.0) * powered * dt)
+		var out := PUMP_RATE / (1.0 + lift / 3000.0) * powered * dt
+		if least > 0.0:                                      # the gas in here thins as the water goes: no faster than the blood allows
+			var space := maxf(r.gas_volume(), r.volume * 0.02); var gas_kpa := r.mix.pressure(space)
+			if gas_kpa < least and space < r.volume * 0.3: r.add_gas(target.mix.take(minf(target.mix.total() * 0.02, (least - gas_kpa) * space / (Defs.R * r.temp) + 0.05)))      # hardly any gas left in here: the pump brings some
+			var room_for := maxf(0.0, r.water - (r.volume - r.mix.total() * Defs.R * r.temp / least))
+			if room_for < out: out = room_for; _easing = true
+		_load = PUMP_WATTS * (1.0 + lift / 1500.0) * (0.3 if _easing else 1.0)
+		r.remove_water(out)
 	var off := r.pressure() - target.pressure()
 	if off < -0.5: structure._flow(r, target, _valve_point(r, r.layers.size() * Defs.CELL - 0.15), GAS_VALVE, dt)
 	elif off > 0.5 and r.water < DRY:
 		_load = PUMP_WATTS
 		var moles := minf(off * r.gas_volume() / (Defs.R * r.temp), r.mix.total() * GAS_SHARE * powered * dt + 0.05)
+		if least > 0.0:
+			var spare := maxf(0.0, r.pressure() - least) * r.gas_volume() / (Defs.R * r.temp)
+			if spare < moles: moles = spare; _easing = true
 		var gas := r.mix.take(moles)
 		var back := _behind(_door("in" if state.goal == "out" else "out"))
 		if back and not back.flooded(): back.add_gas(gas)
 		else: r.vent_out += moles / dt; Events.gas_vented.emit(world_pos(), moles / dt)
+
+## The person inside, or null.
+func _diver() -> Physiology:
+	var b: Variant = Game.player.get("physio") if _occupied() else null
+	return b if b is Physiology and not (b as Physiology).dead else null
+## kPa this room must keep for the blood of whoever is inside; 0 when they may go straight to `target`.
+func _least(target: Compartment) -> float:
+	var b := _diver()
+	if b == null or b.ceiling_kpa() * Physiology.EASE <= target.pressure(): return 0.0
+	return minf(b.ceiling_kpa() * Physiology.EASE + Defs.VAPOUR, maxf(outside_pressure(), target.pressure()))
+func _ease_text(target: Compartment, dt: float) -> String:
+	var b := _diver(); _ease_t -= dt; _ease_left = maxf(0.0, _ease_left - dt) if _ease_left >= 0.0 else -1.0
+	if b == null: return ""
+	if _ease_t <= 0.0: _ease_t = 2.0; _ease_left = b.ease_time(target.pressure())
+	if not b.is_breathing(): return "Nothing to breathe. Use the emergency release"
+	var r := room(); var o2 := r.partial(Defs.Gas.O2); var fit := r.water < DRY and o2 > 16.0 and o2 < 160.0 and r.partial(Defs.Gas.CO2) < 2.0
+	return "Easing the pressure for your blood, %s%s" % [Fmt.time(_ease_left) if _ease_left >= 0.0 else "over an hour", "" if fit else ". Stay on your bottle"]
 
 func _valve_point(r: Compartment, up: float) -> Vector3: return Vector3(local_pos().x, r.y_min * Defs.CELL + up, local_pos().z)
 
@@ -223,7 +258,7 @@ func on_use(player: Node, action: String) -> bool:
 		if _total > 1.5 or not is_running(): release(); Events.toast.emit("Airlock released. Doors open by hand.", "warn")
 		return true
 	var goal := _other()
-	var risk := _risk(player, goal)
+	var risk := _danger(player, goal)
 	if risk != "" and not (_warned == risk and Sim.time - _warned_at < WARN_TIME):
 		_warned = risk; _warned_at = Sim.time
 		Events.toast.emit(risk + " Use again to go anyway.", "warn")
@@ -233,15 +268,23 @@ func on_use(player: Node, action: String) -> bool:
 	if why != "": Events.toast.emit(why + ".", "warn")
 	return true
 
-## What would hurt this person on the other side, or "".
+## What the window says before a cycle: a danger, or how long the blood of whoever is inside will take; "" when nothing holds them.
 func _risk(player: Node, goal: String) -> String:
+	var why := _danger(player, goal); var b := _diver()
+	if why != "" or b == null or _problem != "": return why
+	var there := _behind(_door(goal))
+	if there == null or _is_wet(_door(goal)) or _least(there) <= 0.0: return ""
+	var t := b.ease_time(there.pressure())
+	return "Your blood is loaded. The lock brings you in slowly, %s." % (Fmt.time(t) if t >= 0.0 else "over an hour")
+## What would hurt this person on the other side, or "".
+func _danger(player: Node, goal: String) -> String:
 	_scan()
 	if _problem != "" or player == null: return ""
 	var key := _door(goal); var b := _behind(key)
 	var suit: Variant = player.get("suit")
 	if suit is Object and suit.get("helmet") == false and _is_wet(key): return "Your helmet is off."
 	var body: Variant = player.get("physio")
-	if body is Object and body.has_method("ceiling_kpa"):
+	if body is Object and body.has_method("ceiling_kpa") and (_is_wet(key) or not _occupied()):      # on the way to a dry side the lock itself goes slowly
 		var p := b.pressure() if b else structure.sea_pressure_local(Structure.face_center(key))
 		if float(body.call("ceiling_kpa")) > p + 3.0: return "Too fast for the gas in your blood. You would get the bends."
 	return ""

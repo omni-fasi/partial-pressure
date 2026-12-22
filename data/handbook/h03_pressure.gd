@@ -76,7 +76,7 @@ Lower pressure inside also counts: draining a room to 1 atm at 60 m puts 603 kPa
 [b]Margins.[/b] Quakes hurt plates that already carry most of their rating. Keep 25% in hand. A submarine's helm shows a hull margin in metres: the depth you can still go before the weakest plate starts to suffer.
 
 Steel doors and hatches are the weak link of a deep one-atmosphere base: 900 kPa is 89 m. Titanium ones match the titanium hull at 263 m. A composite hull goes deeper than any door does, so below 263 m keep the doors on the ambient side."""}
-	o["bends"] = {"title": "The bends, and how to plan an ascent", "cat": "Pressure", "order": 40, "links": ["saturation", "airlocks", "narcosis", "gas_n2", "em_bends", "dev_airlock_panel"], "body": """Gas dissolves in you under pressure and comes out as bubbles if you rise too fast. The model has three tissues.
+	o["bends"] = {"title": "The bends, and how to plan an ascent", "cat": "Pressure", "order": 40, "links": ["saturation", "airlocks", "narcosis", "gas_n2", "em_bends", "dev_recompression_chamber", "dev_airlock_panel"], "body": """Gas dissolves in you under pressure and comes out as bubbles if you rise too fast. The model has three tissues.
 
 [table=3]
 [cell][b]Tissue[/b]   [/cell][cell][b]Half-time[/b]   [/cell][cell][b]Role[/b][/cell]
@@ -85,7 +85,9 @@ Steel doors and hatches are the weak link of a deep one-atmosphere base: 900 kPa
 [cell]Slow   [/cell][cell]20 min   [/cell][cell]Limits living at depth. Takes about 100 minutes to fill.[/cell]
 [/table]
 
-Helium goes in and out 2.65 times faster than nitrogen. Times here are game minutes. A day is 24.
+That is how fast gas goes in. It leaves 24 times faster, as long as you have no bubbles: bubbles block the way, and then it leaves no faster than it came. Coming up too fast costs you time as well as health.
+
+Helium moves 2.65 times faster than nitrogen. Times here are game minutes. A day is 24.
 
 [b]The limit.[/b] Each tissue can hold a given amount at each pressure: M = A + pressure / B. Over it, bubbles form. The suit calls it "Bubbles forming" and tells you the depth to go back to. The ratio of what you hold to what you can is the Supersaturation. Over 1.0 is trouble. Over 1.15 is serious.
 
@@ -104,15 +106,17 @@ Longer than that and you owe a stop. The suit's Stay below warning tells you whe
 [b]Dives with stops.[/b] Total ascent time, stops included, swimming up at about 1 m a second.
 [table=3]
 [cell][b]Dive[/b]   [/cell][cell][b]Bottom time[/b]   [/cell][cell][b]Ascent[/b][/cell]
-[cell]Air, 30 m   [/cell][cell]20 min   [/cell][cell]17 min[/cell]
-[cell]Air, 40 m   [/cell][cell]15 min   [/cell][cell]20 min[/cell]
-[cell]Air, 40 m   [/cell][cell]30 min   [/cell][cell]44 min[/cell]
-[cell]Trimix 17/40, 60 m   [/cell][cell]10 min   [/cell][cell]35 min[/cell]
-[cell]Trimix 17/40, 60 m   [/cell][cell]30 min   [/cell][cell]63 min[/cell]
-[cell]Trimix 12/58, 90 m   [/cell][cell]10 min   [/cell][cell]63 min[/cell]
-[cell]Trimix 12/58, 90 m   [/cell][cell]20 min   [/cell][cell]83 min[/cell]
+[cell]Air, 30 m   [/cell][cell]20 min   [/cell][cell]1.0 min[/cell]
+[cell]Air, 40 m   [/cell][cell]15 min   [/cell][cell]1.2 min[/cell]
+[cell]Air, 40 m   [/cell][cell]30 min   [/cell][cell]2.0 min[/cell]
+[cell]Trimix 17/40, 60 m   [/cell][cell]10 min   [/cell][cell]1.9 min[/cell]
+[cell]Trimix 17/40, 60 m   [/cell][cell]30 min   [/cell][cell]2.7 min[/cell]
+[cell]Trimix 12/58, 90 m   [/cell][cell]10 min   [/cell][cell]3.1 min[/cell]
+[cell]Trimix 12/58, 90 m   [/cell][cell]20 min   [/cell][cell]3.7 min[/cell]
 [/table]
-Those minutes of gas have to be in your cylinders, so carry a second bottle for the stops. Or stop in a base: an ambient room at the right depth is a decompression station. Spend the time sleeping.
+That gas has to be in your cylinders. Or do the stops in a base or a boat: the time passes while you work or drive.
+
+A cabin or base held at the pressure you dived to owes you nothing until you leave it.
 
 [b]Plan.[/b]
 [ul]
@@ -122,7 +126,7 @@ If bubbles form, go back down to the depth the suit names and wait there. Then c
 A hard suit keeps you at 1 atm and avoids all of this.
 [/ul]
 
-[b]Airlocks.[/b] An [url=dev_airlock_panel]airlock controller[/url] refuses to take you to a pressure that would give you the bends."""}
+[b]Airlocks.[/b] An [url=dev_airlock_panel]airlock controller[/url] lets the pressure off only as fast as your blood allows, and shows the time left. The higher the pressure of your cabin or base, the shorter the wait. Back from 230 m it is about 2 minutes into a room at 3.4 bar."""}
 	o["saturation"] = {"title": "Living at depth", "cat": "Pressure", "order": 50, "links": ["bends", "one_atm_vs_ambient", "moon_pools", "trimix", "airlocks"], "body": """If you stay at depth long enough your slowest tissue fills completely. After that, more time makes no difference to the ascent, but the ascent is as long as it is going to be.
 
 [b]How long.[/b] Fast tissue in 8 minutes, medium in 30, slow in 100: four game days. A nap does not fill you. A week does.
@@ -131,14 +135,14 @@ A hard suit keeps you at 1 atm and avoids all of this.
 [table=3]
 [cell][b]Base depth[/b]   [/cell][cell][b]First ceiling[/b]   [/cell][cell][b]Total ascent[/b][/cell]
 [cell]10 m   [/cell][cell]none   [/cell][cell]0[/cell]
-[cell]15 m   [/cell][cell]4 m   [/cell][cell]16 min[/cell]
-[cell]20 m   [/cell][cell]7 m   [/cell][cell]29 min[/cell]
-[cell]30 m   [/cell][cell]15 m   [/cell][cell]53 min[/cell]
-[cell]40 m   [/cell][cell]22 m   [/cell][cell]71 min[/cell]
+[cell]15 m   [/cell][cell]4 m   [/cell][cell]0.7 min[/cell]
+[cell]20 m   [/cell][cell]7 m   [/cell][cell]1.2 min[/cell]
+[cell]30 m   [/cell][cell]14 m   [/cell][cell]2.1 min[/cell]
+[cell]40 m   [/cell][cell]22 m   [/cell][cell]2.9 min[/cell]
 [/table]
-Deeper takes hours. In a room the suit gives the ceiling as a pressure: "Stay above 2.5 bar. Clear in 32 minutes". The number counts down while you wait.
+Deeper takes longer. In a room the suit gives the ceiling as a pressure: "Stay above 2.5 bar. Clear in 1:32". The number counts down while you wait.
 
-[b]Staying safe.[/b] The rule of thumb: a base at 10 m on air is free to leave. Beyond that, put a decompression room at 1.5 to 3 atm between the base and the sea, and spend a night in it.
+[b]Staying safe.[/b] The rule of thumb: a base at 10 m on air is free to leave. Beyond that, leave through an [url=airlocks]airlock[/url]. It brings you up as fast as your blood allows.
 
 [b]An ambient base also has to mind its own gas.[/b] The mix must be right for the depth, not just breathable: see [url=trimix]trimix[/url]. A room with a moon pool leaks. Your supply must outlast the leak."""}
 	o["airlocks"] = {"title": "Airlocks", "cat": "Pressure", "order": 60, "links": ["dev_airlock_panel", "panel_door", "panel_hatch", "dev_door_actuator", "one_atm_vs_ambient", "bends"], "body": """An airlock is a small room with two doors. One door is shut when the other is open, so the pressures never meet.
@@ -157,7 +161,7 @@ Power.
 [b]Interlocks.[/b]
 [ul]
 One door at a time, if the setting is on.
-It refuses a cycle that would give you the bends.
+It slows down for loaded blood: "Easing the pressure for your blood", with the time left. Stay on your bottle until the door opens.
 It will not open with your helmet off onto water.
 A leak shows as "Not getting anywhere".
 The emergency release frees every lock and works without power.
@@ -174,7 +178,7 @@ Rating 560 kPa. It creaks at 450. Past 560 it takes damage. Weld it and it comes
 Use for: the shelf, small rooms, anywhere the sea does not push much. An ambient base can use steel at any depth, as long as it stays at ambient."""}
 	o["panel_hull_ti"] = {"title": "Titanium hull plate", "cat": "Building", "order": 110, "links": ["hull_ratings", "panel_hull", "panel_hull_syn"], "panel": "hull_ti", "body": """Ribbed titanium for the slope. Good for 263 m at one atmosphere. Rating 2650 kPa.
 
-It is the first plate that lets you build a dry room on the slope. Ilmenite starts at 120 m; fabricators and smelters make the plate."""}
+It is the first plate that lets you build a dry room on the slope. Ilmenite starts on the slope at about 60 m; fabricators and smelters make the plate."""}
 	o["panel_hull_syn"] = {"title": "Composite hull plate", "cat": "Building", "order": 120, "links": ["hull_ratings", "panel_hull_ti", "deep_tiers"], "panel": "hull_syn", "body": """Syntactic composite over titanium. Rating 10200 kPa: 1000 m at one atmosphere, which is more than the trench.
 
 Made at the chemistry bench. Light, so it floats."""}

@@ -71,7 +71,7 @@ func bends() -> void:
 	var kpa := Ocean.pressure(-24); var peak := 0.0
 	while kpa > Defs.ATM + 0.5 and t < 7200.0:
 		kpa = maxf(Defs.ATM, maxf(b.ceiling_kpa() * 1.03, kpa - 5.0)); dry(b, kpa, 10.0); t += 10.0; peak = maxf(peak, b.bends)
-	print("  decompressing from 24 m saturation on air takes %.0f min" % (t / 60.0)); T.check(peak < 0.01 and t > 480.0 and t < 3000.0, "slow way out is clean, %.0f s" % t)
+	print("  decompressing from 24 m saturation on air takes %.1f min" % (t / 60.0)); T.check(peak < 0.01 and t > 60.0 and t < 600.0, "slow way out is clean, %.0f s" % t)
 	# bounces: from a one-atmosphere base working back up the slope, and from an ambient habitat flat at the bottom
 	b = Physiology.new(); s = suit_with([0.21, 0.79], "bottle_twin"); dry(b, Defs.ATM, 5.0)
 	travel(b, s, 0, 40, 60.0); live(b, s, sea(40), 240.0); travel(b, s, 40, 2, 600.0); dry(b, Defs.ATM, 300.0)
@@ -79,10 +79,10 @@ func bends() -> void:
 	b = Physiology.new(); s = suit_with([0.21, 0.79], "bottle_twin"); dry(b, Ocean.pressure(-24), 5.0)
 	live(b, s, sea(40), 900.0); dry(b, Ocean.pressure(-24), 300.0); T.check(b.bends < 0.02 and b.health > 99.0, "and from a 24 m habitat (bends %.2f)" % b.bends)
 	b = Physiology.new(); dry(b, Ocean.pressure(-24), 5.0); s = suit_with([0.6, 0.4], "bottle_twin")
-	live(b, s, sea(12), 5.0, 0.0); var w := b.wait_until_safe(); T.check(w > 60.0 and w < 1800.0, "nitrox 60 at 12 m clears it in %.0f s" % w)
+	live(b, s, sea(12), 5.0, 0.0); var w := b.wait_until_safe(); T.check(w > 10.0 and w < 300.0, "nitrox 60 at 12 m clears it in %.0f s" % w)
 	top_up(s, [0.6, 0.4]); s.gear.tank2 = Suit.filled("bottle_twin", [0.6, 0.4])
-	while w > 5.0:
-		live(b, s, sea(12), 5.0, 0.0); w -= 5.0; top_up(s, [0.6, 0.4])
+	while w > 1.0:
+		live(b, s, sea(12), 1.0, 0.0); w -= 1.0; top_up(s, [0.6, 0.4])
 	T.near(b.supersaturation(Defs.ATM), 1.0, 0.02, "the wait is honest")
 	b = Physiology.new(); dry(b, Ocean.pressure(-24), 5.0); live(b, s, sea(11), 5.0); T.check(text(b, "ceiling").begins_with("Stay below"), "ceiling is announced: " + text(b, "ceiling"))
 	var hs := suit_with([0.21, 0.79]); hs.gear.body = {"id": "suit_hard", "count": 1}; live(b, hs, sea(24), 2.0); T.check(text(b, "bends").contains("hard suit"), "a hard suit is a way up too: " + text(b, "bends"))

@@ -60,6 +60,10 @@ const DESCRIBE := {
 	"debris": "Wreckage spread over the sand.",
 }
 
+var _seed := 0
+var _old := false                          ## laid out as in saves from before the plan was saved
+var _avoid: Array = []
+var _cave_list: Array = []
 var finds: Array = []                      ## plan entries (layout.gd), in placement order
 var caches: Array = []                     ## {pos, seed, near, dug}
 var _by_id := {}
@@ -103,23 +107,32 @@ func _ready() -> void:
 
 ## Works out every find and cache. Called from _ready; tests call it again with their own world.
 func setup(seed_: int, avoid: Array, cave_list: Array = []) -> void:
-	_clear_nodes()
-	finds = Layout.plan(seed_, avoid, cave_list)
+	_avoid = avoid; _cave_list = cave_list; _seed = seed_
+	_lay(false)
+func _lay(old: bool) -> void:
+	var plan := Layout.plan(_seed, _avoid, _cave_list, old)
+	_use(plan, Layout.caches(_seed, plan, _avoid)); _old = old
+## Makes `plan` and `buried` the finds and caches of this world, all untouched.
+func _use(plan: Array, buried: Array) -> void:
+	_clear_nodes(); _old = false
+	finds = plan; caches = buried
 	_by_id.clear(); _st.clear()
 	for e: Dictionary in finds:
 		_by_id[e.id] = e
 		_st[e.id] = {"found": false, "heard": false, "loot": {}, "scrap": {}, "bp_taken": false}
-		if e.kind == "diver_cache" and int(e.i) < cave_list.size():               # the line runs off toward the cave
-			var to: Vector3 = cave_list[int(e.i)][0] - (e.pos as Vector3)
+		if e.kind == "diver_cache" and int(e.i) < _cave_list.size():               # the line runs off toward the cave
+			var to: Vector3 = _cave_list[int(e.i)][0] - (e.pos as Vector3)
 			e["aim"] = Basis(Vector3.UP, float(e.yaw)).inverse() * to
-	caches = Layout.caches(seed_, finds, avoid)
 	var caves := Game.sys("caves")
 	if caves and caves.has_method("inside"): caches = caches.filter(func(c: Dictionary) -> bool: return not caves.inside(c.pos))
 	for c: Dictionary in caches: c["dug"] = false
 	_read.clear(); _taught.clear(); _dug_any = false
 
-func start(_is_new: bool) -> void:
+func start(is_new: bool) -> void:
 	prewarm()
+	if not is_new: _restore_plan(Game.pending_load.get("pois", {}))
+	_clear_ground()
+func _clear_ground() -> void:
 	var terrain := Game.sys("terrain")
 	if terrain and terrain.has_method("clear_area"):
 		for e: Dictionary in finds:
@@ -131,7 +144,9 @@ func prewarm() -> void:
 	for v in 4: Poi.scrap_mesh(v)
 	for key: String in ["vc:paint", "vc:rubber", "vc:matte", "rust", "steel", "steel_dark", "brass", "glass", "glass_dark", "hazard", "grate"]: Kit.resolve(key)
 	var k := MeshKit.new(); DevKit.text(k, "PREWARM", Vector3.ZERO, Vector3.ZERO, 0.1); k.mesh()
-	if ResourceLoader.exists(HEAVY): load(HEAVY)
+	if ResourceLoader.exists(HEAVY):
+		var crate: GDScript = load(HEAVY)
+		if crate.can_instantiate(): crate.call("warm")
 
 func _exit_tree() -> void:
 	for id: String in _jobs: WorkerThreadPool.wait_for_task_completion(_jobs[id][0])
@@ -260,8 +275,8 @@ func _on_scanned(what: String) -> void:
 
 # ---- streaming ----------------------------------------------------------------------------------------------------------------
 func _eye() -> Vector3:
-	var p: Node3D = Game.player as Node3D
-	if p and is_instance_valid(p) and p.is_inside_tree(): return p.global_position
+	var p: Node3D = Game.player as Node3D if is_instance_valid(Game.player) else null
+	if p and is_instance_valid(p) and p.is_inside_tree(): return p.call("viewpoint") if p.has_method("viewpoint") else p.global_position
 	var cam := get_viewport().get_camera_3d() if is_inside_tree() else null
 	return cam.global_position if cam else Vector3.INF
 
@@ -376,11 +391,21 @@ func _save(data: Dictionary) -> void:
 		if not (s.scrap as Dictionary).is_empty(): scrap[id] = (s.scrap as Dictionary).duplicate()
 	var dug: Array = []
 	for c: Dictionary in caches: if c.dug: dug.append(c.pos)
-	data["pois"] = {"found": found, "heard": heard, "bp": bp, "loot": loot, "scrap": scrap, "dug": dug, "read": _read.duplicate(), "taught": _taught.keys(), "dug_any": _dug_any}
+	data["pois"] = {"plan": finds.duplicate(true), "caches": caches.duplicate(true), "found": found, "heard": heard, "bp": bp, "loot": loot, "scrap": scrap, "dug": dug, "read": _read.duplicate(), "taught": _taught.keys(), "dug_any": _dug_any}
+
+## A save keeps the places its world was laid out with, so a later layout never moves what somebody has already found. Saves from
+## before that get the first plan again, worked out from the seed. True when the finds changed.
+func _restore_plan(d: Dictionary) -> bool:
+	if d.is_empty(): return false
+	var was: Array = finds.map(func(e: Dictionary) -> Vector3: return e.pos)
+	if d.has("plan"): _use((d.plan as Array).duplicate(true), (d.get("caches", []) as Array).duplicate(true))
+	elif not _old: _lay(true)
+	return was != finds.map(func(e: Dictionary) -> Vector3: return e.pos)
 
 func _load(data: Dictionary) -> void:
 	var d: Dictionary = data.get("pois", {})
 	if d.is_empty(): return
+	if _restore_plan(d): _clear_ground()
 	_clear_nodes()
 	for id: String in _st:
 		var s: Dictionary = _st[id]

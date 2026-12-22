@@ -32,31 +32,34 @@ static func roll(table: String, depth: float, seed_: int) -> Dictionary:
 		var chance: float = l[1]
 		if str(l[0]) == "rare_earth" and depth < 150.0: chance *= 0.3             # lava tube stone: rarer high up
 		if r.randf() >= chance: continue
-		_put(out, str(l[0]), r.randi_range(int(l[2]), int(l[3])), depth, r)
+		_put(out, str(l[0]), r.randi_range(int(l[2]), int(l[3])), depth, r, table == "gas")
 	if depth > 300.0 and table != "deep" and r.randf() < 0.35:                     # deep crates were packed for deep work
 		var d: Array = TABLES.deep[r.randi() % (TABLES.deep as Array).size()]
 		_put(out, str(d[0]), r.randi_range(int(d[2]), int(d[3])), depth, r)
 	if out.is_empty():
 		for l: Array in lines:
-			_put(out, str(l[0]), int(l[2]), depth, r)
+			_put(out, str(l[0]), int(l[2]), depth, r, table == "gas")
 			if not out.is_empty(): break
 	return out
 
-static func _put(out: Dictionary, id: String, n: int, depth: float, r: RandomNumberGenerator) -> void:
+static func _put(out: Dictionary, id: String, n: int, depth: float, r: RandomNumberGenerator, staged := false) -> void:
 	if id == "bottle":
 		var key := "bottle_small"
 		if out.has(key): key = "bottle_twin" if Registry.items.has("bottle_twin") and not out.has("bottle_twin") else ""
 		if key == "" or not Registry.items.has(key): return
-		out[key] = Suit.filled(key, mix_for(depth), r.randf_range(5000.0, 17000.0)).meta
+		out[key] = Suit.filled(key, mix_for(depth, staged), r.randf_range(5000.0, 17000.0)).meta
 		return
 	if not Registry.items.has(id): return
 	out[id] = int(out.get(id, 0)) + n
 
-## What a diver would have left in a bottle at this depth: air shallow, a helium mix deeper.
-static func mix_for(depth: float) -> Array:
-	if depth < 45.0: return [0.21, 0.79, 0.0, 0.0, 0.0]
-	if depth < 110.0: return [0.18, 0.47, 0.0, 0.35, 0.0]
-	return [0.10, 0.30, 0.0, 0.60, 0.0]
+## What a diver would have left in a bottle at this depth: air shallow, deeper a helium mix with the oxygen of a rich breath and
+## nitrogen under what makes a diver drunk, both worked out from the pressure there. `staged` gas (cave divers' boxes) was carried
+## for somewhere deeper: lean, breathable where it lies, good to about three and a half times that pressure.
+static func mix_for(depth: float, staged := false) -> Array:
+	if depth < 30.0 and not staged: return [0.21, 0.79, 0.0, 0.0, 0.0]
+	var kpa := Ocean.pressure(-depth)
+	var o2 := minf(0.21, (45.0 if staged else 100.0) / kpa); var n2 := minf(1.0 - o2, (70.0 if staged else 230.0) / kpa)
+	return [o2, n2, 0.0, 1.0 - o2 - n2, 0.0]
 
 ## Fills an inventory from roll().
 static func fill(inv: Inventory, items: Dictionary) -> void:

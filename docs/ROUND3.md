@@ -28,6 +28,16 @@ What that means in practice, for every agent:
   with their own eyes (the town's lights coming on while they stand in the street). Just gameplay.
 - **Beauty in the water.** Light shafts, particles, life, the lamp cone in the dark, lit windows from outside. The water is the star.
 
+**The owner's verdict on Haldane's first look:** "It doesn't look abandoned at all. It looks like people live there right now. And why are
+there roads? We are underwater." They are right, and it is a rule for every place: ask who built this, how they moved (they swim), and what
+decades of sea did to it. No roads, lane paint, kerbs or street lamps on the seabed. Abandoned places look abandoned, also with the
+power back on. A dedicated agent is rebuilding Haldane's look (world/sites/city*): other agents leave those files alone and report
+city problems instead of editing them.
+
+**Worlds are randomly generated and everything must follow the seed.** Every new game has its own seed (Game.seed_). Places, caves,
+finds, loot and town damage derive from it deterministically, sit on that world's ground, and never assume seed 1337. Text never states
+a fixed distance, depth or bearing: compute it. Check work on several seeds (tests/test_seeds.gd).
+
 ## 1. Why explore (the design every agent serves)
 The loop gains a second half: **hear of a place -> prepare (gas, light, reel, a way home) -> go -> find something you cannot make
 -> come home -> build with it -> reach the next place.** Exploring pays in five currencies, and every place must pay in at least two:

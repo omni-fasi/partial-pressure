@@ -36,6 +36,7 @@ func _ready() -> void:
 		var s: Node3D = load(path).new()
 		s.sites = self; s.name = n; s.setup(); s.kind = KINDS.get(n, s.kind); s.locate()
 		all.append(s); _by_id[s.id] = s; add_child(s)
+	if _by_id.has("bones") and _by_id.has("city"): _by_id.bones.clear_of(_by_id.city.pos, _by_id.city.radius + _by_id.bones.radius + 10.0)
 	Events.game_saving.connect(_save); Events.game_loading.connect(_load)
 
 func start(is_new: bool) -> void:
@@ -115,8 +116,8 @@ func _physics_process(dt: float) -> void:
 	_t -= dt
 	if _t > 0.0: return
 	_t = 0.5
-	var p: Node3D = Game.player as Node3D
-	var at := p.global_position if p and is_instance_valid(p) and p.is_inside_tree() else Vector3.INF
+	var p: Node3D = Game.player as Node3D if is_instance_valid(Game.player) else null
+	var at := p.global_position if p and p.is_inside_tree() else Vector3.INF
 	for s in all:
 		var d: float = at.distance_to(s.pos) if at != Vector3.INF else INF
 		if not s.found and d < float(s.radius) + FOUND_AT: discover(s.id)

@@ -26,12 +26,22 @@ func _view(p: Node, pos: Vector3, look: Vector3) -> void:
 	p.rotation.y = atan2(-d.x, -d.z)
 	p.set("_pitch", asin(clampf(d.y, -1.0, 1.0)))
 
+## Process memory, engine heap, GPU memory and pipelines built so far (SHADING_MEM=1): the runner is killed at about 2.1 GB.
+func _mem() -> String:
+	var rss := ""
+	for l in FileAccess.get_file_as_string("/proc/self/status").split("\n"):
+		if l.begins_with("VmRSS") or l.begins_with("VmSwap"): rss += "%s %d MB, " % [l.get_slice(":", 0), int(l.get_slice(":", 1)) / 1024]
+	var pipes := 0
+	for k in 5: pipes += RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS + k)
+	return "%sheap %d MB, video %d MB, pipelines %d" % [rss, OS.get_static_memory_usage() >> 20, RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED) >> 20, pipes]
+
 func _want(k: String) -> bool: return _only == "" or k.contains(_only) or (_only == "game" and k != "studio")
 
 func _shot(p: Node, k: String, pos: Vector3, look: Vector3, settle := 90) -> void:
 	_view(p, pos, look)
 	await _frames(settle)
 	_view(p, pos, look)
+	if Game.env and "_lens" in Game.env: Game.env.set("_lens", 0.0); Game.env.set("_was_wet", false)             # no water running off the lens after a move from wet to dry
 	await T.shot(DIR + "%s_%s.png" % [_tag, k], 16)
 
 func run() -> void:
@@ -51,10 +61,17 @@ func run() -> void:
 		var og := Shader.new(); og.code = OLD_TERRAIN
 		_use(op, og, false)
 	var g: Node = load("res://main/game.tscn").instantiate()
+	# Ray-traced reflections are left out by default: this file judges the materials, not that pass (SHADING_SKIP=none for everything).
+	var skip := (OS.get_environment("SHADING_SKIP") if OS.has_environment("SHADING_SKIP") else "rt").split(",", false)
+	if skip.size() > 0:
+		var gs := GDScript.new(); gs.source_code = (g.get_script() as GDScript).source_code
+		for k in skip: gs.source_code = gs.source_code.replace('["%s", "res://' % k, '["%s", "res://none/' % k)
+		gs.reload(); g.set_script(gs)
 	add_child(g)
 	print("  game added in %d ms" % (Time.get_ticks_msec() - t0))
-	await _frames(150)
-	print("  game running after %d ms" % (Time.get_ticks_msec() - t0))
+	for i in 30:
+		await _frames(1)
+		if OS.get_environment("SHADING_MEM") == "1": print("  frame %d, %d ms: %s" % [i + 1, Time.get_ticks_msec() - t0, _mem()])
 	print("  game running after %d ms" % (Time.get_ticks_msec() - t0))
 	var p: Node3D = Game.player
 	if p == null or not p.has_method("teleport"):
@@ -78,7 +95,7 @@ func run() -> void:
 	if not win.is_empty() and _want("window"):
 		var c: Vector3 = win.center; var n: Vector3 = win.normal       # n points into the room
 		var side := n.cross(Vector3.UP).normalized()
-		await _shot(p, "window_head_on", c + n * 1.7 - Vector3(0, 0.2, 0), c, 60)
+		await _shot(p, "window_head_on", c + n * 1.7 - Vector3(0, 0.2, 0), c, 240)
 		await _shot(p, "window_grazing", c + n * 0.5 + side * 1.0 - Vector3(0, 0.2, 0), c - side * 0.55 + n * 0.05, 40)
 	if _want("lander_in_night"): await _shot(p, "lander_in_night", spawn, spawn + Vector3(4, 0, 0), 40)
 	# ---- the hull outside: under the lamp at night, then by day
@@ -96,8 +113,8 @@ func run() -> void:
 	var eye := at + Vector3(0, 0.12, 2.4)
 	if _want("board_lamp"):
 		p.set_lamp(true)
-		await _shot(p, "board_lamp", eye, at + Vector3(0, -0.03, 0), 120)
-		await _shot(p, "board_lamp_close", at + Vector3(-0.95, 0.05, 1.25), at + Vector3(-0.95, -0.05, 0), 30)
+		await _shot(p, "board_lamp", at + Vector3(0, 0.12, 4.6), at + Vector3(0, -0.03, 0), 120)
+		await _shot(p, "board_lamp_close", at + Vector3(0.3, -0.45, 2.2), at + Vector3(0.3, -0.45, 0), 30)
 		p.set_lamp(false)
 	if _want("board_rake"):
 		var rake := OmniLight3D.new(); rake.omni_range = 7.0; rake.light_energy = 1.6; rake.shadow_enabled = true; rake.light_color = Color(1.0, 0.93, 0.82)

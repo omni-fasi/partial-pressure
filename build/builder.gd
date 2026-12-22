@@ -4,6 +4,7 @@ extends Node3D
 ##   cancel()   active   hint: {title, valid, reason, cost (text), cost_items, state (0 ok, 1 warning, 2 no), hold (0..1), count, lines}
 ## Primary places (hold and drag for rows and rooms), secondary steps back, "rotate" turns, "alt_interact" switches plate / room.
 const Base := preload("res://build/tool_base.gd")
+const Progress := preload("res://data/items/progress.gd")
 const TOOLS := {"panel": "res://build/tool_panel.gd", "device": "res://build/tool_device.gd", "line": "res://build/tool_line.gd", "remove": "res://build/tool_remove.gd"}
 const REACH := 8.0
 const HOTBAR := 8                                 ## player slots 0-7
@@ -40,6 +41,8 @@ func select(kind_: String, id_: String, tier_ := 0) -> void:
 	_drop_tool()
 	if not TOOLS.has(kind_) or (kind_ == "panel" and Registry.panel(id_).is_empty()) or (kind_ == "device" and Registry.device(id_).is_empty()) or (kind_ == "line" and not Line.TIERS.has(id_)):
 		push_warning("builder: unknown part %s %s" % [kind_, id_]); active = false; hint = {}; return
+	if kind_ in ["panel", "device"] and Progress.locked(id_):
+		active = false; hint = {}; _last = []; Events.toast.emit(Progress.lock_line(id_), "bad"); return
 	kind = kind_; id = id_; tier = clampi(tier_, 0, Line.TIERS[id_].size() - 1) if kind_ == "line" else tier_
 	_tool = load(TOOLS[kind]).new(); _tool.b = self; _tool.id = id; _tool.tier = tier; _tool.start()
 	active = true; _need_release = true; _held = 0.0; _last = [kind, id, tier]

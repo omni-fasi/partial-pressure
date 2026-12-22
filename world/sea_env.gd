@@ -39,24 +39,24 @@ const VENT_CORE := 7.0                         ## m2: the glow is a soft body of
 const VENT_SEEN := 110.0                       ## m: the glow is handed to the water this far out
 const SILT := Vector3(0.060, 0.092, 0.080)    ## what stirred-up silt scatters back: grey-brown, not sea blue
 const KD := Vector3(0.076, 0.044, 0.030)   ## daylight lost per metre of depth; red is gone first
-## Tiers. lamps/windows/vents: lights the water knows about; ao: taps of our own contact shading; ssr: steps of the screen-space
+## Tiers. lamps/windows/vents: lights the water knows about; soft: lamp shadows blur with distance (PCSS, 3 ms in a lit base); ssr: steps of the screen-space
 ## reflection march, half: at half resolution; ssao/ssil: engine quality (RenderingServer.ENV_SSAO_QUALITY_*); limiter: screen-space
 ## roughness limiter (keeps glossy metal from sparkling); probes: see art/reflection_probes.gd.
 const QUALITY := {
-	"low": {"lamps": 4, "windows": 2, "vents": 1, "snow": 2500, "ao": 6, "shadow": 28.0, "splits": 1, "shadow_px": 1024,
-		"ssr": 16, "half": true, "ssao": 0, "ssil": 0, "limiter": false, "glow_hq": false},
-	"medium": {"lamps": 6, "windows": 3, "vents": 2, "snow": 5000, "ao": 9, "shadow": 45.0, "splits": 2, "shadow_px": 2048,
-		"ssr": 24, "half": true, "ssao": 1, "ssil": 0, "limiter": true, "glow_hq": false},
-	"high": {"lamps": 8, "windows": 4, "vents": 2, "snow": 9000, "ao": 18, "shadow": 65.0, "splits": 2, "shadow_px": 4096,
-		"ssr": 40, "half": true, "ssao": 2, "ssil": 1, "limiter": true, "glow_hq": true},
-	"ultra": {"lamps": 10, "windows": 4, "vents": 3, "snow": 12000, "ao": 18, "shadow": 80.0, "splits": 4, "shadow_px": 4096,
-		"ssr": 64, "half": false, "ssao": 3, "ssil": 2, "limiter": true, "glow_hq": true},
+	"low": {"lamps": 4, "windows": 2, "vents": 1, "snow": 2500, "shadow": 28.0, "splits": 1, "shadow_px": 1024,
+		"ssr": 16, "half": true, "ssao": 0, "ssil": 0, "limiter": false, "glow_hq": false, "soft": false},
+	"medium": {"lamps": 6, "windows": 3, "vents": 2, "snow": 5000, "shadow": 45.0, "splits": 2, "shadow_px": 2048,
+		"ssr": 24, "half": true, "ssao": 1, "ssil": 0, "limiter": true, "glow_hq": false, "soft": false},
+	"high": {"lamps": 8, "windows": 4, "vents": 2, "snow": 9000, "shadow": 65.0, "splits": 2, "shadow_px": 4096,
+		"ssr": 40, "half": true, "ssao": 2, "ssil": 1, "limiter": true, "glow_hq": true, "soft": false},
+	"ultra": {"lamps": 10, "windows": 4, "vents": 3, "snow": 12000, "shadow": 80.0, "splits": 4, "shadow_px": 4096,
+		"ssr": 64, "half": false, "ssao": 3, "ssil": 2, "limiter": true, "glow_hq": true, "soft": true},
 }
 ## Volumetric light: steps of the lamp beams and of the sunbeams in the sea pass.
 const VOLUMETRIC := {"low": [3, 0], "medium": [5, 8], "high": [8, 16]}
 const CAMERA_ONLY := 1 << 18               ## art/reflection_probes.gd: things no reflection probe may capture
 const SSR_NEAR := 22.0                     ## m from a hull: farther out, the haze eats every reflection, so SSR rests
-const BUDGET_MS := 15.0                    ## GPU ms per frame that "auto" reflections may use before ray tracing is given up
+const BUDGET_MS := 16.0                    ## GPU ms per frame that "auto" reflections may use before ray tracing is given up
 
 class Hull:
 	var s: Structure
@@ -76,7 +76,7 @@ var effect_strength := 1.0
 var quality := "medium"
 var reflections := "screen"                ## what was asked for: off | screen | hybrid | auto
 var reflections_now := "screen"            ## what runs: off | screen | hybrid (auto picks; hybrid falls back without ray tracing)
-var ao := "low"                            ## off | low (our contact shading, nearly free) | high (engine SSAO, shades ambient light only)
+var ao := "low"                            ## off | low | high: engine SSAO at half resolution, more samples on high
 var indirect := false                      ## engine SSIL: light bouncing between nearby surfaces
 var volumetric := "medium"                 ## low | medium | high
 var cave := 0.0                            ## 0..1, the camera is inside a cave: no daylight reaches it
@@ -118,6 +118,7 @@ var _fx_to := PackedFloat32Array()
 var _flash := Color(0, 0, 0, 0)
 var _beat := 0.0
 var _lens := 0.0
+var _wet_t := 0.0                                 ## s the camera has been under water
 var _was_wet := true
 var _cave_to := 0.0
 var _hull_near := INF                      ## m to the nearest hull, from the slow pass
@@ -297,7 +298,6 @@ func set_quality(level: String) -> void:
 	sun.directional_shadow_max_distance = q.shadow
 	environment.ssr_max_steps = q.ssr
 	RenderingServer.environment_set_ssr_half_size(q.half)
-	RenderingServer.environment_set_ssao_quality(q.ssao, true, 0.5, 2, 30.0, 90.0)
 	RenderingServer.environment_set_ssil_quality(q.ssil, true, 0.5, 2 if q.ssil < 2 else 3, 30.0, 90.0)
 	RenderingServer.screen_space_roughness_limiter_set_active(q.limiter, 0.25, 0.18)
 	var probes := Game.sys("probes")
@@ -345,9 +345,9 @@ func graphics() -> Dictionary:
 func _apply_light() -> void:
 	var q: Dictionary = QUALITY[quality]
 	environment.ssr_enabled = reflections_now != "off" and _hull_near < SSR_NEAR
-	environment.ssao_enabled = ao == "high"
+	environment.ssao_enabled = ao != "off"
+	RenderingServer.environment_set_ssao_quality(maxi(q.ssao, 2) if ao == "high" else 0, true, 0.5, 2 if ao == "high" else 1, 30.0, 90.0)
 	environment.ssil_enabled = indirect
-	_sea.set_shader_parameter("ao_taps", q.ao if ao == "low" else 0)        # our own contact shading; SSAO replaces it
 	var v: Array = VOLUMETRIC[volumetric]
 	_sea.set_shader_parameter("lamp_steps", v[0]); _sea.set_shader_parameter("shaft_steps", v[1])
 
@@ -381,14 +381,22 @@ func _comp_at(p: Vector3) -> Compartment:
 		if c: return c
 	return null
 
+## Lamp visuals ask for soft (PCSS) shadows by themselves; here only the ultra tier pays for them.
+func _soften(l: Light3D, on: bool) -> void:
+	if l.light_size > 0.0:
+		if on: return
+		l.set_meta(&"soft_size", l.light_size); l.light_size = 0.0
+	elif on and l.shadow_enabled and l.has_meta(&"soft_size"): l.light_size = l.get_meta(&"soft_size")
+
 static func _range_of(l: Light3D) -> float: return (l as SpotLight3D).spot_range if l is SpotLight3D else (l as OmniLight3D).omni_range
 
 ## The lamps and lit windows that matter most for the view; also how well every room is lit.
 func _pick_lamps(cam: Vector3, room: Compartment) -> void:
-	var limit: int = QUALITY[quality].lamps
+	var limit: int = QUALITY[quality].lamps; var soft: bool = QUALITY[quality].soft
 	var reach := visibility() * 1.6 + 12.0
 	_near.clear(); _room_light.clear()
 	for l in _lights:
+		_soften(l, soft)
 		if l.light_energy <= 0.01 or not l.is_visible_in_tree(): continue
 		var at := l.global_position; var d := at.distance_to(cam); var r := _range_of(l)
 		if d - r > reach: continue
@@ -447,7 +455,7 @@ func _fill_lamps(cam: Vector3) -> void:
 		var mine := lerpf(0.018, 1.0, smoothstep(0.6, 6.0, p.distance_to(cam)))     # a lamp on your own helmet must not blind you
 		var fog := l.light_volumetric_fog_energy
 		if l is SpotLight3D:
-			var s := l as SpotLight3D; var f := -s.global_basis.z.normalized(); var a := deg_to_rad(minf(s.spot_angle, 85.0))
+			var s := l as SpotLight3D; var f := -s.global_basis.z.normalized(); var a := deg_to_rad(minf(s.spot_angle, 85.0) * (0.66 if s.light_projector else 1.0))   # a shaped beam: its weak skirt shows on rock, not in the water
 			_lamp_pos[n] = Vector4(p.x, p.y, p.z, s.spot_range); _lamp_dir[n] = Vector4(f.x, f.y, f.z, cos(a))
 			_lamp_col[n] = Vector4(c.r * e, c.g * e, c.b * e, cos(a * 0.35)); _lamp_fx[n] = Vector4(mine * fog, 1.0, 0, 0)
 		else:
@@ -632,7 +640,8 @@ func _state(wet: bool, in_room: bool, dt: float, jumped: bool) -> void:
 	var k := 1.0 if jumped else 1.0 - exp(-dt * 7.0)
 	underwater = lerpf(underwater, 1.0 if wet else 0.0, k)
 	indoors = lerpf(indoors, 1.0 if in_room and not wet else 0.0, k)
-	if _was_wet and not wet and not jumped: _lens = 1.0
+	if _was_wet and not wet and not jumped and _wet_t > 0.4: _lens = 1.0       # a real swim, not one frame of water
+	_wet_t = minf(_wet_t + dt, 10.0) if wet else 0.0
 	_was_wet = wet
 	_lens = 0.0 if wet else maxf(0.0, _lens - dt * 0.42)
 

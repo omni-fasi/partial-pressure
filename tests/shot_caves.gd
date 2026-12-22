@@ -4,6 +4,7 @@ extends Node
 ## A lean stage (seabed, caves, the real sea and light, a camera with the diver's lamp) instead of the whole game, which does
 ## not fit the test runner's memory while every shader compiles. SHOT_ONLY=<part of a name> renders matching stops.
 var T
+## Shots land in user://shots/caves/.
 const OUT := "user://shots/caves/%s.png"
 
 class Stage extends Node3D:
@@ -48,7 +49,7 @@ func run() -> void:
 	var env := _system("env", "res://world/sea_env.gd")
 	Game.env = env
 	for n: Node in stage.sys.values(): if n.has_method("start"): n.start(true)
-	Sim.running = true
+	Sim.running = true; RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	var sink := WorldGen.cave("sink"); var ss: Dictionary = sink.spots
 	var tubes := WorldGen.cave("tubes"); var ts: Dictionary = tubes.spots
 	var fis := WorldGen.cave("fissure"); var fs: Dictionary = fis.spots
@@ -71,6 +72,12 @@ func run() -> void:
 		["tubes_glow", tr[2].lerp(tr[3], 0.35) + Vector3(0, 0.4, 0), tr[3] + Vector3(0, -1.0, 0), true],
 		["tubes_mouth", (ts.mouth as Vector3) - (ts.into as Vector3) * 18.0 + Vector3(0, 5.0, 0), (ts.mouth as Vector3) + (ts.into as Vector3) * 4.0 + Vector3(0, -2.0, 0), true],
 		["fissure_mouth", M - into * 16.0 + Vector3(0, 4.0, 0), M + into * 4.0 + Vector3(0, -2.0, 0), true],
+		["sink_bottom", (route[4] + Vector3(0, -20, 0)), C + Vector3(0, -47.0, 0) - dm * 6.0, true],
+		["sink_up", C + Vector3(0, -30.0, 0), C + Vector3(1.0, 6.0, 0), false],
+		["sink_dome_wide", dome - dm * 10.0 + Vector3(0, -3.0, 0), dome + dm * 8.0 + Vector3(0, 0.5, 0), true],
+		["sink_cache", (ss.cache as Vector3) - dm * 0.5 + Vector3(0, 0.4, 0), (ss.cache as Vector3) + dm * 3.0 + Vector3(0, -1.6, 0), true],
+		["tubes_warm", tr[5], tr[6] + Vector3(0, -1.0, 0), true],
+		["fissure_room", (fs.cache as Vector3) + Vector3(0, 1.5, 0), (fs.cache as Vector3) + (fs.into as Vector3) * 3.0 + Vector3(0, -3.0, 0), true],
 		["fissure_crack", fr[1] + Vector3(0, 1.0, 0), fr[2], true],
 	]
 	for s: Array in stops:
@@ -81,6 +88,7 @@ func run() -> void:
 		await _frames(20)
 		print("  %s at %s, inside %s, %s" % [s[0], s[1], caves.inside(s[1]), caves.stats()])
 		await T.shot(OUT % s[0], 20)
+		print("    %d draw calls, %.1f ms GPU" % [RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())])
 	T.check(true, "shots taken")
 	Game.world = null; Game.env = null
 	stage.queue_free()

@@ -283,7 +283,7 @@ func _exit_tree() -> void:
 # ---- every half second ----------------------------------------------------------------------------------------------------
 func live(dt: float) -> void:
 	if structure == null: return
-	var p := Game.player as Node3D
+	var p: Node3D = Game.player as Node3D if is_instance_valid(Game.player) else null
 	var near := p != null and is_instance_valid(p) and p.global_position.distance_to(pos) < 90.0
 	if near and not reached: reached = true
 	for l in _pot_lights: l.visible = near and not opened
@@ -370,7 +370,7 @@ func _knock_clock() -> void:
 	_last_phase = ph
 
 func _evening() -> void:
-	var p := Game.player as Node3D
+	var p: Node3D = Game.player as Node3D if is_instance_valid(Game.player) else null
 	if p == null or not is_instance_valid(p): return
 	var j: Node = sites.site("junction") if sites else null
 	var answered := j != null and bool(j.get("closed"))

@@ -43,7 +43,7 @@ func set_down(ask := false) -> MarkerBuoy:
 	var b := MarkerBuoy.place(gw, s.pos, gw.take_uid(), gw.buoy_name())
 	player.inventory.changed.emit(); Sfx.play("build", b.global_position, -6.0)
 	if ask: GearNameBox.ask(b.title, b.rename)
-	else: Events.toast.emit("%s set. It shows on the compass." % b.title, "info")
+	else: Events.toast.emit("%s set. It is on the compass and the map." % b.title, "info")
 	return b
 
 func use(_dt: float, _primary: bool, _secondary: bool, just: bool, just2: bool) -> void:

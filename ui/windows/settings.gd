@@ -67,19 +67,19 @@ func _video() -> void:
 func _graphics() -> void:
 	_body.add_child(Kit.section("Preset"))
 	_row("Quality", Kit.choice([["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]], Settings.value("video/quality"), _preset),
-		"Shadows, snow, water detail, and every option below")
+		"Sets every option below. Ultra is for stronger graphics cards")
 	_preset_note = UITheme.text("", 15, UITheme.DIM); _body.add_child(_preset_note); _note_preset()
 	_body.add_child(Kit.section("Light"))
 	var refl := Kit.choice([["auto", "Automatic"], ["off", "Off"], ["screen", "Screen space"], ["hybrid", "Ray traced (hybrid)"]], Settings.value("video/reflections"), func(v: String) -> void: _set_graphics("video/reflections", v))
 	var why := Settings.rt_reason()
 	if why != "":
 		var b := refl.get_child(3) as Button; b.disabled = true; b.tooltip_text = why
-	_row("Reflections", refl, "Metal and wet floors mirror what is around them. Screen space about 1 ms, ray traced about 3 ms more" +
+	_row("Reflections", refl, "Metal and wet floors mirror what is around them. Screen space about 1 ms, ray traced 1 to 3 ms more" +
 		("" if why == "" else ". Ray traced: unavailable. " + why))
 	_row("Room probes", Kit.toggle(Settings.value("video/probes"), func(on: bool) -> void: _set_graphics("video/probes", on)),
 		"Each room keeps a picture of itself: light from its own lamps, reflections that fit its walls. Almost free once taken")
 	_row("Ambient occlusion", Kit.choice([["off", "Off"], ["low", "Low"], ["high", "High"]], Settings.value("video/ao"), func(v: String) -> void: _set_graphics("video/ao", v)),
-		"Shade in corners, under machines and between pipes. Low is almost free, high about 1 ms")
+		"Shade in corners, under machines and between pipes. About half a ms")
 	_row("Indirect light", Kit.toggle(Settings.value("video/indirect"), func(on: bool) -> void: _set_graphics("video/indirect", on)),
 		"Lit walls pass some of their light to what stands next to them. About 1.5 ms")
 	_row("Volumetric light", Kit.choice([["low", "Low"], ["medium", "Medium"], ["high", "High"]], Settings.value("video/volumetric"), func(v: String) -> void: _set_graphics("video/volumetric", v)),
@@ -90,7 +90,7 @@ func _graphics() -> void:
 	_row("Upscaling", Kit.choice([["off", "Off"], ["fsr1", "FSR 1"], ["fsr2", "FSR 2"]], Settings.value("video/upscale"), func(v: String) -> void: _set_graphics("video/upscale", v)),
 		"How a smaller picture is brought up to the screen. FSR 2 also smooths edges and ignores the setting above")
 	_row("Render scale", Kit.slider(0.5, 1.0, 0.05, Settings.value("video/scale"), _percent, func(v: float) -> void: _set_graphics("video/scale", v)),
-		"Of the 3D picture. Text stays sharp. 75% saves about a third of the frame")
+		"How finely the sea and the base are drawn. Text stays sharp. 77% looks nearly the same as 100% and saves a quarter of the frame")
 	_frame = UITheme.text("", 16, UITheme.DIM); _body.add_child(Kit.pad(4)); _body.add_child(_frame)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	_frame_t = Timer.new(); _frame_t.wait_time = 0.5; _frame_t.autostart = true; _frame_t.process_mode = Node.PROCESS_MODE_ALWAYS

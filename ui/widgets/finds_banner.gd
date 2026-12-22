@@ -43,7 +43,7 @@ func _build() -> void:
 	var band := Band.new(); band.custom_minimum_size = Vector2(22, 0); h.add_child(band)
 	var v := UITheme.vbox(2); v.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(v)
 	var top := Control.new(); top.custom_minimum_size.y = 14; top.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_child(top)
-	_kind = UITheme.label("BLUEPRINT FOUND", "label", 20, RUST); v.add_child(_kind)
+	_kind = UITheme.label("Blueprint found", "label", 20, RUST); v.add_child(_kind)
 	_title = UITheme.label("", "head", 50, INK); _title.custom_minimum_size.x = 520; v.add_child(_title)
 	_made = UITheme.label("", "body", 20, INK_SOFT); v.add_child(_made)
 	_from = UITheme.label("", "body", 16, INK_DIM); v.add_child(_from)

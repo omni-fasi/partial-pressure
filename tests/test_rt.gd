@@ -83,6 +83,17 @@ func _scene_logic() -> void:
 	T.check(items[near.get_instance_id()].kind == items[far.get_instance_id()].kind, "same mesh and material share one kind")
 	var e = items[near.get_instance_id()].kind.mesh
 	T.check(e.state >= 1, "near mesh is queued for its BLAS")
+	# a lamp that is switched on: another material, or the same one glowing
+	var lamp := StandardMaterial3D.new(); lamp.emission_enabled = true; lamp.emission = Color(1, 1, 1); lamp.emission_energy_multiplier = 1.0
+	near.material_override = lamp
+	var it_near = items[near.get_instance_id()]
+	sc.call("_refresh", it_near)
+	T.near((it_near.kind.mats[0][3] as Color).r, 1.0, 0.001, "a changed material is followed")
+	lamp.emission_energy_multiplier = 3.0
+	for i in 12: sc.call("_watch_materials")
+	T.near((it_near.kind.mats[0][3] as Color).r, 3.0, 0.001, "a brighter lamp is followed")
+	near.material_override = steel
+	sc.call("_refresh", it_near)
 	# a multimesh change is seen, a removed node leaves
 	mm.instance_count = 3
 	for i in 3: mm.set_instance_transform(i, Transform3D(Basis(), Vector3(0, i * 2.0, 6)))
@@ -112,6 +123,6 @@ func _ground() -> void:
 	if done.size() == 1:
 		var vb: PackedByteArray = done[0][1]
 		var n: int = Scene.get_script_constant_map().TILE_N
-		T.check(vb.size() == n * n * 28, "tile: positions, normals, colours")
+		T.check(vb.size() == n * n * 40, "tile: positions, normals, colours")
 		var y := vb.decode_float(4)
 		T.near(y, WorldGen.height(0.0, 0.0), 0.01, "tile height is the seabed")

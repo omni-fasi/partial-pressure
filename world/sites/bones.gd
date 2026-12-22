@@ -7,6 +7,11 @@ func setup() -> void: id = "bones"; title = "Whale fall"; radius = 13.0
 func locate() -> void:
 	var c := WorldGen.canyon(900.0)
 	pos = seek(float(c.x) + 40.0, 880.0, 250.0, 190.0, 10.0, 400.0, 9.0); yaw = -0.3
+## In some worlds the best spot is in the middle of Haldane: then the next best one clear of the town.
+func clear_of(at: Vector3, r: float) -> void:
+	if Vector2(pos.x - at.x, pos.z - at.z).length() > r: return
+	var c := WorldGen.canyon(900.0)
+	pos = seek(float(c.x) + 40.0, 880.0, 250.0, 190.0, 10.0, 400.0, 9.0, at, r)
 
 func describe() -> String: return "Skeleton of a large whale, picked clean. Bone worms and mats of bacteria. A camera tripod stands at the head."
 

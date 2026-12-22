@@ -36,25 +36,35 @@ class Remains extends StaticBody3D:
 	func _init(caves_: Node) -> void:
 		caves = caves_; name = "remains"; collision_layer = Defs.L_DEVICE; collision_mask = 0
 		var k := MeshKit.new()
-		k.capsule(0.17, 0.72, Vector3(0, 0.17, 0), "rubber", Vector3(0, 0, 90), 12)                     # body, lying on its side
-		k.sphere(0.115, Vector3(-0.5, 0.2, 0.02), "rubber", 12)                                            # hood
-		k.box(Vector3(0.05, 0.11, 0.15), Vector3(-0.6, 0.2, 0.05), "glass_dark", 0.02)                     # mask
-		k.box(Vector3(0.03, 0.13, 0.18), Vector3(-0.585, 0.2, 0.05), "rubber", 0.01)
-		for s in [-1.0, 1.0]:
-			k.capsule(0.075, 0.86, Vector3(0.66, 0.1 + s * 0.035, s * 0.09), "rubber", Vector3(0, s * 6.0, 90), 10)   # legs
-			k.box(Vector3(0.48, 0.025, 0.17), Vector3(1.24, 0.05 + s * 0.03, s * 0.11), "rubber", 0.01, Vector3(0, 0, 12))   # fins
-			k.capsule(0.06, 0.58, Vector3(-0.12, 0.1, s * 0.25), "rubber", Vector3(0, s * 25.0, 90), 10)    # arms
-			k.cyl(0.092, 0.66, Vector3(0.04, 0.33, s * 0.1 + 0.0), "paint_yellow", Vector3(0, 0, 90), 14)   # twin bottles
-		k.cyl(0.03, 0.22, Vector3(-0.33, 0.33, 0), "brass", Vector3(90, 0, 0), 8)                         # manifold
-		k.cyl(0.035, 0.05, Vector3(-0.35, 0.33, -0.12), "brass", Vector3(0, 0, 90), 8)
-		k.cyl(0.035, 0.05, Vector3(-0.35, 0.33, 0.12), "brass", Vector3(0, 0, 90), 8)
-		k.box(Vector3(0.06, 0.36, 0.44), Vector3(0.12, 0.17, 0), "black", 0.01)                            # harness band
-		k.box(Vector3(0.2, 0.13, 0.08), Vector3(0.24, 0.12, 0.22), "paint_orange", 0.015)                  # the case on the belt
-		k.box(Vector3(0.12, 0.012, 0.09), Vector3(-0.02, 0.1, 0.27), "paint_white", 0.004, Vector3(0, 0, 20))     # wrist slate
-		# the scooter, flat, nose in the sand
-		k.cyl(0.14, 0.72, Vector3(0.3, 0.13, -0.62), "paint_orange", Vector3(0, 70, 86), 16)
-		k.cyl(0.165, 0.16, Vector3(0.43, 0.15, -0.26), "black", Vector3(0, 70, 86), 16, 0.01)
-		k.box(Vector3(0.05, 0.24, 0.05), Vector3(0.2, 0.3, -0.84), "steel_dark", 0.01, Vector3(0, 70, 0))
+		var suit: Material = Mats.tint("rubber", Color("33393a")); var skin := Mats.tint("rubber", Color("4b5046")); var tank := Mats.tint("paint_white", Color("a08d4c")); var silt := Mats.tint("concrete", Color("e6e0cc"))
+		var weed := Mats.tint("insulation", Color("4d5a2e")); var crust := Mats.tint("concrete", Color("a9846e")); var pale := Mats.tint("concrete", Color("cbbfa6"))
+		# face down, one arm still out towards the line, knees drawn up a little
+		ToolShapes.ellipsoid(k, Vector3(0.30, 0.13, 0.21), Vector3(-0.16, 0.14, 0), suit, Vector3(0, 0, 4)); ToolShapes.ellipsoid(k, Vector3(0.26, 0.12, 0.18), Vector3(0.22, 0.12, 0.01), suit, Vector3(0, 6, -3))
+		ToolShapes.ellipsoid(k, Vector3(0.13, 0.105, 0.105), Vector3(-0.53, 0.12, 0.03), suit, Vector3(0, 18, 8)); k.ring(0.075, 0.018, Vector3(-0.42, 0.13, 0.01), suit, Vector3(0, 0, 80), 16, 8)
+		k.box(Vector3(0.04, 0.09, 0.15), Vector3(-0.63, 0.085, 0.06), "glass_dark", 0.02, Vector3(0, 18, 24)); k.box(Vector3(0.22, 0.028, 0.012), Vector3(-0.53, 0.135, -0.072), "rubber", 0.004, Vector3(0, 18, 8))
+		ToolShapes.finger(k, [Vector3(-0.32, 0.12, 0.20), Vector3(-0.52, 0.06, 0.36), Vector3(-0.80, 0.045, 0.30)], 0.052, suit); ToolShapes.ellipsoid(k, Vector3(0.085, 0.03, 0.05), Vector3(-0.90, 0.045, 0.27), skin, Vector3(0, 20, 0))
+		ToolShapes.finger(k, [Vector3(-0.30, 0.12, -0.20), Vector3(-0.14, 0.06, -0.38), Vector3(0.10, 0.045, -0.34)], 0.052, suit); ToolShapes.ellipsoid(k, Vector3(0.08, 0.03, 0.05), Vector3(0.19, 0.04, -0.32), skin, Vector3(0, -12, 0))
+		ToolShapes.finger(k, [Vector3(0.40, 0.11, 0.10), Vector3(0.74, 0.09, 0.26), Vector3(1.10, 0.06, 0.16)], 0.070, suit); ToolShapes.finger(k, [Vector3(0.40, 0.11, -0.09), Vector3(0.80, 0.07, -0.10), Vector3(1.18, 0.05, -0.16)], 0.070, suit)
+		k.box(Vector3(0.56, 0.018, 0.17), Vector3(1.40, 0.07, 0.10), "rubber", 0.006, Vector3(4, 10, 6)); k.box(Vector3(0.56, 0.018, 0.17), Vector3(1.46, 0.045, -0.20), "rubber", 0.006, Vector3(-5, 8, 3))
+		for f: Array in [[Vector3(1.40, 0.07, 0.10), Vector3(4, 10, 6)], [Vector3(1.46, 0.045, -0.20), Vector3(-5, 8, 3)]]:
+			for z: float in [-0.08, 0.08]: k.box(Vector3(0.50, 0.035, 0.014), (f[0] as Vector3) + Basis.from_euler((f[1] as Vector3) * (PI / 180.0)) * Vector3(0, 0, z), "rubber", 0.004, f[1])
+		# twin bottles gone chalky, their manifold, harness and the hoses that ran out
+		for sg: float in [-1.0, 1.0]:
+			k.lathe(PackedVector2Array([Vector2(0, -0.33), Vector2(0.06, -0.33), Vector2(0.084, -0.30), Vector2(0.084, 0.20), Vector2(0.066, 0.28), Vector2(0.026, 0.32), Vector2(0.026, 0.35), Vector2(0, 0.35)]), Vector3(0.02, 0.32, sg * 0.090), tank, Vector3(0, 0, 90), 20, true)
+			k.cyl(0.0855, 0.07, Vector3(0.12, 0.32, sg * 0.090), Mats.tint("paint_white", Color("b9b4a0")), Vector3(0, 0, 90), 20, 0.0); k.cyl(0.024, 0.05, Vector3(-0.36, 0.325, sg * 0.150), "rubber", Vector3(90, 0, 0), 12, 0.004)
+		k.tube(PackedVector3Array([Vector3(-0.36, 0.32, -0.13), Vector3(-0.36, 0.32, 0.13)]), 0.016, "brass", 10, 0.0); k.tube(PackedVector3Array([Vector3(-0.37, 0.32, 0.03), Vector3(-0.46, 0.30, 0.16), Vector3(-0.62, 0.10, 0.24), Vector3(-0.68, 0.05, 0.14)]), 0.012, "rubber", 8, 0.08)
+		k.tube(PackedVector3Array([Vector3(-0.37, 0.32, -0.04), Vector3(-0.44, 0.28, -0.20), Vector3(-0.30, 0.04, -0.46), Vector3(-0.02, 0.03, -0.56)]), 0.011, "rubber", 8, 0.10); k.cyl(0.034, 0.022, Vector3(0.02, 0.035, -0.57), "brass", Vector3(8, 0, 12), 16, 0.004)
+		for x: float in [-0.10, 0.20]: k.box(Vector3(0.045, 0.30, 0.39), Vector3(x, 0.235, 0), "black", 0.03)
+		k.box(Vector3(0.2, 0.10, 0.07), Vector3(0.28, 0.10, 0.23), Mats.tint("paint_orange", Color("a8552c")), 0.015, Vector3(0, 6, 0)); k.box(Vector3(0.12, 0.012, 0.09), Vector3(-0.70, 0.10, 0.32), "paint_white", 0.004, Vector3(0, 20, 6))    # case, wrist slate
+		# the scooter where it ran down, nose in the sand
+		var was := k.xf; k.xf = was * Transform3D(Basis.from_euler(Vector3(-0.16, 1.15, 0.35)).scaled(Vector3.ONE * 1.25), Vector3(0.42, 0.16, -0.78)); load("res://player/tools/scooter_tool.gd").shell(k, func(spec: String) -> Material: return Mats.tint("paint_white", Color("a88a3a")) if spec == "paint_yellow" else ToolShapes.world(spec), Vector3.ZERO); k.xf = was
+		# what the years laid over him: silt in the lee, growth on everything that stands up
+		for e: Array in [[Vector3(0.62, 0.10, 0.34), Vector3(0.95, 0.0, 0.05)], [Vector3(0.50, 0.09, 0.28), Vector3(-0.30, 0.0, 0.28)], [Vector3(0.42, 0.10, 0.26), Vector3(0.62, 0.0, -0.72)], [Vector3(0.24, 0.035, 0.12), Vector3(0.24, 0.235, 0.0)]]: ToolShapes.ellipsoid(k, e[0], e[1], silt, Vector3.ZERO, 18, 10)
+		var rng := RandomNumberGenerator.new(); rng.seed = 71
+		for i in 16: ToolShapes.lump(k, rng.randf_range(0.012, 0.034), Vector3(rng.randf_range(-0.30, 0.30), rng.randf_range(0.36, 0.405), (0.09 if i % 2 else -0.09) + rng.randf_range(-0.03, 0.03)), crust if i % 3 else pale, 90 + i, Vector3(1, 0.7, 1))
+		for i in 26:
+			var at := Vector3(rng.randf_range(-0.34, 0.34), 0.385, 0.09 if i % 2 else -0.09) if i < 16 else Vector3(rng.randf_range(0.5, 1.2), 0.10, rng.randf_range(-0.16, 0.24)); var tip := Vector3(rng.randf_range(-0.07, 0.07), rng.randf_range(0.07, 0.17), rng.randf_range(-0.07, 0.07))
+			k.tube(PackedVector3Array([at, at + tip * 0.6, at + tip + Vector3(0.03, 0, 0.02)]), 0.0045, weed, 5, 0.03)
 		Kit.mesh(k, self, 140.0)
 		add_child(Kit.shape_box(Vector3(1.9, 0.5, 1.1), Vector3(0.25, 0.22, -0.15)))
 	func taken() -> bool: return caves.is_taken(key)
@@ -202,7 +212,7 @@ class Crystal extends StaticBody3D:
 static func guide_line(points: PackedVector3Array, every := 14.0, stake := true) -> Node3D:
 	var root := Node3D.new(); root.name = "guide_line"
 	if points.size() < 2: return root
-	var line := Kit.mat(Color(0.78, 0.74, 0.62), 0.85)
+	var line := Kit.mat(Color(0.50, 0.47, 0.39), 0.9)
 	var arrow := Kit.mat(Color(0.93, 0.38, 0.1), 0.6)
 	var pts := PackedVector3Array()
 	for i in points.size() - 1:

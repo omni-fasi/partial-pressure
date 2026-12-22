@@ -14,6 +14,18 @@ Read this first in the next session, then docs/ROUND3.md (the current round's br
 
 ## Round 3 RESUMED on Opus 5.6: docs/round3/round3_resume.js, run wf_8d275d98-600
 
+Also running outside that workflow: an agent rebuilding Haldane's look (abandoned, no roads, varies with the seed) and an agent
+auditing explorability and balance over many seeds (docs/BALANCE.md, tests/test_explorable.gd, tests/test_balance.gd).
+Open before shipping: confirm the rt system no longer runs the game out of memory (seen 2026-12-21 21:24); check the anglerfish,
+the schooner, the Sink air pocket and decor ceiling light streaks; the owner must play for fun, bots cannot judge it.
+
+Balance audit, first pass done (docs/BALANCE.md): chapter 3 no longer kills, finds spread out, gas mixes fixed. Second pass running:
+decompression from about 50 real minutes to about 10, tubes cold margin, old saves with the new find layout, titanium depth in the handbook.
+For the art pass: schooner too thin, vent smoke is separate puffs, kelp hides the salvage barge, plus the list above.
+
+**22 December 2026, night: round 3 swarm finished.** Haldane rebuilt, balance second pass done, full suite being rerun. Round 4 starts:
+docs/ROUND4.md (owner asleep, asked for an overnight session; UI rework included).
+
 ## Round 3 status before that (swarm stopped at the owner's request; all 124 changed scripts compile; tests/test_boot.gd passes 4/0)
 Finished (reports in docs/round3/finished_reports.json): **progression** (blueprint locks, data tapes, research bench, banner, journal,
 map places), **pois** (54 finds of 15 kinds, 32 buried caches, 208 checks), **life** (cave/vent/town/deep species, life_list()).

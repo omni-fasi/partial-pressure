@@ -93,8 +93,10 @@ func _starter() -> void:
 # ---- the places ------------------------------------------------------------------------------------------------------------
 func _sites(fw: FakeWorld) -> void:
 	Sim.reset(Vector3(0, WorldGen.height(0, 0) + 1.0, 0)); Starter.build(Sim.base)
+	var sites_script: Script = load("res://world/sites.gd")
+	for n: String in sites_script.IDS: load("res://world/sites/%s.gd" % n)            # compiling them is not what is timed
 	var t0 := Time.get_ticks_msec()
-	var sites: Node = load("res://world/sites.gd").new(); fw.sys["sites"] = sites; fw.add_child(sites)
+	var sites: Node = sites_script.new(); fw.sys["sites"] = sites; fw.add_child(sites)
 	var placed := Time.get_ticks_msec() - t0
 	T.check(placed < 900, "finding the eleven places is quick (%d ms)" % placed)
 	var l: Array = sites.list()
@@ -240,6 +242,14 @@ class FakeCaves extends Node:
 		if places.has(id) and not places[id].found: places[id].found = true; Events.discovered.emit("cave:" + id)
 	func inside(p: Vector3) -> bool: return inside_at != Vector3.INF and p.distance_to(inside_at) < 20.0
 
+class FakePois extends Node:
+	var items: Array = []
+	var plans := {}                                    ## blueprint -> find id
+	func list() -> Array: return items
+	func holding(bp: String) -> String: return plans.get(bp, "")
+	func hear(id: String) -> void:
+		for e: Dictionary in items: if e.id == id: e.heard = true
+
 class FakeWin extends RefCounted:
 	var id := ""
 
@@ -283,6 +293,9 @@ func _story(fw: FakeWorld) -> void:
 	_reachable()
 	var ui := FakeUI.new(); add_child(ui); Game.ui = ui
 	var caves := _caves(fw)
+	var pois := FakePois.new(); fw.sys["pois"] = pois; fw.add_child(pois)
+	for e: Array in [["survey_camp_0", "bp_detector", Vector3(150, -35, 0)], ["research_lander_0", "bp_pinger", Vector3(400, -80, 0)], ["salvage_barge_0", "bp_lift_bag", Vector3(0, -60, 300)], ["dive_ship_0", "bp_chamber", Vector3(0, -130, 500)]]:
+		pois.items.append({"id": e[0], "name": "Find " + e[0], "kind": "", "pos": e[2], "radius": 9.0, "found": false, "heard": false}); pois.plans[e[1]] = e[0]
 	var st: Node = load("res://main/story.gd").new(); fw.sys["story"] = st; fw.add_child(st)
 	var seen := []
 	Events.objective_changed.connect(func(o: Dictionary) -> void: seen.append(o.get("id", "")))
@@ -333,9 +346,13 @@ func _story(fw: FakeWorld) -> void:
 	T.check(st._said.has("blueprint"), "the first plan gets a radio line")
 	var bench: Device = Sim.base.add_device("research_bench", Transform3D(Basis.IDENTITY, Vector3(3, 1, 1))); st._advance()
 	T.check(st.current.id == "tape" and str(st.current.text).contains(InputActions.key_name("alt_interact")), "a bench built: then a tape (%s)" % st.current.id)
+	T.check(pois.items[0].heard and pois.items[1].heard and not pois.items[2].heard, "the two near wrecks with drawings go on the map, the deeper two do not yet")
+	T.check(ui.toasts.has("New on your map: 2 wrecks with drawings aboard."), "and a note says so")
+	T.check(str(st.current.text).contains("Find survey_camp_0") and st.current.get("pos") == Vector3(150, -35, 0), "with no tape in hand it sends the diver to the nearest: " + str(st.current.text))
 	bench.state.read = 1; st._latch(); st._advance()
 	T.check(st.facts.has("tape") and st.chapter == 3 and st.current.id == "deep_room", "a tape read: chapter 3 opens on the deep room (%s)" % st.current.id)
 	T.check(ui.toasts.has("Chapter 3: Deeper."), "chapter 3 is announced")
+	T.check(pois.items[2].heard and pois.items[3].heard, "and marks the barge and the dive ship")
 	Game.learn("bp_rebreather", "the Sink"); st._advance()
 	T.check(st.current.id == "tubes" and caves.heard.has("tubes"), "the rebreather found: then the lava tubes, put on the map (%s %s)" % [st.current.id, str(caves.heard)])
 	T.check(str(st.current.text).contains("helmet") and (st.current.pos as Vector3).distance_to(caves.places.tubes.pos) < 0.1, "the tubes' text warns of the gas and marks the place")
@@ -406,9 +423,15 @@ func _story(fw: FakeWorld) -> void:
 	T.check(not st1.done.has("diver") and not st1.done.has("deep_room") and not st1.done.has("tubes"), "the diver, the deep room and the tubes are left behind, not ticked off")
 	st1.done.erase("trimix"); st1._advance()
 	T.check(st1.current.id == "trimix" and st1.chapter == 3, "lessons are never left behind (%s)" % st1.current.id)
+	for id: String in ["trimix", "plans", "logs", "junction", "reach", "restore"]: st1.done[id] = true
+	st1._on_ended("open"); st1._advance()
+	T.check(st1.done.has("choose") and st1.current.id == "diver", "after the ending, what was passed by comes back as the goal (%s)" % st1.current.id)
+	for o: Dictionary in st1._objectives: if o.id != "after": st1.done[o.id] = true
+	st1._advance()
+	T.check(st1.current.id == "after" and st1.current.goal > st1.current.progress, "then the drawings still out there (%.0f of %.0f)" % [st1.current.progress, st1.current.goal])
 	Game.known = known
 	st1.queue_free(); fw.sys["story"] = st
-	sites.queue_free(); st.queue_free(); caves.queue_free(); fw.sys.clear()
+	sites.queue_free(); st.queue_free(); caves.queue_free(); pois.queue_free(); fw.sys.clear()
 	Game.ui = null; ui.queue_free()
 	await get_tree().process_frame
 
@@ -505,6 +528,12 @@ func _in_game() -> void:
 		T.check(not sink.is_empty() and st.chapter == 2 and st.current.get("id") == "sink", "the real caves: chapter 2 opens on the Sink (%s)" % st.current.get("id"))
 		T.check(bool(sink.get("heard", false)) or bool(sink.get("found", false)), "and the Sink is on the map")
 		T.check(st.current.get("pos") is Vector3 and (st.current.pos as Vector3).distance_to(sink.get("pos", Vector3.INF)) < 1.0, "with a marker on its rim")
+		var pois := Game.sys("pois")
+		if pois and pois.has_method("holding"):
+			for bp: String in st.NEAR_PLANS + st.DEEPER_PLANS: T.check(pois.holding(bp) != "", "a real wreck holds %s" % bp)
+			for id: String in ["sink", "diver", "bench"]: st.done[id] = true
+			st._advance()
+			T.check(st.current.get("id") == "tape" and st.current.get("pos") is Vector3 and str(st.current.text).contains("bearing"), "the tape step points at a real wreck: %s" % str(st.current.get("text")))
 	Events.radio.disconnect(hear)
 	g.queue_free()
 	await get_tree().process_frame

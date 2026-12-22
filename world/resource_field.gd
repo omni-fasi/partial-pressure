@@ -126,7 +126,7 @@ static func _off_rocks(q: Vector2) -> Vector2:
 
 # ------------------------------------------------------------------------------------------------- streaming
 func _centre() -> Vector3:
-	if Game.player and is_instance_valid(Game.player) and Game.player.is_inside_tree(): return Game.player.global_position
+	if Game.player and is_instance_valid(Game.player) and Game.player.is_inside_tree(): return Game.player.viewpoint() if Game.player.has_method("viewpoint") else Game.player.global_position
 	var cam := get_viewport().get_camera_3d()
 	return cam.global_position if cam else Vector3(0, WorldGen.START_Y, 0)
 

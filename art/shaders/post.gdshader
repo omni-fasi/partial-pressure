@@ -38,7 +38,7 @@ void fragment() {
 		vec2 q = vec2(p.x * 1.5, p.y * 0.38 - t * 0.13);
 		float n = textureLod(noise_tex, q, 2.6).r; float n2 = textureLod(noise_tex, q + vec2(0.02, 0.0), 2.6).r; float n3 = textureLod(noise_tex, q + vec2(0.0, 0.02), 2.6).r;
 		float m = smoothstep(0.72 - 0.42 * lens, 0.86 - 0.36 * lens, n);
-		o += vec2(n2 - n, n3 - n) * 0.16 * m * smoothstep(0.0, 0.5, lens);
+		o += vec2(n2 - n, n3 - n) * 0.055 * m * smoothstep(0.0, 0.5, lens);
 	}
 	uv = clamp(uv + o, vec2(0.001), vec2(0.999));
 

@@ -8,6 +8,15 @@ const DIR := "user://shots/rt/"
 func _frames(n: int) -> void:
 	for i in n: await get_tree().process_frame
 
+## Resident memory of this process (Linux), the engine's own count and video memory.
+func _mem(what: String) -> void:
+	var rss := 0
+	var f := FileAccess.open("/proc/self/status", FileAccess.READ)       # no length: line by line
+	while f and not f.eof_reached():
+		var l := f.get_line()
+		if l.begins_with("VmRSS"): rss = int(l) / 1024; break
+	printerr("rt mem  rss %d MB  static %d MB  video %d MB  %s" % [rss, OS.get_static_memory_usage() >> 20, int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)) >> 20, what])
+
 func _view(p: Node, pos: Vector3, look: Vector3) -> void:
 	p.teleport(pos)
 	var d := (look - pos).normalized()
@@ -85,75 +94,25 @@ func run() -> void:
 	var g: Node = load("res://main/game.tscn").instantiate()
 	add_child(g)
 	var rt: Node = Game.sys("rt")
-	var step := OS.get_environment("RT_STEP") != ""
-	if step and rt: rt.set_mode(0)
-	for i in 20:
-		await _frames(10)
-		if step and rt: rt.set_mode(0)
-		printerr("rt shot: frame %d  %d ms  mem %d MB  %s" % [(i + 1) * 10, Time.get_ticks_msec(), OS.get_static_memory_usage() >> 20, rt.stats() if rt else {}])
-	if step and rt:
-		var sc: Object = rt.get("_scene")
-		var cam := get_viewport().get_camera_3d().global_position
-		sc.set("_cam", cam)
-		var pend: Array = sc.get("_pending")
-		printerr("rt step pending ", pend.size(), " mem ", OS.get_static_memory_usage() >> 20)
-		var batch := pend.duplicate(); pend.clear()
-		var k := 0
-		for n: Variant in batch:
-			if is_instance_valid(n): sc.call("_admit", n)
-			k += 1
-			if k % 500 == 0: printerr("rt step admit ", k, " mem ", OS.get_static_memory_usage() >> 20)
-		printerr("rt step admitted ", sc.call("counts"), " mem ", OS.get_static_memory_usage() >> 20)
-		sc.call("_select", cam)
-		printerr("rt step selected ", sc.call("counts"), " mem ", OS.get_static_memory_usage() >> 20)
-		sc.call("_ground", cam)
-		await _frames(5)
-		sc.call("_take_tiles")
-		printerr("rt step ground ", sc.call("counts"), " mem ", OS.get_static_memory_usage() >> 20)
-		var want: Array = sc.get("_want")
-		sc.call("_read_meshes")
-		printerr("rt step read ", sc.call("counts"), " readbacks ", sc.get("readbacks"), " mem ", OS.get_static_memory_usage() >> 20)
-		var fx: Object = rt.get("_effect")
-		var ups: Array = (sc.get("_uploads") as Array).duplicate()
-		(sc.get("_uploads") as Array).clear()
-		var near_keep: Array = (sc.get("_near") as Array).duplicate()
-		(sc.get("_near") as Array).clear()
-		var tiles: Dictionary = sc.get("_tiles")
-		for t: Variant in tiles.values(): t.near = false
-		rt.set_process(false)
-		if OS.get_environment("RT_NOMV") != "": fx.set("needs_motion_vectors", false)
-		rt.set("mode", 1)
-		rt.call("_attach")
-		fx.set("mode", 1)
-		fx.set("main_cam", get_viewport().get_camera_3d().get_camera_transform())
-		for i in 4:
-			await _frames(1)
-			printerr("rt gpu A (setup only) %d mem %d MB %s" % [i, OS.get_static_memory_usage() >> 20, rt.stats()])
-		var only_one: Array = ups.slice(0, 1)
-		(sc.get("_uploads") as Array).append_array(only_one)
-		for i in 3:
-			await _frames(1)
-			printerr("rt gpu B (1 blas) %d mem %d MB %s" % [i, OS.get_static_memory_usage() >> 20, rt.stats()])
-		(sc.get("_uploads") as Array).append_array(ups.slice(1))
-		for i in 4:
-			await _frames(1)
-			printerr("rt gpu C (all blas) %d mem %d MB %s" % [i, OS.get_static_memory_usage() >> 20, rt.stats()])
-		(sc.get("_near") as Array).append_array(near_keep.slice(0, 4))
-		sc.set("_tlas_dirty", true)
-		for i in 4:
-			await _frames(1)
-			printerr("rt gpu D (4 items traced) %d mem %d MB %s" % [i, OS.get_static_memory_usage() >> 20, rt.stats()])
-		(sc.get("_near") as Array).append_array(near_keep.slice(4))
-		for t: Variant in tiles.values(): t.near = true
-		sc.set("_tlas_dirty", true)
-		for i in 4:
-			await _frames(1)
-			printerr("rt gpu E (all traced) %d mem %d MB %s" % [i, OS.get_static_memory_usage() >> 20, rt.stats()])
-		rt.set_process(true)
-		rt.set_mode(1)
-		for i in 60:
-			await _frames(1)
-			printerr("rt step %d  mem %d MB  %s" % [i, OS.get_static_memory_usage() >> 20, rt.stats()])
+	if rt: rt.set_mode(0)                                    # the game settles first, then the pass starts: its own cost is visible
+	await _frames(1)
+	if rt: rt.set_mode(0)                                    # the settings may have switched it on again
+	await _frames(60)
+	_mem("game without the pass")
+	if OS.get_environment("RT_MEM") != "":                   # what the engine's own extra passes cost, without any ray
+		var fx := CompositorEffect.new(); fx.effect_callback_type = CompositorEffect.EFFECT_CALLBACK_TYPE_POST_SKY
+		var co := Compositor.new(); co.compositor_effects = [fx] as Array[CompositorEffect]
+		get_viewport().get_camera_3d().compositor = co
+		for i in 3: await _frames(1); _mem("empty effect %d" % i)
+		fx.needs_normal_roughness = true
+		for i in 3: await _frames(1); _mem("normal_roughness %d" % i)
+		fx.needs_separate_specular = true
+		for i in 3: await _frames(1); _mem("separate specular %d" % i)
+		get_viewport().get_camera_3d().compositor = null
+	if rt: rt.set_mode(1)
+	for i in 8:
+		await _frames(1 if i < 4 else 20)
+		_mem("pass on, step %d %s" % [i, rt.stats() if rt else {}])
 	T.check(rt != null and rt.has_method("supported"), "rt system is there")
 	if rt == null: return
 	var p: Node3D = Game.player
@@ -188,16 +147,34 @@ func run() -> void:
 	var eye := spot + dir * 3.2 + Vector3.UP * 1.5
 	views["plate"] = [eye, spot - dir * 0.6]
 	views["plate_far"] = [spot + dir * 1.6 + Vector3.UP * 0.9, spot - dir * 4.0 + Vector3.UP * 0.6]
+	# the moon pool's ring from below, the window from inside and from outside
+	views["pool"] = [spot - dir * 0.5 + Vector3(-1.5, 2.2, 0.0), mid + Vector3(-2.5, -2.4, 0.0)]
+	views["in_window"] = [o + Vector3(0.6, 0.0, 0.0), o + Vector3(1.8, 0.0, 3.0)]
+	# far places: new ground, new meshes, the largest number of things near the camera
+	var sites: Node = Game.sys("sites")
+	for e: Dictionary in (sites.list() if sites and sites.has_method("list") else []):
+		if String(e.id) in ["city", "kestrel"]:
+			var c: Vector3 = e.pos
+			views["far_" + String(e.id)] = [c + Vector3(14, 6, 14), c + Vector3(0, 2, 0)]
+	views["turn"] = [o, o + Vector3(4, -1.4, 0)]
 	for k: String in views:
 		if only != "" and not k.contains(only): continue
 		var at: Vector3 = views[k][0]; var look: Vector3 = views[k][1]
 		rt.set_mode(0)
-		var off := await _grab(p, at, look, 50)
+		var off := await _grab(p, at, look, 50 if not k.contains("window") else 130)
 		rt.set_mode(1)
 		var on := await _grab(p, at, look, 90)
+		if k == "turn":                                      # what a turning head sees: 40 degrees a second, then the frame in mid-turn
+			for i in 40: p.rotation.y += deg_to_rad(0.7); await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			on = get_viewport().get_texture().get_image(); on.convert(Image.FORMAT_RGBA8)
 		var st: Dictionary = rt.stats()
 		rt.call("set_option", "debug", 1)
 		var refl := await _grab(p, at, look, 30)
+		if OS.get_environment("RT_WHY") != "":
+			for b in [2, 3]:
+				rt.call("set_option", "debug", b)
+				(await _grab(p, at, look, 12)).save_png(DIR + k + "_dbg%d.png" % b)
 		rt.call("set_option", "debug", 0)
 		off.save_png(DIR + k + "_off.png"); on.save_png(DIR + k + "_on.png"); refl.save_png(DIR + k + "_refl.png")
 		var w := off.get_width(); var h := off.get_height()
@@ -208,7 +185,9 @@ func run() -> void:
 		cmp.resize((w * 2 + 8) / 2, h / 2, Image.INTERPOLATE_LANCZOS)
 		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
 		cmp.save_png(DIR + k + "_cmp.png")
-		printerr("SHOT %s%s_cmp.png  ms_gpu=%.2f rays=%d blas=%d tlas=%d vram=%.1f MB frames=%d readbacks=%d err=%s" % [DIR, k, st.ms_gpu, st.rays, st.blas, st.tlas_instances, st.vram_mb, st.get("frames", 0), st.get("readbacks", 0), st.get("error", "")])
+		printerr("SHOT %s%s_cmp.png  ms_gpu=%.2f cpu=%.2f/%.1f read_max=%.1f (wait %.1f) sync_max=%.1f rays=%d blas=%d tlas=%d vram=%.1f MB frames=%d readbacks=%d err=%s" % [DIR, k, st.ms_gpu, st.cpu_ms, st.cpu_max, st.read_ms, st.wait_max, st.sync_max, st.rays, st.blas, st.tlas_instances, st.vram_mb, st.get("frames", 0), st.get("readbacks", 0), st.get("error", "")])
+		printerr("  split ", st.split, "  sync ", rt.get("_scene").get("sync_what"))
+		printerr("  most: ", rt.get("_scene").call("heaviest", 6))
 		T.check(st.error == "", "%s: no GPU error" % k)
 		T.check(st.tlas_instances > 0 and st.blas > 0, "%s: something to hit" % k)
 		T.check(st.ms_gpu > 0.0 and st.ms_gpu < 3.0, "%s: pass under 3 ms (%.2f)" % [k, st.ms_gpu])

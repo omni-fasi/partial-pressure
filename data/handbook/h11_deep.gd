@@ -11,8 +11,8 @@ static func data() -> Dictionary:
 [cell]Wall and trench   [/cell][cell]330 to 960 m   [/cell][cell]Helium tremor, crushing load, things that hunt   [/cell][cell]Composite, heliox, hard suit, reactor, big submarine[/cell]
 [/table]
 
-[b]At 60 m.[/b] Air is poison and steel is at its limit. Mix trimix, build with titanium, or go ambient.
-[b]At 120 m.[/b] There is almost no light. Ilmenite is here. Everything you build needs power from somewhere other than the sun.
+[b]At 60 m.[/b] Air is poison and steel is at its limit. Mix trimix, build with titanium, or go ambient. Ilmenite, the ore for titanium, starts here on the slope.
+[b]At 120 m.[/b] There is almost no light. Everything you build needs power from somewhere other than the sun.
 [b]At 150 m.[/b] Helium starts to shake you. Keep 7% nitrogen in the mix.
 [b]At 260 m.[/b] Titanium plate is at its limit at one atmosphere. Use an ambient base or composite.
 [b]At 330 m.[/b] The trench wall begins. Composite, heliox and the things that hunt.

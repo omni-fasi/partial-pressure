@@ -64,7 +64,28 @@ func sample(world_pos: Vector3) -> Medium:
 		return m
 	m.wet = world_pos.y < 0.0
 	m.pressure = Ocean.pressure(world_pos.y); m.temp = Ocean.temperature(world_pos.y)
+	if world_pos.y < WARM_FROM and (_spot_box.has_point(world_pos) or not is_same(_spots_of, WorldGen._cave_sys)):
+		var k := warmth(world_pos)
+		if k > 0.0: m.temp = lerpf(m.temp, WARM, k)
 	return m
+const WARM_FROM := -150.0                 ## m: the only warm water is in the lava tubes, below this
+const WARM := 304.15                      ## K, "31 degrees at the second bend"
+static var _spots: Array[Vector4] = []    ## the caves' warm places: x y z radius
+static var _spot_box := AABB()
+static var _spots_of: Array = []          ## the caves they were taken from
+## 0..1: how far the seeps of a cave warm the water at p. Fades to nothing at the edge of each spot, which lies well inside the rock.
+static func warmth(p: Vector3) -> float:
+	if not is_same(_spots_of, WorldGen._cave_sys):
+		if not WorldGen._ready: return 0.0
+		_spots_of = WorldGen._cave_sys; _spots.clear(); _spot_box = AABB()
+		for c: Dictionary in _spots_of:
+			for h: Vector4 in c.heat:
+				var box := AABB(Vector3(h.x, h.y, h.z), Vector3.ZERO).grow(h.w)
+				_spot_box = box if _spots.is_empty() else _spot_box.merge(box); _spots.append(h)
+	if not _spot_box.has_point(p): return 0.0
+	var k := 0.0
+	for h in _spots: k = maxf(k, 1.0 - Vector3(h.x, h.y, h.z).distance_to(p) / h.w)
+	return smoothstep(0.0, 0.5, k)
 
 func to_data() -> Dictionary:
 	return {"time": time, "uid": _uid, "base": base.uid if base else 0, "structures": structures.values().map(func(s): return s.to_data())}

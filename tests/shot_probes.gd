@@ -4,7 +4,8 @@ extends Node
 ##   rooms_*       a two-room base beside it, one lamp on and one off, seen through the door, probes on and off
 ##   pool_*        the moon pool from the lander
 ##   perf          GPU ms per quality tier in the big base (prints PERF lines)
-## PP_PROBE_SHOTS="lander,rooms,pool,perf" picks parts.
+##   costs, split  what each option costs, where the frame goes
+## PP_PROBE_SHOTS="lander,rooms,pool,perf" picks parts; PP_SKIP="rt,pois" leaves systems out.
 var T
 const DIR := "user://shots/probes/"
 const Probe := preload("res://tests/perf_probe.gd")
@@ -14,6 +15,7 @@ var probes: Node
 var env: Node
 var p: Node3D
 var g: Node
+var _skip: PackedStringArray
 
 func _frames(n: int) -> void:
 	for i in n: await get_tree().process_frame
@@ -39,15 +41,16 @@ func _settle(n := 90) -> void:
 func _snap(name_: String) -> void:
 	await T.shot(DIR + name_ + ".png", 4)
 
-func _no_rt(n: Node) -> void:
-	if n.name == &"Rt" and n.get_parent() == g: n.set_script(null)
+func _strip(n: Node) -> void:
+	if n.get_parent() == g and String(n.name).to_lower() in _skip: n.set_script(null)
 
 func run() -> void:
 	DirAccess.make_dir_recursive_absolute(DIR)
 	Game.seed_ = 1337
-	if OS.get_environment("PP_NO_RT") == "1": get_tree().node_added.connect(_no_rt)     # measure without the ray tracer
+	_skip = OS.get_environment("PP_SKIP").split(",", false)          # systems to leave out, e.g. rt: the test runner's memory cap is tight
+	if not _skip.is_empty(): get_tree().node_added.connect(_strip)
 	g = load("res://main/game.tscn").instantiate(); add_child(g)
-	if get_tree().node_added.is_connected(_no_rt): get_tree().node_added.disconnect(_no_rt)
+	if get_tree().node_added.is_connected(_strip): get_tree().node_added.disconnect(_strip)
 	await _frames(60)
 	probes = Game.sys("probes"); env = Game.env; p = Game.player
 	T.check(probes != null and env != null and p != null, "the game has probes, a sea and a diver")
@@ -58,7 +61,7 @@ func run() -> void:
 	Settings.put("video/quality", "high"); Settings.set_preset("high"); Settings.apply_world(); Settings.apply_video()
 	p.set_lamp(false)
 	var want := OS.get_environment("PP_PROBE_SHOTS")
-	for n in ["lander", "rooms", "pool", "perf", "costs", "split"]:
+	for n in ["lander", "rooms", "pool", "perf", "costs", "split", "shadows", "page"]:
 		if want != "" and not n in want.split(","): continue
 		await call("_" + n)
 	g.queue_free(); await _frames(3)
@@ -203,7 +206,9 @@ func _perf() -> void:
 		var r: Dictionary = await probe.measure("tier %s, reflections %s" % [e[0], e[1]], 120)
 		print("PERF tier %s/%s: gpu %.2f ms, cpu %.2f ms, probes %s, graphics %s" % [e[0], e[1], r.render_gpu, r.cpu_avg, str(probes.stats()), str(env.graphics())])
 		if e[0] == "medium": T.check(r.render_gpu < 10.0, "medium stays under 10 ms of GPU in the big base (%.2f)" % r.render_gpu)
-		if e[0] == "high" and e[1] == "screen": await _snap("perf_high")
+		if e[0] == "high": T.check(r.render_gpu < 16.6, "high with %s reflections stays under 16.6 ms (%.2f)" % [e[1], r.render_gpu])
+		await _snap("perf_%s_%s" % e)
+	Settings.set_preset("high"); Settings.put("video/reflections", "screen"); Settings.apply_video(); Settings.apply_world()
 	probes.set_enabled(false); await _frames(60)
 	var r0: Dictionary = await probe.measure("high, probes off", 120)
 	probes.set_enabled(true); await _frames(60)
@@ -222,12 +227,12 @@ func _costs() -> void:
 	_view(at, look); await _settle(200); _view(at, look)
 	probe.adopt(); await _frames(10)
 	var base := {"video/reflections": "screen"}
-	var cases := [["high, screen reflections", {}], ["reflections off", {"video/reflections": "off"}], ["ao low", {"video/ao": "low"}],
-		["ao off", {"video/ao": "off"}], ["indirect on", {"video/indirect": true}], ["volumetric medium", {"video/volumetric": "medium"}],
-		["volumetric low", {"video/volumetric": "low"}], ["probes off", {"video/probes": false}], ["aa fxaa", {"video/aa": "fxaa"}],
-		["aa taa", {"video/aa": "taa"}], ["aa msaa2", {"video/aa": "msaa2"}], ["fsr1 at 77%", {"video/upscale": "fsr1", "video/scale": 0.77}],
-		["fsr2 at 67%", {"video/upscale": "fsr2", "video/scale": 0.67}]]
-	if env.rt_ready(): cases.append(["hybrid reflections", {"video/reflections": "hybrid"}])
+	var cases := [["high at 100%", {"video/scale": 1.0}], ["high, reflections off", {"video/reflections": "off", "video/scale": 1.0}],
+		["high, ao off", {"video/ao": "off", "video/scale": 1.0}], ["high, ao low", {"video/ao": "low", "video/scale": 1.0}], ["high, indirect on", {"video/indirect": true, "video/scale": 1.0}],
+		["fsr1 77%", {"video/upscale": "fsr1", "video/scale": 0.77}], ["fsr1 67%", {"video/upscale": "fsr1", "video/scale": 0.67}],
+		["fsr2 77%", {"video/upscale": "fsr2", "video/scale": 0.77}], ["fsr2 67%", {"video/upscale": "fsr2", "video/scale": 0.67}],
+		["fsr2 50%", {"video/upscale": "fsr2", "video/scale": 0.5}]]
+	if env.rt_ready(): cases.append_array([["hybrid 100%", {"video/reflections": "hybrid", "video/scale": 1.0}], ["hybrid fsr1 77%", {"video/reflections": "hybrid", "video/scale": 0.77}], ["hybrid fsr2 67%", {"video/reflections": "hybrid", "video/upscale": "fsr2", "video/scale": 0.67}]])
 	var ref := 0.0
 	for e: Array in cases:
 		Settings.set_preset("high")
@@ -237,9 +242,10 @@ func _costs() -> void:
 		await _frames(45)
 		var r: Dictionary = await probe.measure(e[0], 90)
 		if ref == 0.0: ref = r.render_gpu
-		print("COST %s: gpu %.2f ms (%+.2f against high)" % [e[0], r.render_gpu, r.render_gpu - ref])
+		print("COST %s: gpu %.2f ms (%+.2f against the first)" % [e[0], r.render_gpu, r.render_gpu - ref])
+		if OS.get_environment("PP_PROBE_PICS") == "1": await _snap("cost_" + String(e[0]).replace(" ", "_").replace(",", "").replace("%", ""))
 	probe.release()
-	Settings.put("video/scale", 1.0); Settings.set_preset("high"); Settings.apply_video(); Settings.apply_world()
+	Settings.set_preset("high"); Settings.apply_video(); Settings.apply_world()
 
 ## Where the frame goes in the machine room of the big base: High, then things taken away.
 func _split() -> void:
@@ -261,14 +267,26 @@ func _split() -> void:
 	var steps := [
 		["no lamp shadows", func(on: bool) -> void:
 			for l in lamps: l.shadow_enabled = not on],
-		["no SSR, SSAO, glow", func(on: bool) -> void: e.ssr_enabled = not on and true; e.ssao_enabled = not on; e.glow_enabled = not on],
-		["no probes", func(on: bool) -> void: probes.set_enabled(not on)],
-		["half resolution", func(on: bool) -> void: get_viewport().scaling_3d_scale = 0.5 if on else 1.0],
-		["no world but the room", func(on: bool) -> void:
+		["lamp shadow filter very low", func(on: bool) -> void: RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW if on else RenderingServer.SHADOW_QUALITY_SOFT_LOW)],
+		["lamp shadow filter hard", func(on: bool) -> void: RenderingServer.positional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD if on else RenderingServer.SHADOW_QUALITY_SOFT_LOW)],
+		["no sun shadow", func(on: bool) -> void: env.sun.shadow_enabled = not on],
+		["no sun", func(on: bool) -> void: env.sun.visible = not on],
+		["no SSR", func(on: bool) -> void: e.ssr_enabled = not on],
+		["no SSAO", func(on: bool) -> void: e.ssao_enabled = not on],
+		["no glow", func(on: bool) -> void: e.glow_enabled = not on],
+		["no SMAA", func(on: bool) -> void: get_viewport().screen_space_aa = Viewport.SCREEN_SPACE_AA_DISABLED if on else Viewport.SCREEN_SPACE_AA_SMAA],
+		["no sea pass", func(on: bool) -> void: env.get("_pass").visible = not on],
+		["no terrain, flora, caves, sites", func(on: bool) -> void:
 			for k: String in ["terrain", "flora", "caves", "sites", "pois"]:
 				var n: Node = Game.sys(k)
-				if n and "visible" in n: n.set("visible", not on)
-			env.get("_pass").visible = not on],
+				if n and "visible" in n: n.set("visible", not on)],
+		["no water agent surfaces", func(on: bool) -> void:
+			for n: Node in get_tree().root.find_children("*Water*", "MeshInstance3D", true, false): (n as Node3D).visible = not on],
+		["coarse mesh detail", func(on: bool) -> void: get_viewport().mesh_lod_threshold = 4.0 if on else 1.0],
+		["plain materials", func(on: bool) -> void: get_viewport().debug_draw = Viewport.DEBUG_DRAW_UNSHADED if on else Viewport.DEBUG_DRAW_DISABLED],
+		["three quarter resolution", func(on: bool) -> void: get_viewport().scaling_3d_scale = 0.77 if on else 1.0],
+		["no wall culling", func(on: bool) -> void: get_viewport().use_occlusion_culling = not on],
+		["nothing", func(_on: bool) -> void: pass],
 	]
 	for st: Array in steps:
 		(st[1] as Callable).call(true); await _frames(30)
@@ -276,3 +294,33 @@ func _split() -> void:
 		(st[1] as Callable).call(false); await _frames(10)
 		print("SPLIT %s: gpu %.2f ms (%+.2f), prims %dk, draws %d" % [st[0], r.render_gpu, r.render_gpu - ref, r.prims / 1000.0, r.draws])
 	probe.release()
+
+## Lamp shadows must stay cached: triangles drawn with different numbers of casting lamps, and what moves in their reach.
+func _shadows() -> void:
+	var probe: Node = Probe.new(); add_child(probe)
+	if Sim.base and Sim.base.compartments.size() < 4: BigBase.build(Sim.base)
+	var s := Sim.base
+	var room := BigBase.LO + Vector3i(2, 0, 0)
+	var at := s.to_world(Structure.cell_center(room) + Vector3(0.6, 0.4, 1.6))
+	var look := s.to_world(Structure.cell_center(room + Vector3i(2, 0, 0)) + Vector3(0, -1.2, 0))
+	_view(at, look); await _settle(200); _view(at, look)
+	probe.adopt(); await _frames(10)
+	Settings.set_preset("high"); Settings.put("video/reflections", "screen"); Settings.apply_video(); Settings.apply_world(); await _frames(60)
+	for q: String in ["low", "medium", "high", "ultra"]:
+		probes.quality = q; await _frames(40)
+		var r: Dictionary = await probe.measure(q, 60)
+		print("SHADOW %d lamps cast: %dk triangles, %d draws, gpu %.2f ms" % [probes._casting.size(), r.prims / 1000.0, r.draws, r.render_gpu])
+	probe.release()
+	var m: Node = load("res://tests/shot_perf_base.gd").new(); add_child(m)
+	m._movers(); await _frames(10); m._movers(); m.queue_free()
+
+## The graphics page of the settings, and the lander from the sea for the outdoor side of the same options.
+func _page() -> void:
+	var s := Sim.base
+	_view(s.to_world(Vector3(-7.0, 3.0, 9.0)), s.to_world(Vector3(3.5, 2.5, 1.2))); p.process_mode = Node.PROCESS_MODE_DISABLED
+	await _settle(150); await _snap("outside"); p.process_mode = Node.PROCESS_MODE_INHERIT
+	var ui := Game.sys("ui"); ui.set("visible", true)
+	ui.call("open", "settings", {"page": "graphics"}); await _settle(60); await _snap("settings_graphics")
+	var sc := ui.find_children("*", "ScrollContainer", true, false)
+	for c: ScrollContainer in sc: c.scroll_vertical = 9999
+	await _settle(10); await _snap("settings_graphics_2"); ui.call("close_all"); ui.set("visible", false)

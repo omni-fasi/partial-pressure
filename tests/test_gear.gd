@@ -4,6 +4,7 @@ extends Node3D
 ## Reel (length, bends, follow, reel in, the end of the spool), light sticks (landing, expiry, the light budget), marker buoys (the list),
 ## pinger (rock, an opening, metal echoes, hear), detector (strength, dig), lift bag and heavy crate (gas, rise, tow, open, dump),
 ## scooter battery and charging, mk2 speed, and saving and loading all of it.
+const Recorder := preload("res://main/recorder.gd")
 var T
 var sys := {}                                  ## Game.sys() reads this: the test node stands in for the game world
 var p: Player
@@ -220,6 +221,7 @@ func _sticks() -> void:
 
 # ---- marker buoys ----------------------------------------------------------------------------------------------------
 func _buoys() -> void:
+	if Recorder.it == null: add_child(Recorder.new())        # the map's own marks
 	await put(above(0, 1.5, 0)); await take("marker_buoy", 3)
 	T.check(p.hands.tool is ToolBuoy, "holds the buoys")
 	face(above(0, 0, -2.5)); await ticks(8)
@@ -234,6 +236,7 @@ func _buoys() -> void:
 	T.check(GearMarkers.list()[1].name == "Buoy 2", "the next one is Buoy 2")
 	gw().buoys[0].rename("North cave")
 	T.check(GearMarkers.list()[0].name == "North cave", "a buoy can be renamed")
+	T.check(Recorder.it.markers.filter(func(m: Dictionary) -> bool: return m.has("buoy")).map(func(m: Dictionary) -> String: return m.name) == ["North cave", "Buoy 2"], "both are on the map under their names: %s" % str(Recorder.it.markers))
 	T.check(get_tree().get_first_node_in_group("markers") == gw() and gw().list().size() == 2, "the markers node lists them too")
 	gw().buoys[1].interact(p, "interact"); await ticks(3)
 	T.check(GearMarkers.list().size() == 1 and p.inventory.count("marker_buoy") == 2, "taking one back returns it to the pockets")
@@ -357,6 +360,17 @@ func _crate() -> void:
 	var again := HeavyCrate.place(self, at, {"data_tape": 2}, "test_crate_1")
 	T.check(again.state == HeavyCrate.OPEN and again.global_position.distance_to(home) < 1.0, "placed again, it is still open and where it was left")
 	again.queue_free(); Sim.base.remove_panel(Vector4i(0, 0, 0, 1))
+	# towed off and saved: it is back in the sea after loading, without its old place, and never twice
+	var c3 := HeavyCrate.place(self, above(-8, 0, -8), {"salvage": 3}, "test_crate_3", "Third crate")
+	T.check(c3.lift(p) and c3.get_parent() == gw(), "a raised crate no longer hangs on the place that made it")
+	await ticks(240); var c3_at := c3.global_position
+	d = {}; Events.game_saving.emit(d); d = bytes_to_var(var_to_bytes(d)); c3.queue_free(); await ticks(2)
+	Events.game_loading.emit(d); await ticks(2)
+	var back := HeavyCrate.live("test_crate_3")
+	T.check(back != null and back.state == HeavyCrate.LIFTED and back.global_position.distance_to(c3_at) < 1.0 and back.title == "Third crate" and int(back.loot.salvage) == 3, "a crate on a bag comes back with the save, where it hung")
+	T.check(HeavyCrate.place(self, above(-8, 0, -8), {"salvage": 3}, "test_crate_3") == back, "its old place does not make a second one")
+	if back: back.dump_bag(p); back.crate_id = ""; back.queue_free()
+	gw().crates.erase("test_crate_3"); await ticks(2)
 	# dumping the bag
 	var c2 := HeavyCrate.place(self, above(-8, 0, 8), {"salvage": 1}, "test_crate_2")
 	await put(c2.global_position + Vector3(0, 1.2, 2.6)); face(c2.global_position); await ticks(6)

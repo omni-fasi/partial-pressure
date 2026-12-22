@@ -139,5 +139,5 @@ A [url=dev_logic_chip]logic controller[/url] that runs the scrubbers only when t
 A second power source that does not depend on the tide.
 [/ul]
 
-Then go deeper. Titanium is at 120 m."""}
+Then go deeper. Titanium starts on the slope, at about 60 m."""}
 	return o

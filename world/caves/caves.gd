@@ -5,13 +5,11 @@ extends Node3D
 ## out the old guide lines, the remains, the caches and the crystals, and tells the rest of the game where the caves are.
 ##   list() -> [{id, name, title, kind, pos, radius, found, heard}]   discover(id)   hear(id)   is_found(id) -> bool
 ##   inside(pos) -> bool: in a void under the rock, past where daylight reaches (fast, fine every frame)
-##   chambers_near(pos, radius) -> [{pos, radius, kind, floor_y, roof_y, name}]   current_at(pos) -> Vector3 (m/s)
+##   chambers_near(pos, radius) -> [{pos, radius, kind, floor_y, roof_y, name}]   current_at(pos) -> Vector3 (m/s)   holds(pos) -> bool: below the seabed, but in a cave
 ##   info(pos) -> Dictionary (see WorldGen.cave_info)   pocket(id) -> AirPocket ("sink:dome", "sink:bell", "tubes:gas")
 ##   warm(pos, reach) builds the rock round a point at once (teleports, tests)   stats() -> Dictionary
 ## Saved under "caves": found, heard, taken, ore, pockets.
-## While the diver is below the seabed in a cave this node runs the player's physics tick itself, the same steps without the
-## guard that lifts a diver found under the seabed back onto it (player.gd _stay_above_ground). It only starts after that
-## guard has been seen to lift the diver out of a cave, so once player.gd checks inside() itself this never happens.
+## player.gd asks holds() before it lifts a diver found under the seabed back onto it, and current_at() for the water's pull.
 
 const Mesher := preload("res://world/caves/cave_mesher.gd")
 const Props := preload("res://world/caves/cave_props.gd")
@@ -26,13 +24,10 @@ const MAX_JOBS := 3
 const COMMIT_USEC := 1500
 const KEEP_ARRAYS := 16                   ## meshed chunks remembered after they are let go
 const FOUND_AT := 16.0                    ## m from a way in at which a cave counts as found
+const DARK := 0.2                         ## daylight left below which a point counts as inside
 const KINDS := ["karst", "lava", "fissure"]
 const SILT_KINDS := [1.0, 0.45, 0.8]      ## how much silt the floors of each kind hold
 const SEEP := 1.0 / 40.0                  ## per s: how fast the rock tops a pocket's CO2 back up to what it was
-const PLAYER_STEPS := ["_read_input", "_track_subs", "_frame", "_up", "eye_pos", "_update_aboard", "_measure_water", "_track_water_sounds", "just_pressed",
-	"_tick_walk", "_tick_swim", "_tick_climb", "_tick_ledge", "_tick_helm", "_ease_eye", "_check_stuck", "_dim_lamp", "_update_noise", "_tick_dead"]
-const PLAYER_VARS := ["aboard", "_lvel", "_prev_pos", "medium", "_regrab", "_ledge_probe", "_jump_buf", "mode", "swimming", "head", "_eye", "_pitch",
-	"interactor", "lamp_on", "hands", "dead", "_water_t", "_target_current"]
 
 class Chunk:
 	var key: Vector3i
@@ -44,11 +39,6 @@ class Chunk:
 	var ground: MeshInstance3D
 	var faces := PackedVector3Array()
 	var body: StaticBody3D
-
-## Runs right after the player's physics tick.
-class After extends Node:
-	var caves: Node
-	func _physics_process(dt: float) -> void: caves._after_player(dt)
 
 var _visual := true
 var _sys: Array = []
@@ -67,6 +57,7 @@ var _t := 0.0
 var _slow := 0.0
 var _body_t := 0.0
 var _mat: ShaderMaterial
+var _mat_lip: ShaderMaterial               ## the same rock for the chunks that hold a way in: its edge against the seabed is cut per pixel
 var _found := {}                          ## id -> Sim.time
 var _heard := {}
 var _taken := {}
@@ -74,6 +65,7 @@ var _ore := {}                            ## crystal key -> pieces left
 var _pockets := {}                        ## id -> AirPocket
 var _pocket_nodes := {}                   ## id -> MeshInstance3D
 var _seep := {}                           ## id -> CO2 fraction the rock keeps it at
+var _read_at := {}                        ## pocket id -> true while the diver is at it: its gas has been called out
 var _props: Node3D
 var _lights: Array[OmniLight3D] = []
 var _in_at := Vector3(INF, 0, 0)
@@ -84,11 +76,6 @@ var _silt := 0.0
 var _silt_t := 0.0
 var _silt_in := false
 var _murk_sent := 0.0
-var _carry := false                       ## running the player's tick (see the top)
-var _risk := false
-var _was := Vector3.ZERO
-var _was_v := Vector3.ZERO
-var _can_carry := -1
 var cost_usec := 0.0
 
 # ------------------------------------------------------------------------------------------------- life cycle
@@ -96,10 +83,8 @@ func _ready() -> void:
 	_visual = DisplayServer.get_name() != "headless"
 	WorldGen.setup(Game.seed_)
 	_sys = WorldGen.caves()
-	process_physics_priority = -101                                            # just before the player (Player.PRIORITY is -100)
-	var after := After.new(); after.caves = self; after.name = "AfterPlayer"; after.process_physics_priority = -99; add_child(after)
 	for i in _sys.size(): _boxes.append(_sys[i].box as AABB); _keys.append(_chunk_keys(i))
-	if _visual: _mat = _make_material()
+	if _visual: _mat = _make_material(false); _mat_lip = _make_material(true)
 	_props = Node3D.new(); _props.name = "props"; add_child(_props)
 	_place_props()
 	Events.game_saving.connect(_save); Events.game_loading.connect(_load)
@@ -114,8 +99,6 @@ func _exit_tree() -> void:
 	for id: int in _jobs.values(): WorkerThreadPool.wait_for_task_completion(id)
 	_jobs.clear()
 	for p: AirPocket in _pockets.values(): Sim.remove_pocket(p)
-	var pl := _player()
-	if _carry and pl: _release(pl)
 
 # ------------------------------------------------------------------------------------------------- public
 func list() -> Array:
@@ -147,7 +130,7 @@ func inside(p: Vector3) -> bool:
 	for b in _boxes: if b.has_point(p): near = true; break
 	if not near or p.y > WorldGen.height(p.x, p.z) - 0.6: return false
 	var r := WorldGen.cave_probe(p)
-	_in_was = r.x < 0.0 and r.y < 0.5
+	_in_was = r.x < 0.0 and r.y < DARK
 	return _in_was
 
 func chambers_near(pos: Vector3, radius: float) -> Array:
@@ -173,7 +156,7 @@ func info(pos: Vector3) -> Dictionary: return WorldGen.cave_info(pos)
 func pocket(id: String) -> AirPocket: return _pockets.get(id)
 func stats() -> Dictionary:
 	return {"chunks": _built.size(), "jobs": _jobs.size(), "queued": _queue.size(), "bodies": _chunks.values().filter(func(c: Chunk) -> bool: return c.body != null).size(),
-		"usec": cost_usec, "carry": _carry}
+		"usec": cost_usec}
 
 ## Builds every chunk within `reach` of a point now, with colliders. Returns how many it built.
 func warm(pos: Vector3, reach := 14.0) -> int:
@@ -217,7 +200,7 @@ func _viewpoint() -> Vector3:
 	return p.global_position if p else Vector3(0, -30, 0)
 
 func _player() -> CharacterBody3D:
-	var p := Game.player as CharacterBody3D
+	var p: CharacterBody3D = Game.player as CharacterBody3D if is_instance_valid(Game.player) else null
 	return p if p and is_instance_valid(p) and p.is_inside_tree() else null
 
 static func _dist(b: AABB, p: Vector3) -> float: return (p - p.clamp(b.position, b.end)).length()
@@ -253,7 +236,7 @@ func _process(dt: float) -> void:
 		if _t <= 0.0: _t = 0.25; _eye = eye; _select()
 	_collect(COMMIT_USEC); _pump()
 	_body_t -= dt
-	if _body_t <= 0.0: _body_t = 0.1; _bodies()
+	if _body_t <= 0.0: _body_t = 0.06; _bodies()
 	_slow -= dt
 	if _slow <= 0.0: _slow = 0.5; _look_round(0.5)
 	_kick_silt(dt)
@@ -304,7 +287,7 @@ func _commit(k: Vector3i, r: Dictionary) -> void:
 	c.state = 2; c.faces = r.faces; c.box = r.box; _built[k] = true
 	if not _visual: return
 	var far := (MOUTH_VIEW if c.mouth else VIEW) + 10.0
-	if not (r.walls as Array).is_empty(): c.walls = _instance(r.walls, _mat, far, c.mouth)
+	if not (r.walls as Array).is_empty(): c.walls = _instance(r.walls, _mat_lip if c.mouth else _mat, far, c.mouth)
 	if not (r.ground as Array).is_empty(): c.ground = _instance(r.ground, _terrain_material(), far, true)
 
 func _instance(arrays: Array, mat: Material, far: float, shadows: bool) -> MeshInstance3D:
@@ -323,16 +306,18 @@ func _drop(c: Chunk) -> void:
 	c.walls = null; c.ground = null; c.body = null; c.faces = PackedVector3Array(); c.state = 0; c.box = c.cell
 	_built.erase(c.key)
 
-## Colliders round the diver (and anything that asks with warm()), made a couple at a time.
+## Colliders round the diver (and anything that asks with warm()), made one at a time.
 func _bodies() -> void:
 	var p := _player()
 	if p == null: return
-	var at := p.global_position; var made := 0
+	var at: Vector3 = p.call("viewpoint") if p.has_method("viewpoint") else p.global_position
+	var next: Chunk = null; var best := COLLIDE                            # one at a time, nearest first: cooking a big one takes 5 to 12 ms
 	for k: Vector3i in _built:
 		var c: Chunk = _chunks[k]
 		var d := _dist(c.box, at)
-		if c.body == null and d < COLLIDE and not c.faces.is_empty() and made < 2: _add_body(c); made += 1
+		if c.body == null and d < best and not c.faces.is_empty(): next = c; best = d
 		elif c.body and d > COLLIDE + 14.0: c.body.queue_free(); c.body = null
+	if next: _add_body(next)
 
 func _add_body(c: Chunk) -> void:
 	var shape := ConcavePolygonShape3D.new(); shape.set_faces(c.faces)
@@ -341,8 +326,10 @@ func _add_body(c: Chunk) -> void:
 	add_child(b); c.body = b
 
 # ------------------------------------------------------------------------------------------------- materials
-func _make_material() -> ShaderMaterial:
+func _make_material(lip: bool) -> ShaderMaterial:
 	var m := ShaderMaterial.new(); m.shader = load(CAVE_SHADER)
+	if lip:
+		var sh := Shader.new(); sh.code = m.shader.code.replace("// LIP", "#define LIP\n//"); m.shader = sh
 	var tm := _terrain_material()
 	if tm: for p: String in ["tex_albedo", "tex_normal", "tex_ra", "tex_noise"]: m.set_shader_parameter(p, tm.get_shader_parameter(p))
 	return m
@@ -419,7 +406,28 @@ func _look_round(dt: float) -> void:
 		for m: Vector3 in s.mouths:
 			if Vector2(m.x - at.x, m.z - at.z).length() < FOUND_AT + float(s.radius) * 0.5 and absf(m.y - at.y) < 30.0: near = true; break
 		if near: discover(s.id)
+	for id: String in _pockets: _call_gas(id, at)
 	for l in _lights: l.visible = l.global_position.distance_to(at) < 90.0
+
+## The suit's analyser speaks up when a diver comes up under trapped gas, before the helmet can come off.
+func _call_gas(id: String, at: Vector3) -> void:
+	var p: AirPocket = _pockets[id]
+	var near := p.contains(at + Vector3(0, 1.5, 0)) and not p.flooded()
+	if not near:
+		if _read_at.has(id) and at.distance_to(Vector3(p.centre.x, p.roof_y, p.centre.z)) > p.radius + 8.0: _read_at.erase(id)
+		return
+	if _read_at.has(id): return
+	_read_at[id] = true
+	var said := gas_line(p)
+	Events.toast.emit(said[0], said[1])
+
+## One line on whether a pocket can be breathed: [text, toast kind].
+static func gas_line(p: AirPocket) -> Array:
+	var o2 := p.partial(Defs.Gas.O2); var co2 := p.partial(Defs.Gas.CO2)
+	if o2 < 14.0: return ["Trapped gas, no oxygen. Keep the helmet on.", "bad"]
+	if co2 > 5.0: return ["Stale air, %d%% CO2. Keep the helmet on." % maxi(1, roundi(p.mix.fraction(Defs.Gas.CO2) * 100.0)), "warn"]
+	if co2 > 2.0: return ["The air here is going stale. Do not stay long.", "warn"]
+	return ["Good air. You can take the helmet off.", "good"]
 
 ## Kicking along a silt floor clouds the water: a puff at the fins and murk that takes a minute to settle.
 func _kick_silt(dt: float) -> void:
@@ -448,72 +456,9 @@ func _kick_silt(dt: float) -> void:
 		_murk_sent = want
 
 # ------------------------------------------------------------------------------------------------- the diver under the seabed
-func _physics_process(dt: float) -> void:
-	var p := _player()
-	if p == null: _risk = false; return
-	if _carry:
-		if _under(p): _carry_tick(p, dt); return
-		_release(p)
-	_risk = _under(p)
-	if _risk: _was = p.global_position; _was_v = p.velocity
-
-func _after_player(_dt: float) -> void:
-	var p := _player()
-	if p == null or _carry: return
-	if _risk:
-		var at := p.global_position
-		if at.y - _was.y > 0.5 and absf(at.y - WorldGen.height(at.x, at.z) - 0.15) < 0.6 and _carry_ok(p):
-			p.global_position = _was; p.velocity = _was_v; p.set("_prev_pos", p.position)
-			p.set_physics_process(false); _carry = true
-			return
-	if p.get("_target_current") != null and inside(p.global_position): p.set("_target_current", current_at(p.global_position))
-
-## Below the seabed in or at a void, swimming or walking: where the player's guard would lift it out.
-func _under(p: CharacterBody3D) -> bool:
-	if p.get("aboard") or int(p.get("mode")) > 2: return false
-	var at := p.global_position
-	if at.y > WorldGen.height(at.x, at.z) - 0.5: return false
-	return WorldGen.cave_void(at) < 0.6 or WorldGen.cave_void(at + Vector3(0, 1.2, 0)) < 0.6
-
-func _carry_ok(p: Node) -> bool:
-	if _can_carry < 0:
-		_can_carry = 1
-		for m: String in PLAYER_STEPS: if not p.has_method(m): _can_carry = 0
-		for v: String in PLAYER_VARS: if not v in p: _can_carry = 0
-	return _can_carry == 1
-
-func _release(p: CharacterBody3D) -> void:
-	p.set_physics_process(true); _carry = false
-
-## The player's physics tick (player.gd _physics_process) step by step, without _stay_above_ground, and with the cave's own
-## current instead of the sea's.
-func _carry_tick(p: CharacterBody3D, dt: float) -> void:
-	p.call("_read_input")
-	p.call("_track_subs")
-	if p.get("aboard"): p.velocity = p.call("_frame") * p.get("_lvel")
-	p.up_direction = p.call("_up")
-	p.set("_prev_pos", p.position)
-	p.set("medium", Sim.sample(p.call("eye_pos")))
-	p.call("_update_aboard", dt)
-	p.call("_measure_water")
-	p.call("_track_water_sounds")
-	p.set("_regrab", maxf(0.0, float(p.get("_regrab")) - dt)); p.set("_ledge_probe", maxf(0.0, float(p.get("_ledge_probe")) - dt))
-	p.set("_jump_buf", 0.13 if p.call("just_pressed", "jump") else maxf(0.0, float(p.get("_jump_buf")) - dt))
-	p.set("_water_t", 1.0); p.set("_target_current", current_at(p.global_position))
-	var mode := int(p.get("mode"))
-	p.call(["_tick_walk", "_tick_swim", "_tick_climb", "_tick_ledge", "_tick_helm"][clampi(mode, 0, 4)], dt)
-	p.set("swimming", int(p.get("mode")) == 1)
-	if p.get("aboard"): p.set("_lvel", (p.call("_frame") as Basis).inverse() * p.velocity)
-	p.call("_ease_eye", dt)
-	p.call("_check_stuck", dt)
-	var head: Node3D = p.get("head")
-	head.position = Vector3(0, float(p.get("_eye")), 0)
-	head.rotation = Vector3(float(p.get("_pitch")), 0, 0)
-	p.get("interactor").tick(dt)
-	if p.get("lamp_on"): p.call("_dim_lamp", dt)
-	p.get("hands").tick(dt)
-	p.call("_update_noise", dt)
-	if p.get("dead"): p.call("_tick_dead", dt)
+## Is a body standing or swimming at p rightly below the seabed, because a cave is there? For anything that keeps things above ground.
+func holds(at: Vector3) -> bool:
+	return at.y < WorldGen.height(at.x, at.z) and (WorldGen.cave_void(at) < 0.6 or WorldGen.cave_void(at + Vector3(0, 1.2, 0)) < 0.6)
 
 # ------------------------------------------------------------------------------------------------- things in the caves
 func _place_props() -> void:
@@ -541,11 +486,11 @@ func _place_props() -> void:
 						l.position = Vector3(h.x, h.y + 0.6, h.z); _props.add_child(l); _lights.append(l)
 			"fissure":
 				var into: Vector3 = sp.into
-				var wall := _snap(sp.marker, [into.cross(Vector3.UP).normalized(), -into.cross(Vector3.UP).normalized(), Vector3.DOWN])
+				var wall := _snap((sp.marker as Vector3) + Vector3(0, 0.6, 0), [into.cross(Vector3.UP).normalized(), -into.cross(Vector3.UP).normalized(), Vector3.DOWN])
 				if not wall.is_empty():
 					var mk := Props.Mark.new(self, "fissure_mark", "Brass plate")
 					var n: Vector3 = wall[1]
-					mk.transform = Transform3D(Basis.looking_at(-n, Vector3.UP if absf(n.y) < 0.9 else Vector3.FORWARD), (wall[0] as Vector3) + n * 0.02 + Vector3(0, 0.6, 0))
+					mk.transform = Transform3D(Basis.looking_at(-n, Vector3.UP if absf(n.y) < 0.9 else Vector3.FORWARD), (wall[0] as Vector3) + n * 0.02)
 					_props.add_child(mk)
 				_put(Props.Case.new(self, "fissure_cache", "Survey cache", "A steel box chained to the rock. HALDANE SURVEY stencilled on it.", "bp_hardsuit", "The Fissure", "fissure_cache",
 					{"o2_ampoule": 2, "medkit": 1}, "steel"), _on_floor(sp.cache), 0.3)

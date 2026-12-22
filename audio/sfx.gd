@@ -15,18 +15,20 @@ const MUFFLE_DB := 14.0      ## level a loop loses when fully muffled (sea <-> r
 ## so the buses add nothing: what the loudness table says is what the player hears. Master keeps the limiter.
 const BUS_VOLUME := {"Master": 0.0, "World": 0.0, "Machines": 0.0, "UI": 0.0, "Ambience": 0.0, "Voice": 0.0, "Music": 0.0}
 const LOOP_IDS: Array[String] = ["cutter_loop", "weld_loop", "water_rush", "hum_power", "hum_pump", "hum_fan", "hum_turbine", "hum_reactor",
-	"electrolysis", "smelter_loop", "bubbles", "thruster", "ambience_shallow", "ambience_deep", "ambience_trench", "ambience_room", "storm"]
+	"electrolysis", "smelter_loop", "bubbles", "thruster", "ambience_shallow", "ambience_deep", "ambience_trench", "ambience_room", "ambience_works", "storm"]
 const MACHINE_IDS: Array[String] = ["cutter_loop", "weld_loop", "electrolysis", "smelter_loop", "bubbles", "thruster", "valve", "relay", "water_rush"]
 const VOICE_IDS: Array[String] = ["breath_in", "breath_out", "breath_fast", "heartbeat", "hurt", "gasp", "radio_open", "sonar_ping"]
-const BED_IDS := {"shallow": "ambience_shallow", "deep": "ambience_deep", "trench": "ambience_trench", "room": "ambience_room", "storm": "storm"}
-const BED_DB := {"shallow": 0.0, "deep": 0.0, "trench": 0.0, "room": 0.0, "storm": 0.0}
+const BED_IDS := {"shallow": "ambience_shallow", "deep": "ambience_deep", "trench": "ambience_trench", "room": "ambience_room", "works": "ambience_works", "storm": "storm"}
+## An empty hull is nearly silent. What fills it is what the player built: a hum at each running machine, and "works", the rumble
+## of the whole base carried by its steel, which grows with everything that runs and dies with the power.
+const BED_DB := {"shallow": 0.0, "deep": 0.0, "trench": 0.0, "room": -8.0, "works": -2.0, "storm": 0.0}
 const BIG_IDS: Array[String] = ["whale", "far_boom", "explosion", "quake", "rupture", "creak_big"]
 const SMALL_IDS: Array[String] = ["step_metal", "step_sand", "pickup", "drip", "ui_click", "relay", "valve", "swim", "splash", "build", "remove", "craft_done", "scan", "spear"]
 ## Running machines hum where they stand: device def id -> [loop id, dB, pitch]. A device sounds while it is on, whole and `active`.
 const MACHINE_LOOPS := {
 	"battery_small": ["hum_power", -4.0, 1.0], "battery_bank": ["hum_power", -2.0, 0.85], "transformer": ["hum_power", -2.0, 0.8],
 	"light_wall": ["hum_power", -9.0, 1.6], "light_ceiling": ["hum_power", -9.0, 1.6], "light_flood": ["hum_power", -6.0, 1.4], "sub_lamp": ["hum_power", -9.0, 1.6],
-	"console": ["hum_fan", -8.0, 1.0], "sonar_station": ["hum_fan", -7.0, 0.9], "wall_monitor": ["hum_fan", -12.0, 1.2],
+	"console": ["hum_fan", -8.0, 1.0], "sonar_station": ["hum_fan", -7.0, 0.9], "sonar_mast": ["hum_turbine", -10.0, 0.7], "research_bench": ["hum_fan", -8.0, 1.25], "wall_monitor": ["hum_fan", -12.0, 1.2],
 	"turbine_small": ["hum_turbine", 0.0, 1.2], "turbine_large": ["hum_turbine", 0.0, 0.9], "thermo_vent": ["hum_turbine", -3.0, 1.0],
 	"fuel_cell": ["hum_pump", -3.0, 1.2], "reactor": ["hum_reactor", 0.0, 1.0], "electrolyzer": ["electrolysis", 0.0, 1.0],
 	"scrubber_lime": ["hum_fan", 0.0, 1.0], "scrubber_amine": ["hum_fan", 0.0, 0.9], "room_vent": ["hum_fan", -4.0, 1.15],
@@ -34,7 +36,7 @@ const MACHINE_LOOPS := {
 	"gas_filter": ["hum_pump", -4.0, 1.3], "gas_mixer": ["hum_pump", -4.0, 1.2], "chiller": ["hum_pump", -2.0, 0.9], "heater": ["hum_power", -4.0, 0.7],
 	"algae_tank": ["bubbles", -4.0, 1.0], "fabricator": ["hum_power", 0.0, 1.3], "fabricator_mk2": ["hum_power", 0.0, 1.5], "galley": ["hum_power", -3.0, 1.1],
 	"chem_bench": ["hum_pump", -3.0, 1.35], "smelter": ["smelter_loop", 0.0, 1.0], "auto_miner": ["hum_turbine", 0.0, 1.5], "drill_arm": ["hum_turbine", 0.0, 1.7],
-	"sub_keel": ["hum_pump", -2.0, 1.4]}
+	"sub_keel": ["hum_pump", -2.0, 1.4], "rov_dock": ["hum_power", -5.0, 1.1], "recompression_chamber": ["hum_pump", -4.0, 0.85]}
 const MACHINE_ON_M := 35.0        ## machines start to hum inside this distance from the listener ...
 const MACHINE_OFF_M := 45.0       ## ... and stop beyond this one
 const MACHINE_BUDGET := 8         ## of MAX_LOOPS; the rest is for tools and vehicles
@@ -70,6 +72,7 @@ var _loops: Array[Loop] = []
 var _ending: Array[Dictionary] = []   ## {p, start, dur, db}: fade a player out then stop it
 var _beds := {}                       ## name -> AudioStreamPlayer
 var _bed_w := {}
+var _works := 0.0                      ## 0 dead hull .. 1 a base full of running machines
 var _amb := {}                        ## overrides from set_ambience()
 var _cool := {}
 var _alarms := {}
@@ -106,6 +109,21 @@ func _ready() -> void:
 	_talk = AudioStreamPlayer.new(); _talk.bus = "Voice"; add_child(_talk); _talk.finished.connect(_next_line)
 	_music = AudioStreamPlayer.new(); _music.bus = "Music"; add_child(_music); _music.finished.connect(func() -> void: _music_id = "")
 	_connect_events()
+	_warm()
+
+## Loads every sound in the background, so the first whale or the first metre below 100 m does not stop the picture.
+var _warming := PackedStringArray()
+func _warm() -> void:
+	for f in ResourceLoader.list_directory(DIR):
+		if f.get_extension() in ["ogg", "wav"]: _warming.append(DIR + f); ResourceLoader.load_threaded_request(DIR + f)
+
+## Once a frame: takes at most one finished sound in, and holds on to it.
+func _warm_step() -> void:
+	var path := _warming[_warming.size() - 1]
+	if ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS: return
+	_warming.remove_at(_warming.size() - 1)
+	_held.append(ResourceLoader.load_threaded_get(path))
+var _held: Array = []
 
 # ---------------------------------------------------------------- buses and volumes
 func _make_buses() -> void:
@@ -177,7 +195,7 @@ func _variants(id: String) -> Array:
 		if s is AudioStreamOggVorbis:
 			s.loop = id in LOOP_IDS
 			if s.loop:
-				var c: AudioStreamOggVorbis = s.duplicate(); c.loop = false; once.append(c)
+				var c := AudioStreamOggVorbis.new(); c.packet_sequence = s.packet_sequence; c.loop = false; once.append(c)   # shares the sound data: duplicate() copied it, 40 ms for a bed
 		out.append(s)
 	_streams[id] = out; _once[id] = once
 	return out
@@ -312,7 +330,7 @@ func bed_weights(depth: float, room: bool, biome := "", storm := 0.0) -> Diction
 	var trench := smoothstep(300.0, 560.0, depth)
 	if biome == "wall" or biome == "trench": trench = maxf(trench, 0.55); deep *= 0.6
 	elif biome == "vents": deep = minf(1.0, deep + 0.2)
-	var w := {"shallow": shallow, "deep": deep, "trench": trench, "room": 0.0,
+	var w := {"shallow": shallow, "deep": deep, "trench": trench, "room": 0.0, "works": 0.0,
 		"storm": storm * (1.0 - smoothstep(0.0, 120.0, depth))}
 	if room:
 		for k in ["shallow", "deep", "trench"]: w[k] = w[k] * 0.3
@@ -328,6 +346,7 @@ func _update_beds(dt: float) -> void:
 	var depth: float = _amb.get("depth", _depth)
 	var room: bool = _amb.get("room", _in_room)
 	var w := bed_weights(depth, room, str(_amb.get("biome", "")), float(_amb.get("storm", 0.0)))
+	if room: w["works"] = float(_amb.get("works", _works))
 	for b: String in _beds:
 		var cur: float = _bed_w[b]; var tgt: float = w[b]
 		cur = move_toward(cur, tgt, dt * 0.35)                  # about three seconds to cross-fade
@@ -341,10 +360,12 @@ func _update_beds(dt: float) -> void:
 			if s == null: continue
 			p.stream = s; p.play(randf() * maxf(0.0, s.get_length() - 0.1))
 		p.volume_db = float(BED_DB[b]) + linear_to_db(cur)
+		if b == "works": p.pitch_scale = lerpf(1.12, 0.9, cur)      # a big base sounds lower than one pump
 
 # ---------------------------------------------------------------- frame
 func _process(dt: float) -> void:
 	var now := _now()
+	if not _warming.is_empty(): _warm_step()
 	_tick += dt
 	if _tick >= 0.1:
 		_tick = 0.0; _refresh_listener()
@@ -377,10 +398,20 @@ func _process(dt: float) -> void:
 			play("alarm_danger" if int(a["level"]) >= 2 else "alarm_caution")
 
 # ---------------------------------------------------------------- machine hum
+## How much machinery is running in a structure, 0..1. Lamps hardly count, a smelter or a reactor counts a lot.
+static func works_level(s: Structure) -> float:
+	if s == null: return 0.0
+	var load_ := 0.0
+	for d: Device in s.devices.values():
+		if not MACHINE_LOOPS.has(d.def_id) or not d.on or not d.active or d.hp <= 0.0 or d.def_id.begins_with("light"): continue
+		load_ += 0.6 + minf(float(d.def.get("watts", 0.0)), 5000.0) / 1500.0
+	return 1.0 - exp(-load_ / 9.0)
+
 ## Nearest running machines get an attached loop under their device node; it leaves with the node. Walls and the hull muffle it
 ## through the same path as every other loop (muffle_between), distance silences it (max_distance of the machine class).
 func _update_machines() -> void:
 	var want := {}
+	_works = works_level(_lm.structure) if _in_room and _lm != null else 0.0
 	if _lm != null:
 		var near: Array = []
 		for s: Structure in Sim.structures.values():

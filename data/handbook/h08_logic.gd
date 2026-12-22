@@ -166,9 +166,10 @@ Hang it inside a sealed room of up to four cells with at least two doors or hatc
 [b]Going to a wet side[/b]: a valve lets in water until both sides push equally. The gas in the room is squeezed, not lost.
 [b]Going to a dry side[/b]: a pump throws the water overboard, lets gas in from that side, and any excess goes back to where you came from. A one-atmosphere base to the sea and an ambient base to a deeper room are the same machine.
 
+[b]Loaded blood.[/b] If you are inside and your blood holds too much gas, it lets the pressure off slowly: "Easing the pressure for your blood, 1:50. Stay on your bottle". A higher pressure in the cabin or base makes that shorter. If your bottle runs dry: "Nothing to breathe. Use the emergency release". Letting yourself in by hand before the time is up gives you the bends.
+
 [b]It will not.[/b]
 [ul]
-Take you somewhere your blood cannot take: "Too fast for the gas in your blood. You would get the bends."
 Open onto water with your helmet off.
 Open two doors at once, if the interlock is on.
 [/ul]

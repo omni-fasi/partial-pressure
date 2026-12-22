@@ -5,6 +5,7 @@ extends Node3D
 ## it pulls you towards the tie-off; the other use key, towards the free end) and the light budget: every stick glows, only the
 ## LIGHTS nearest the camera cast real light. In group "markers": list() -> [{id, name, pos, kind}] for the map and the HUD.
 
+const Recorder := preload("res://main/recorder.gd")
 static var it: GearWorld
 
 const LIGHTS := 4
@@ -71,9 +72,21 @@ func add_buoy(b: MarkerBuoy) -> void:
 	if not buoys.has(b): buoys.append(b)
 func forget_buoy(b: MarkerBuoy) -> void:
 	buoys.erase(b)
+	var i := _map_mark(b.uid)
+	if i >= 0: Recorder.it.markers.remove_at(i)
 	if Game.ui and is_instance_valid(Game.ui) and Game.ui.has_method("clear_mark"): Game.ui.clear_mark("buoy_%d" % b.uid)
-## Puts the buoy on the compass (again, after a rename).
+## Index of the buoy among the player's own map marks (Recorder.markers), or -1.
+static func _map_mark(uid: int) -> int:
+	if Recorder.it == null or not is_instance_valid(Recorder.it): return -1
+	for i in Recorder.it.markers.size(): if int(Recorder.it.markers[i].get("buoy", 0)) == uid: return i
+	return -1
+## Puts the buoy on the map and the compass (again, after a rename): as one of the player's own map marks, which the compass shows too.
 func mark(b: MarkerBuoy) -> void:
+	if Recorder.it != null and is_instance_valid(Recorder.it):
+		var i := _map_mark(b.uid); var at := b.top()
+		if i < 0: Recorder.it.markers.append({"name": b.title, "x": at.x, "z": at.z, "kind": 0, "buoy": b.uid})
+		else: Recorder.it.markers[i].name = b.title
+		return
 	if Game.ui and is_instance_valid(Game.ui) and Game.ui.has_method("add_mark"): Game.ui.add_mark("buoy_%d" % b.uid, b.top(), b.title, "dot", UITheme.WARN)
 ## Next automatic name: Buoy 1, Buoy 2... never one that is standing.
 func buoy_name() -> String:
@@ -159,6 +172,9 @@ func clear() -> void:
 
 func _on_saving(d: Dictionary) -> void:
 	var ls := []; var ss := []; var bs := []; var cs := crates.duplicate(true)
+	for b in buoys:                                          # renamed on the map: the buoy takes the new name
+		var i := _map_mark(b.uid)
+		if i >= 0: b.title = String(Recorder.it.markers[i].name)
 	for l in lines: ls.append(l.to_data())
 	for s in sticks: if s.get_parent() == self: ss.append(s.to_data())          # sticks aboard a boat are not kept
 	for b in buoys: bs.append(b.to_data())
@@ -175,4 +191,11 @@ func _on_loading(d: Dictionary) -> void:
 	for e: Dictionary in g.get("buoys", []): MarkerBuoy.place(self, e.get("pos", Vector3.ZERO), int(e.get("uid", take_uid())), String(e.get("name", "Buoy")))
 	crates = (g.get("crates", {}) as Dictionary).duplicate(true)
 	for n in get_tree().get_nodes_in_group("liftable"):
-		if n is HeavyCrate and crates.has((n as HeavyCrate).crate_id): (n as HeavyCrate).apply_state(crates[(n as HeavyCrate).crate_id])
+		var c := n as HeavyCrate
+		if c == null or c.is_queued_for_deletion(): continue
+		if crates.has(c.crate_id): c.apply_state(crates[c.crate_id])
+		elif c.crate_id != "": c.apply_state({"pos": c.home_pos})      # never touched in this save
+	for id: String in crates:                                # raised or towed away: back in the water now, not when their old place streams in
+		var s: Dictionary = crates[id]
+		if s.has("loot") and int(s.get("state", 0)) != HeavyCrate.GONE and HeavyCrate.live(id) == null:
+			HeavyCrate.place(self, (s.home as Vector3) - Vector3(0, HeavyCrate.SIZE.y * 0.5, 0), s.loot, id, String(s.get("title", "")))

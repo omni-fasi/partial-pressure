@@ -59,7 +59,7 @@ func rename(t: String) -> void:
 	if GearWorld.it: GearWorld.it.mark(self)
 
 func interact_info(_p: Node) -> Dictionary:
-	return {"title": title, "lines": ["Marker buoy. On the compass while it stands."], "actions": [{"action": "interact", "text": "Take it back"}, {"action": "alt_interact", "text": "Rename"}]}
+	return {"title": title, "lines": ["Marker buoy. On the compass and the map while it stands."], "actions": [{"action": "interact", "text": "Take it back"}, {"action": "alt_interact", "text": "Rename"}]}
 func interact(p: Node, action: String) -> void:
 	if action == "interact":
 		if p.has_method("give"): p.give("marker_buoy", 1)

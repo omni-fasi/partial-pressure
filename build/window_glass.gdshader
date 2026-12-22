@@ -11,8 +11,8 @@ varying vec4 cu;
 void vertex() { lp = VERTEX; cu = INSTANCE_CUSTOM; }
 void fragment() {
 	float n = texture(noise_t, lp.xy * 0.42 + cu.x * 5.0).r; float fine = texture(noise_t, lp.xy * vec2(0.7, 3.1) + cu.x).r;
-	float smear = smoothstep(0.52, 0.8, n) * 0.06 + smoothstep(0.60, 0.85, fine) * 0.03;
-	float rim = smoothstep(0.55, 1.05, length(lp.xy * vec2(0.92, 1.25))) * 0.05;
+	float smear = smoothstep(0.55, 0.85, n) * 0.03 + smoothstep(0.62, 0.88, fine) * 0.018;
+	float rim = smoothstep(0.55, 1.05, length(lp.xy * vec2(0.92, 1.25))) * 0.03;
 	float dmg = clamp(cu.y, 0.0, 1.0);
 	float cr = texture(crack_t, lp.xy * 0.36 + cu.x).r;
 	float web = smoothstep(0.028 + 0.04 * dmg, 0.0, cr) * smoothstep(0.15, 0.5, dmg) + smoothstep(0.012, 0.0, abs(cr - 0.09)) * smoothstep(0.55, 0.9, dmg);

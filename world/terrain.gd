@@ -714,8 +714,8 @@ func _smoke(points: PackedVector3Array, amount: int, power: float, id: String) -
 	m.gravity = Vector3(0, 0.04, 0); m.angle_min = -180.0; m.angle_max = 180.0; m.angular_velocity_min = -14.0; m.angular_velocity_max = 14.0
 	m.scale_min = 0.8; m.scale_max = 1.3
 	var sc := Curve.new(); sc.max_value = 5.0; sc.add_point(Vector2(0, 0.42)); sc.add_point(Vector2(0.3, 1.7)); sc.add_point(Vector2(1, 4.2)); var sct := CurveTexture.new(); sct.curve = sc; m.scale_curve = sct
-	var g := Gradient.new(); g.offsets = PackedFloat32Array([0.0, 0.05, 0.45, 1.0])
-	g.colors = PackedColorArray([Color(0.012, 0.018, 0.020, 0.0), Color(0.016, 0.022, 0.024, 0.92), Color(0.028, 0.040, 0.044, 0.55), Color(0.032, 0.050, 0.055, 0.0)])
+	var g := Gradient.new(); g.offsets = PackedFloat32Array([0.0, 0.05, 0.40, 1.0])
+	g.colors = PackedColorArray([Color(0.012, 0.018, 0.020, 0.0), Color(0.040, 0.044, 0.044, 0.36), Color(0.085, 0.092, 0.090, 0.50), Color(0.11, 0.12, 0.118, 0.0)])
 	var gt := GradientTexture1D.new(); gt.gradient = g; m.color_ramp = gt
 	m.turbulence_enabled = true; m.turbulence_noise_strength = 0.6; m.turbulence_noise_scale = 2.2; m.turbulence_influence_min = 0.03; m.turbulence_influence_max = 0.09
 	var p := GPUParticles3D.new(); p.name = id; p.amount = amount; p.lifetime = 6.5; p.preprocess = 6.0; p.process_material = m; p.local_coords = false
@@ -751,6 +751,7 @@ static func _make_material() -> ShaderMaterial:
 		ra.append(Image.create_from_data(512, 512, false, Image.FORMAT_RG8, both)); ra[-1].generate_mipmaps()
 	alb = _uniform(alb, Image.FORMAT_RGB8); nrm = _uniform(nrm, Image.FORMAT_RG8)
 	var m := ShaderMaterial.new(); m.shader = load("res://world/terrain.gdshader")
+	m.render_priority = 1                                                   # after hulls, machines and wrecks: what they hide is then never shaded (the ground is the dearest skin there is)
 	for e: Array in [["tex_albedo", alb], ["tex_normal", nrm], ["tex_ra", ra]]:
 		var t := Texture2DArray.new(); t.create_from_images(e[1]); m.set_shader_parameter(e[0], t)
 	var ch: Array[PackedByteArray] = []

@@ -3,7 +3,16 @@ extends RefCounted
 ## Small models for every item id, for loose drops and for the hand. Centred on the origin, about 0.2 m across.
 ## Unknown ids fall back to a tinted parts box, so new items never need code here.
 
+const ROV := preload("res://vehicles/rov_model.gd")
 static var _cache := {}
+
+## Lets a model written with plain material names be drawn with the hand's materials. Painted lettering is left out.
+class Through extends MeshKit:
+	var m: Callable
+	var _skip := SurfaceTool.new()
+	func _surf(mat: Variant) -> SurfaceTool:
+		if mat is String: return super(m.call(mat))
+		_skip.clear(); _skip.begin(Mesh.PRIMITIVE_TRIANGLES); return _skip
 
 static func mesh(id: String) -> ArrayMesh:
 	if not _cache.has(id):
@@ -108,6 +117,27 @@ static func build(k: MeshKit, id: String, m: Callable) -> void:
 		"pinger": ToolPinger.shell(k, m)
 		"detector": ToolDetector.shell(k, m)
 		"lift_bag": ToolLiftBag.shell(k, m)
+		"data_tape":                                                             # a half-inch reel lying in the open half of its scuffed can
+			k.lathe(PackedVector2Array([Vector2(0, -0.022), Vector2(0.098, -0.022), Vector2(0.102, -0.018), Vector2(0.102, 0.014), Vector2(0.098, 0.014), Vector2(0.098, -0.014), Vector2(0, -0.014)]), Vector3.ZERO, m.call("tint:paint_white:8f9a96"), Vector3.ZERO, 30)
+			k.cyl(0.076, 0.022, Vector3(0, 0.002, 0), m.call("tint:rubber:6b4a34"), Vector3.ZERO, 30, 0.0).cyl(0.033, 0.034, Vector3(0, 0.004, 0), m.call("paint_white"), Vector3.ZERO, 20, 0.003).cyl(0.011, 0.036, Vector3(0, 0.005, 0), m.call("black"), Vector3.ZERO, 12, 0.0)
+			k.pipe_ring(0.092, 0.080, 0.003, Vector3(0, 0.0165, 0), m.call("steel"), Vector3.ZERO, 32)
+			for i in 3: k.box(Vector3(0.026, 0.003, 0.062), Basis(Vector3.UP, TAU * i / 3.0) * Vector3(0, 0, 0.056) + Vector3(0, 0.0165, 0), m.call("steel"), 0.0, Vector3(0, 120.0 * i, 0))
+			k.lathe(PackedVector2Array([Vector2(0, -0.006), Vector2(0.102, -0.006), Vector2(0.106, 0.0), Vector2(0.106, 0.010), Vector2(0.102, 0.010), Vector2(0.102, 0.0), Vector2(0, 0.0)]), Vector3(-0.045, 0.045, -0.085), m.call("tint:paint_white:9aa49e"), Vector3(66, 0, 0), 30)
+			k.box(Vector3(0.10, 0.045, 0.002), Vector3(-0.045, 0.050, -0.0775), m.call("tint:paint_white:d9d2ba"), 0.0, Vector3(-24, 0, 0)).box(Vector3(0.10, 0.009, 0.0022), Vector3(-0.045, 0.062, -0.0825), m.call("paint_orange"), 0.0, Vector3(-24, 0, 0))
+		"calcite_spar":
+			var core: Material = m.call("tint:insulation:f2d9a4"); var clear: Material = m.call("tint:glass:ffeec468")
+			for e: Array in [[0.105, Vector3(-0.03, 0.0, 0), Vector3(0.2, 0.5, 0.1)], [0.066, Vector3(0.075, -0.018, 0.035), Vector3(1.1, 1.7, 0.3)], [0.05, Vector3(0.045, -0.025, -0.07), Vector3(0.4, 2.6, 1.0)]]:
+				_rhomb(k, e[0], e[1], e[2], clear); _rhomb(k, float(e[0]) * 0.62, e[1], e[2], core)
+		"rare_earth":
+			var skin: Material = m.call("tint:concrete:5e4438"); var dark: Material = m.call("tint:steel:4a4350")
+			ToolShapes.lump(k, 0.082, Vector3(-0.02, 0, 0), skin, 41, Vector3(1.15, 0.85, 1)); ToolShapes.lump(k, 0.050, Vector3(0.075, -0.018, 0.035), dark, 47); ToolShapes.lump(k, 0.040, Vector3(0.035, -0.022, -0.075), skin, 52)
+			for i in 7:                                                      # dark metal blades breaking out of the rusty skin
+				var d := Vector3(cos(i * 2.2), 0.55 + 0.4 * sin(i * 1.3), sin(i * 2.2)).normalized()
+				k.box(Vector3(0.009, 0.056 + 0.010 * (i % 3), 0.026), Vector3(-0.02, 0, 0) + d * 0.060, dark, 0.003, Vector3(i * 47.0, i * 71.0, i * 29.0))
+		"rov":
+			var q := Through.new(); q.m = m; q._st = k._st; q.xf = Transform3D(Basis.from_scale(Vector3.ONE * 0.5), Vector3.ZERO); ROV._make(q, q)
+			for s: float in [-1.0, 1.0]: q.xf = Transform3D(Basis.from_scale(Vector3.ONE * 0.5), Vector3(0.024 * s, -0.165, -0.46) * 0.5); ROV._jaw(q, s)
+			for x: float in [-0.2, 0.2]: k.cyl(0.018, 0.004, Vector3(x, 0.02, -0.327) * 0.5, m.call("glow:ffe2b0:0.6"), Vector3(90, 0, 0), 16, 0.0)
 		"builder": ToolBuilder.shell(k, m)
 		"cutter": ToolCutter.shell(k, m, false)
 		"cutter_mk2": ToolCutter.shell(k, m, true)
@@ -118,6 +148,16 @@ static func build(k: MeshKit, id: String, m: Callable) -> void:
 		_:
 			k.box(Vector3(0.20, 0.13, 0.15), Vector3.ZERO, paint, 0.012).box(Vector3(0.205, 0.02, 0.155), Vector3(0, 0.03, 0), m.call("paint_dark"), 0.004)
 			k.box(Vector3(0.09, 0.045, 0.004), Vector3(0, -0.02, 0.076), m.call("paint_white"), 0.001)
+
+## A cleaved block of calcite: six leaning faces, the way the mineral always breaks.
+static func _rhomb(k: MeshKit, size: float, at: Vector3, turn: Vector3, mat: Variant) -> void:
+	var s := k._surf(mat); var t := k.xf * Transform3D(Basis.from_euler(turn), at)
+	var ax: Array[Vector3] = [Vector3(1.0, 0.0, 0.0) * size * 1.25, Vector3(-0.21, 0.98, 0.0) * size * 0.9, Vector3(-0.21, -0.26, 0.94) * size]
+	for i in 3:
+		var u := ax[(i + 1) % 3] * 0.5; var v := ax[(i + 2) % 3] * 0.5; var n := u.cross(v).normalized()
+		if n.dot(ax[i]) < 0.0: n = -n
+		for sg: float in [-1.0, 1.0]:
+			var c := ax[i] * 0.5 * sg; k._quad(s, t, c - u - v, c + u - v, c + u + v, c - u + v, n * sg)
 
 static func _ore(k: MeshKit, id: String, c: Color, m: Callable) -> void:
 	var rock := Color("8a867e").lerp(c, 0.45)

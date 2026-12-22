@@ -33,11 +33,12 @@ func refresh(p: Node, dt: float, warned := {}) -> void:
 	if c:
 		var aboard: bool = m.structure and m.structure.kind == "sub"
 		_name.text = ("%s, %s" % [m.structure.name, _low(c.name)]) if aboard and m.structure.compartments.size() > 1 else (m.structure.name if aboard else c.name)
-		var wet := c.water_depth(); var air := not c.flooded(); _sub.text = "Flooded" if c.flooded() else ("In the water" if m.wet else ("" if wet < 0.02 else "Wet floor")); _sub.add_theme_color_override("font_color", UITheme.WARN if c.flooded() or wet > 0.3 else UITheme.DIM)
+		var wet := c.water_depth(); var air := not c.flooded(); _sub.text = "Trapped gas" if m.in_pocket() else "Flooded" if c.flooded() else ("In the water" if m.wet else ("" if wet < 0.02 else "Wet floor")); _sub.add_theme_color_override("font_color", UITheme.WARN if c.flooded() or wet > 0.3 else UITheme.DIM)
 		var o2 := c.partial(Defs.Gas.O2); var co2 := c.partial(Defs.Gas.CO2)
 		_cells[0].put("Pressure", Show.bar(m.pressure), "bar", 0, _tp.feed(m.pressure, dt, 1.2, tag)); _cells[1].put("Sea outside", Show.bar(out), "bar", 0, 0); var tc := Defs.k_to_c(c.temp); _cells[2].put("Air", "%d" % roundi(tc), "°C", 0 if tc > 9.0 and tc < 34.0 else 1, 0)
 		_cells[3].put("O2", Show.pp(o2) if air else "-", "kPa", Show.level("o2", o2), _to2.feed(o2, dt, 0.12, tag)); _cells[4].put("CO2", Show.pp(co2) if air else "-", "kPa", Show.level("co2", co2), _tco2.feed(co2, dt, 0.012, tag))
 		_cells[5].put("Water", ("%d" % int(wet * 100.0)) if wet < 1.0 else "%.1f" % wet, "cm" if wet < 1.0 else "m", 0 if wet < 0.03 else (1 if wet < 0.5 else 2), _tw.feed(wet * 100.0, dt, 0.4, tag))
+		if m.in_pocket(): _cells[5].put("Depth", "%d" % roundi(depth), "m", 0, 0)      # its floor is the sea
 		_room_notes(m, c, notes, dt)
 	else:
 		_name.text = "Open water" if m.wet else "On the surface"; _sub.text = ""; _load_in = 0.0; _last_comp = null
@@ -58,13 +59,13 @@ func _room_notes(m: Medium, c: Compartment, notes: Array, dt: float) -> void:
 		elif r > 1.0: notes.append(["%s over its rating, %d%%" % [_load.name, int(r * 100.0)], 2])
 		elif r > 0.6: notes.append(["%s carries %d%% of its rating" % [_load.name, int(r * 100.0)], 1 if r > 0.85 else 0])
 	if c.vent_out > 0.2: notes.append(["Air is escaping into the sea", 1])
-	if m.structure.kind == "sub" and not _load.is_empty() and float(_load.spare) < 400.0: notes.append(["Hull is good for %d m deeper" % int(_load.spare), 2 if _load.spare < 5.0 else (1 if _load.spare < 25.0 else 0)])
+	if m.structure and m.structure.kind == "sub" and not _load.is_empty() and float(_load.spare) < 400.0: notes.append(["Hull is good for %d m deeper" % int(_load.spare), 2 if _load.spare < 5.0 else (1 if _load.spare < 25.0 else 0)])
 
 func _body_notes(_p: Node, m: Medium, b: Physiology, suit: Suit, notes: Array, warned: Dictionary) -> void:
 	var c := b.ceiling_kpa()
 	if c > Defs.ATM * 1.02 and not warned.has("ceiling"):
 		var wait := b.wait_until_safe(); var over := b.supersaturation() > 1.0
-		var t := "Stay below %d m" % ceili(b.ceiling_depth() + 0.4) if m.in_sea() else "Stay above %s" % Fmt.bar(c * 1.02)
+		var t := "Stay below %d m" % ceili(b.ceiling_depth() + 0.4) if m.in_sea() or m.in_pocket() else "Stay above %s" % Fmt.bar(c * 1.02)
 		notes.append([t + (", clear in %s" % Fmt.time(wait) if wait > 0.0 else ""), 2 if over else (1 if m.pressure < c * 1.25 else 0)])
 	if m.in_sea() and suit.is_hard() and suit.helmet and m.wet:
 		var left := Suit.HARD_DEPTH + m.pos.y; notes.append(["Hard suit good for %d m more" % int(left) if left > 0.0 else "Hard suit past its rating", 0 if left > 60.0 else (1 if left > 0.0 else 2)])

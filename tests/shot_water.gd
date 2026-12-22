@@ -116,7 +116,7 @@ func run() -> void:
 		if k == "room_rings":                                 # a diver surfacing, and bubbles a moment later beside him
 			RoomWater.splash(s.to_world(Vector3(15.4, 3.45, 1.1)), 1.6)
 			RoomWater.splash(s.to_world(Vector3(16.3, 3.45, 1.6)), 0.8, 0.25)
-			await _frames(25)
+			await _frames(40)
 		await T.shot(OUT % k, 2)
 		if k.begins_with("pool") or k.begins_with("room"):
 			var st := PlanarReflector.stats()

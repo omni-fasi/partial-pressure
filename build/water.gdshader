@@ -44,10 +44,14 @@ void fragment() {
 	vec3 b0 = d0 > 0.0 ? world_at(SCREEN_UV, d0, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX) : wp + V * 40.0;
 	vec3 tr = refract(V, n, 0.7519);
 	vec4 cl = PROJECTION_MATRIX * (VIEW_MATRIX * vec4(wp + tr * min(distance(b0, wp), 6.0), 1.0));
-	vec2 uv = cl.xy / cl.w * 0.5 + 0.5;
+	// near the edge of the screen the bend eases off, so that it never asks for a pixel outside the picture (no seam there)
+	vec2 off = cl.xy / cl.w * 0.5 + 0.5 - SCREEN_UV;
+	vec2 span = max(abs(off), vec2(1e-5));
+	vec2 room_uv = mix(SCREEN_UV, 1.0 - SCREEN_UV, step(vec2(0.0), off));
+	vec2 uv = SCREEN_UV + sign(off) * span * (1.0 - exp(-room_uv / (2.0 * span)));
 	float d1 = texture(depth_t, uv).r;
 	vec3 b1 = d1 > 0.0 ? world_at(uv, d1, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX) : wp + tr * 40.0;
-	if (any(lessThan(uv, vec2(0.002))) || any(greaterThan(uv, vec2(0.998))) || b1.y > wp.y - 0.01) { uv = SCREEN_UV; b1 = b0; }
+	if (b1.y > wp.y - 0.01) { uv = SCREEN_UV; b1 = b0; }
 	vec3 seen = textureLod(screen_t, uv, 0.0).rgb;
 	float len = min(distance(b1, wp), 60.0);
 	float under = wp.y - b1.y;
@@ -57,6 +61,11 @@ void fragment() {
 	float reach = room_lamp.w / (1.0 + dot(tl, tl) * 0.35);
 	float web = caustic_web(b1.xz * 1.15 + vec2(b1.y * 0.37), t);
 	seen *= 1.0 + (web - 1.0) * clamp(reach * 0.55, 0.0, 0.75) * smoothstep(0.03, 0.5, under) * exp(-max(under - 0.5, 0.0) * 0.3);
+
+	// the rings draw themselves in light on it too; where the lamp's ray to this point crossed the surface decides which part of a ring
+	vec2 thru = b1.xz + tl.xz * clamp(under / max(tl.y, 0.3), 0.0, 1.0);
+	float ring_lit = clamp(0.25 + reach, 0.0, 1.0) * smoothstep(0.02, 0.35, under) * exp(-max(under - 0.8, 0.0) * 0.8);
+	seen *= 1.0 + ring_light(thru) * ring_lit;
 
 	vec3 e; vec3 S;
 	if (sea_below > 0.5) {                    // open sea: daylight from above scattered by the water column (as the sea pass does)

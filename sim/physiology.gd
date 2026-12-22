@@ -17,6 +17,8 @@ const T_WELL := 310.15
 const TISSUES := 3
 const HALF_N2: Array[float] = [90.0, 360.0, 1200.0]   ## s. Fast, medium, slow: real 5 / 40 / 240 min, compressed
 const HE_SPEED := 2.65                                ## helium moves this much faster than nitrogen
+const WASHOUT := 24.0                                ## gas leaves this much faster than it came, as long as no bubbles block the way out
+const EASE := 1.02                                    ## share of the ceiling a machine keeps when it brings somebody up
 const M_A: Array[float] = [190.0, 100.0, 45.0]        ## tolerated tissue pressure M = A + ambient / B, kPa
 const M_B: Array[float] = [0.60, 0.75, 0.92]
 const LUNG_VAPOUR := 6.3                              ## kPa of the breath that is always water
@@ -203,10 +205,10 @@ func _decompress(dt: float) -> void:
 		var wetf := maxf(0.0, _p - LUNG_VAPOUR) / _p
 		var n2: float = _insp.n2 * wetf
 		var he: float = (float(_insp.he) + float(_insp.h2)) * wetf
+		var clear := supersaturation() <= 1.0
 		for i in TISSUES:
 			var t := tissues[i]
-			t.n2 += (n2 - t.n2) * _half(dt, HALF_N2[i])
-			t.he += (he - t.he) * _half(dt, HALF_N2[i] / HE_SPEED)
+			t.n2 = exchange(t.n2, n2, HALF_N2[i], dt, clear); t.he = exchange(t.he, he, HALF_N2[i] / HE_SPEED, dt, clear)
 	var r := supersaturation()
 	if r > 1.0:
 		# Worse violations grow faster and further: a minute too long is an aching elbow, leaving saturation is fatal.
@@ -259,6 +261,11 @@ func _heal(dt: float) -> void:
 	_well_for = _well_for + dt if _drain_total <= 0.0 else 0.0
 	if dead or _well_for < 6.0 or food < 20.0 or water < 20.0: return
 	health = minf(100.0, health + 0.12 * (3.0 if _sleeping else 1.0) * (1.0 - 0.6 * lung) / _ns * dt)
+
+## One gas in one tissue, `dt` seconds on towards what is breathed. Out goes WASHOUT times faster than in while the body is
+## `clear` of bubbles; bubbles hold it back, so coming up too fast costs time as well as health.
+static func exchange(held: float, breathed: float, half_time: float, dt: float, clear: bool) -> float:
+	return held + (breathed - held) * _half(dt, half_time / WASHOUT if clear and breathed < held else half_time)
 
 func _stay_well() -> void:
 	health = 100.0; _seen_health = 100.0; dead = false; cause = ""; food = 100.0; water = 100.0; core_temp = T_WELL; o2_sat = 1.0; co2_load = 0.0; narcosis = 0.0; hpns = 0.0
@@ -320,20 +327,49 @@ func wait_until_safe(kpa := Defs.ATM) -> float:
 	var wetf := maxf(0.0, _p - LUNG_VAPOUR) / _p
 	var n2: float = _insp.n2 * wetf
 	var he: float = (float(_insp.he) + float(_insp.h2)) * wetf
+	var fizz := 0.0                                                    # with bubbles, first the slow wait until they stop blocking
+	if supersaturation() > 1.0:
+		fizz = _wait(tissues, _p, n2, he, false)
+		if fizz < 0.0: return -1.0
+	var held: Array = tissues
+	if fizz > 0.0:
+		held = []
+		for i in TISSUES: held.append({"n2": exchange(tissues[i].n2, n2, HALF_N2[i], fizz, false), "he": exchange(tissues[i].he, he, HALF_N2[i] / HE_SPEED, fizz, false)})
+	var rest := _wait(held, kpa, n2, he, true)
+	return -1.0 if rest < 0.0 else fizz + rest
+## Seconds until every tissue of `held` fits under `kpa` while breathing n2 and he. -1 = never.
+static func _wait(held: Array, kpa: float, n2: float, he: float, clear: bool) -> float:
 	var longest := 0.0
 	for i in TISSUES:
 		var limit := M_A[i] + kpa / M_B[i]
-		if tissue_total(i) <= limit: continue
+		if float(held[i].n2) + float(held[i].he) <= limit: continue
 		if n2 + he >= limit - 0.5: return -1.0
 		var lo := 0.0; var hi := HALF_N2[i] * 8.0
 		for k in 14:
 			var t := (lo + hi) * 0.5
-			var left: float = n2 + (float(tissues[i].n2) - n2) * pow(2.0, -t / HALF_N2[i]) + he + (float(tissues[i].he) - he) * pow(2.0, -t * HE_SPEED / HALF_N2[i])
+			var left := exchange(held[i].n2, n2, HALF_N2[i], t, clear) + exchange(held[i].he, he, HALF_N2[i] / HE_SPEED, t, clear)
 			if left > limit: lo = t
 			else: hi = t
 		longest = maxf(longest, hi)
 	return longest
 
+## Seconds to come up from here to `kpa`, following the ceiling down on this same gas (a loop keeps its oxygen, a bottle its mixture). 0 = nothing holds you, -1 = over an hour.
+func ease_time(kpa: float) -> float:
+	const H := 2.0
+	var loop: bool = _suit != null and _suit.helmet and _suit.has_rebreather(); var o2: float = _insp.o2 if loop else 0.0
+	var share := 1.0 / maxf(_p - o2, 1.0); var n2: float = _insp.n2 * share; var he: float = (float(_insp.he) + float(_insp.h2)) * share
+	var a := PackedFloat64Array(); var b := PackedFloat64Array(); var p := _p; var t := 0.0
+	for i in TISSUES: a.append(tissues[i].n2); b.append(tissues[i].he)
+	while t < 3600.0:
+		var c := 0.0
+		for i in TISSUES: c = maxf(c, (a[i] + b[i] - M_A[i]) * M_B[i])
+		if c <= kpa: return t
+		p = clampf(c * EASE, kpa, p); var wet := maxf(0.0, p - o2 - LUNG_VAPOUR)
+		for i in TISSUES: a[i] = exchange(a[i], n2 * wet, HALF_N2[i], H, true); b[i] = exchange(b[i], he * wet, HALF_N2[i] / HE_SPEED, H, true)
+		t += H
+	return -1.0
+
+func is_breathing() -> bool: return _source != "none"
 func conscious() -> bool: return not dead and convulsing <= 0.0 and _black < 0.9
 
 ## 0..1 strengths for the screen. The same dictionary every call: read it, do not keep it.

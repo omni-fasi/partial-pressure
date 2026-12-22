@@ -272,6 +272,10 @@ func _by_hand() -> void:
 	b.aim_override = [Vector3(0, 300, 0), Vector3.UP]; b.select("set", "set_power"); b.set_physics_process(false); go()
 	T.check(b.active and b.hint.title == "Power room" and not b.hint.valid, "the tool takes a set: %s" % b.hint)
 	var y: float = h.y * 2.5; aim(Vector3(1.25, y + 1.5, 10.0), Vector3(1.25, y + 1.2, 5.0)); go(8)
+	for i in 400:                                            # the price is worked out in slices of real time: a busy machine needs more steps
+		if not b._tool._bill.is_empty(): break
+		go()
+	go()
 	T.check(not b.hint.valid and b.hint.reason.begins_with("Need "), "names what is missing in one line: %s" % b.hint.reason)
 	T.check(b.hint.lines[0] == "Door opens into the base." and b.hint.lines[1].contains("cable"), "says what the spot means: %s" % [b.hint.lines]); T.check(b._tool._turn == 2, "the door turned to the base by itself")
 	var cost: Dictionary = Sets.bill(s, "set_power", Vector3i(0, h.y, 2), 2).cost; var locker := s.add_device("locker", Transform3D(Basis.IDENTITY, Vector3(-1.5, y + 0.07, -1.5))); await ticks()

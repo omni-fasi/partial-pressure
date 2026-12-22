@@ -45,6 +45,14 @@ static func _build(id: String) -> Dictionary:
 		"courser": return _courser()
 		"harker": return _harker()
 		"tenant": return _tenant()
+		"cave_shrimp": return _shrimp()
+		"cave_fish": return _cave_fish()
+		"cave_eel": return _eel()
+		"grouper": return _grouper()
+		"octopus": return _octopus()
+		"siphonophore": return _siphonophore()
+		"isopod": return _isopod()
+		"angler": return _angler()
 	push_error("no such animal: " + id); return {}
 
 # ------------------------------------------------------------------------------------------------- fish
@@ -327,3 +335,183 @@ static func _tenant() -> Dictionary:
 	k.fin(PackedVector3Array([_v(0, 2.02, 9.5), _v(0, 1.95, 18), _v(0, 1.45, 30), _v(0, 0.80, 43), _v(0, 0.06, 57.5)]), PackedVector3Array([_v(0, 2.9, 11.5), _v(0, 3.7, 20), _v(0, 3.3, 32), _v(0, 2.3, 45), _v(0, 0.4, 59.5)]), back, skin.darkened(0.25), {"nu": 180, "nv": 4, "rays": 90.0, "scallop": 0.24, "flex": 1.0})
 	k.fin(PackedVector3Array([_v(0, -1.42, 27), _v(0, -0.72, 43), _v(0, -0.05, 57.5)]), PackedVector3Array([_v(0, -2.3, 29), _v(0, -1.9, 45), _v(0, -0.3, 59.2)]), back, skin.darkened(0.25), {"nu": 100, "nv": 3, "rays": 50.0, "scallop": 0.24, "flex": 1.0})
 	return {"mesh": k.mesh(), "len": 58.0, "tris": k.tris(), "mat": _mat("fish_spine", {"body_len": 58.0, "head_z": 0.0, "waves": 1.25, "stiffness": 1.1, "head_sway": 0.02, "jaw_pivot": _v(0, -0.05, 5.4), "mottle": 0.5, "mottle_scale": 0.22, "bump": 0.8, "skin_rough": 0.46, "glow_color": Color(0.55, 1.0, 0.88), "glow_energy": 5.0, "glow_run": 1.0, "fin_flex": 0.012, "iris": Color(0.70, 0.70, 0.64), "blind": 1.0, "translucent": 0.2})}
+
+# ------------------------------------------------------------------------------------------------- caves, the town, the deep
+## Blind cave shrimp, 9 cm without its feelers. No eyes and no colour: the gut shows through the back. Drawn in swarms (fish_swarm).
+static func _shrimp() -> Dictionary:
+	var k := Org.new(); var shell := Color(0.88, 0.86, 0.82); var gut := Color(0.70, 0.46, 0.34)
+	var paint := func(t: float, a: float, p: Vector3) -> Color:
+		var c := shell.lerp(Color(0.96, 0.94, 0.90), a * 0.6)
+		c = c.darkened(0.16 * smoothstep(0.7, 1.0, absf(sin((t - 0.45) * 5.5 * PI))) * (1.0 if t > 0.45 else 0.0))                    # joints of the tail
+		if absf(p.x) < 0.0035 and a < 0.3 and t > 0.25 and t < 0.85: c = c.lerp(gut, 0.55)                                 # the gut, seen through the back
+		c.a = 0.0; return c
+	k.loft([[-0.046, 0.006, 0.0007, 0.0007, 0.0007, 1], [-0.034, 0.004, 0.0022, 0.0020, 0.0016, 1], [-0.022, 0.002, 0.0068, 0.0072, 0.0056, 1], [-0.008, 0.0, 0.0090, 0.0094, 0.0084, 1],
+		[0.006, 0.0, 0.0086, 0.0090, 0.0078, 1], [0.019, -0.001, 0.0072, 0.0075, 0.0066, 1], [0.031, -0.003, 0.0054, 0.0056, 0.0050, 1], [0.040, -0.005, 0.0034, 0.0035, 0.0032, 1], [0.046, -0.006, 0.0016, 0.0014, 0.0014, 1]], 18, 10, paint)
+	var pale := Color(0.92, 0.90, 0.86); var m := k.mark()
+	k.tube(PackedVector3Array([_v(0.002, 0.004, -0.024), _v(0.010, 0.010, -0.050), _v(0.030, 0.008, -0.062), _v(0.055, 0.002, -0.044), _v(0.072, -0.004, -0.004)]), 0.0008, 0.0002, pale, pale, {"seg": 3, "n": 10})      # feelers sweep back along the sides
+	k.tube(PackedVector3Array([_v(0.002, 0.005, -0.030), _v(0.006, 0.010, -0.048), _v(0.010, 0.012, -0.062)]), 0.0006, 0.0002, pale, pale, {"seg": 3, "n": 4})
+	for i in 5:                                                                           # walking legs under the head
+		var z := -0.020 + i * 0.006; k.tube(PackedVector3Array([_v(0.004, -0.006, z), _v(0.011, -0.010, z + 0.002), _v(0.013, -0.019, z + 0.004)]), 0.0008, 0.0004, pale, pale, {"seg": 3, "n": 3})
+	for i in 5:                                                                           # swimmerets under the tail: they paddle
+		var z := 0.008 + i * 0.007; k.fin(_line(_v(0.003, -0.007 - i * 0.0004, z), _v(0.003, -0.007, z + 0.004)), _line(_v(0.005, -0.015, z + 0.002), _v(0.005, -0.014, z + 0.006)), pale, pale, {"nu": 2, "nv": 2, "rays": 2.0})
+	k.fin(_line(_v(0.001, -0.004, 0.042), _v(0.002, -0.006, 0.045)), _line(_v(0.009, -0.004, 0.058), _v(0.003, -0.007, 0.061)), pale, pale.darkened(0.1), {"nu": 3, "nv": 2, "rays": 5.0, "flex": 0.0})     # tail fan
+	k.ball(_v(0.004, 0.006, -0.020), 0.0022, _v(1, 0.4, -0.5), shell, Org.SKIN, 5, 3)                                       # where the eyes would be
+	k.mirror(m)
+	return {"mesh": k.mesh(), "len": 0.09, "tris": k.tris(), "mat": _mat("fish_swarm", {"body_len": 0.09, "head_z": -0.046, "hover": 1.0, "sheen": 0.75, "mottle": 0.08, "mottle_scale": 30.0, "bump": 0.0, "skin_rough": 0.3, "translucent": 0.8})}
+
+## Pale cavefish, 15 cm. Born blind: skin grows over the eyes. Pink where the blood shows through. Drawn in loose groups (fish_swarm).
+static func _cave_fish() -> Dictionary:
+	var k := Org.new(); var l := 0.15; var h := 0.030; var w := 0.014; var z := -l * 0.5; var b := l * 0.80
+	var skin := Color(0.90, 0.82, 0.80); var belly := Color(0.97, 0.92, 0.88); var gill := Color(0.86, 0.46, 0.44)
+	var paint := func(t: float, a: float, _p: Vector3) -> Color:
+		var c := skin.lerp(belly, smoothstep(0.42, 0.7, a))
+		c = c.lerp(gill, 0.55 * smoothstep(0.15, 0.19, t) * smoothstep(0.26, 0.22, t) * smoothstep(0.2, 0.4, a) * smoothstep(0.85, 0.6, a))        # gills show through
+		c.a = 0.0; return c
+	k.loft([[z, 0.0, w * 0.15, h * 0.10, h * 0.08, 1], [z + b * 0.05, 0.0, w * 0.5, h * 0.40, h * 0.34, 1], [z + b * 0.22, 0, w * 0.95, h * 0.84, h * 0.80, 1], [z + b * 0.42, 0, w, h, h, 1],
+		[z + b * 0.72, 0, w * 0.6, h * 0.60, h * 0.58, 1], [z + b, 0, w * 0.18, h * 0.24, h * 0.24, 1]], 14, 10, paint)
+	var e := z + b * 0.97; var fc := Color(0.94, 0.88, 0.86)
+	k.fin(_line(_v(0, h * 0.2, e), _v(0, 0, e + 0.004)), _line(_v(0, h * 1.1, e + l * 0.22), _v(0, h * 0.1, e + l * 0.12)), fc, fc.darkened(0.1), {"nu": 4, "nv": 2, "rays": 6.0})
+	k.fin(_line(_v(0, 0, e + 0.004), _v(0, -h * 0.2, e)), _line(_v(0, -h * 0.1, e + l * 0.12), _v(0, -h * 1.1, e + l * 0.22)), fc, fc.darkened(0.1), {"nu": 4, "nv": 2, "rays": 6.0})
+	k.fin(_line(_v(0, h * 0.95, z + b * 0.40), _v(0, h * 0.6, z + b * 0.70)), _line(_v(0, h * 1.6, z + b * 0.55), _v(0, h * 0.9, z + b * 0.78)), fc, fc, {"nu": 4, "nv": 2, "rays": 6.0})
+	k.fin(_line(_v(0, -h * 0.8, z + b * 0.55), _v(0, -h * 0.5, z + b * 0.82)), _line(_v(0, -h * 1.4, z + b * 0.66), _v(0, -h * 0.8, z + b * 0.9)), fc, fc, {"nu": 3, "nv": 2, "rays": 5.0})
+	var m := k.mark()
+	k.fin(_line(_v(w * 0.85, -h * 0.15, z + b * 0.27), _v(w * 0.85, -h * 0.4, z + b * 0.29)), _line(_v(w * 2.4, -h * 0.35, z + b * 0.50), _v(w * 1.9, -h * 0.8, z + b * 0.46)), fc, fc, {"nu": 2, "nv": 2, "rays": 4.0})
+	k.ball(_v(w * 0.55, h * 0.18, z + b * 0.12), h * 0.18, _v(1, 0.1, -0.2), skin.darkened(0.06), Org.SKIN, 6, 4)                # the eye, grown over
+	k.mirror(m)
+	return {"mesh": k.mesh(), "len": l, "tris": k.tris(), "mat": _mat("fish_swarm", {"body_len": l, "head_z": z, "hover": 0.0, "sheen": 0.35, "mottle": 0.06, "mottle_scale": 8.0, "bump": 0.1, "skin_rough": 0.35, "translucent": 0.7})}
+
+## Crevice eel, 2.1 m: nose at z = 0, the body runs back along +z (fish_spine). Only the head ever leaves the crack.
+## Its eyes carry a mirror behind them and throw a lamp's light straight back: COLOR.a marks them, `show.y` says how lit they are.
+static func _eel() -> Dictionary:
+	var k := Org.new(); var skin := Color(0.25, 0.23, 0.14); var pale := Color(0.64, 0.60, 0.40); var gum := Color(0.80, 0.74, 0.52)
+	var paint := func(_t: float, a: float, p: Vector3) -> Color:
+		if p.z < 0.15 and a > 0.62: return Color(gum, 0.0)                                                                   # a pale mouth, like any moray
+		var net := absf(sin(p.z * 38.0 + sin(a * 9.0) * 1.7) * sin(a * 21.0 + p.z * 11.0))
+		return Color(skin.lerp(pale, smoothstep(0.75, 0.95, net) * 0.55 + smoothstep(0.6, 1.0, a) * 0.25), 0.0)
+	k.loft([[-0.005, 0.012, 0.010, 0.008, 0.006, 1], [0.02, 0.012, 0.030, 0.022, 0.010, 0.95], [0.07, 0.010, 0.048, 0.042, 0.014, 0.95], [0.13, 0.006, 0.060, 0.060, 0.020, 1], [0.19, 0.0, 0.066, 0.072, 0.060, 1],
+		[0.30, 0, 0.068, 0.082, 0.078, 1], [0.8, 0, 0.066, 0.084, 0.080, 1], [1.4, 0, 0.056, 0.074, 0.070, 1], [1.85, 0, 0.034, 0.050, 0.046, 1], [2.10, 0, 0.006, 0.020, 0.018, 1]], 64, 16, paint)
+	k.loft([[-0.008, -0.004, 0.008, 0.003, 0.005, 0.95], [0.02, -0.008, 0.028, 0.004, 0.012, 0.95], [0.08, -0.012, 0.044, 0.004, 0.022, 0.95], [0.14, -0.012, 0.054, 0.006, 0.030, 1], [0.19, -0.008, 0.050, 0.008, 0.036, 1]], 12, 12,
+		func(_t: float, a: float, p: Vector3) -> Color: return Color(gum.darkened(0.1), 0.0) if a < 0.33 else Color(skin.lerp(pale, 0.3 + 0.2 * sin(p.z * 60.0)), 0.0), Org.SKIN + Org.JAW)
+	var bone := Color(0.90, 0.88, 0.78); var m := k.mark()
+	for i in 8:
+		var t := i / 7.0; var z := lerpf(0.012, 0.13, t); var x := lerpf(0.010, 0.040, t)
+		k.tooth(_v(x, 0.004, z), _v(0.1, -1.0, 0.25), 0.014 * (1.0 - t * 0.4) + 0.004, 0.0028, false, bone)
+		k.tooth(_v(x * 0.95, -0.009, z + 0.005), _v(0.1, 1.0, 0.25), 0.010 * (1.0 - t * 0.4) + 0.003, 0.0024, true, bone)
+	k.ball(_v(0.024, 0.031, 0.050), 0.0115, _v(0.7, 0.55, -0.45), Color(0.30, 0.34, 0.12, Org.GLOW), Org.EYE, 12, 8)
+	k.tube(PackedVector3Array([_v(0.006, 0.010, 0.006), _v(0.009, 0.019, -0.004)]), 0.0035, 0.002, skin, skin.darkened(0.3), {"seg": 5})       # nostril tubes
+	k.ball(_v(0.062, 0.004, 0.24), 0.008, _v(1, 0, 0.2), Color(0.03, 0.03, 0.02), Org.MOUTH, 6, 4)                                     # gill hole
+	k.mirror(m)
+	k.fin(PackedVector3Array([_v(0, 0.078, 0.26), _v(0, 0.084, 0.9), _v(0, 0.06, 1.6), _v(0, 0.012, 2.08)]), PackedVector3Array([_v(0, 0.108, 0.30), _v(0, 0.128, 0.95), _v(0, 0.10, 1.65), _v(0, 0.03, 2.12)]), skin, skin.darkened(0.25), {"nu": 40, "nv": 2, "rays": 0.0, "flex": 0.6})
+	k.fin(PackedVector3Array([_v(0, -0.078, 1.0), _v(0, -0.06, 1.6), _v(0, -0.012, 2.08)]), PackedVector3Array([_v(0, -0.10, 1.05), _v(0, -0.09, 1.65), _v(0, -0.03, 2.12)]), skin, skin.darkened(0.25), {"nu": 24, "nv": 2, "rays": 0.0, "flex": 0.6})
+	return {"mesh": k.mesh(), "len": 2.1, "tris": k.tris(), "eye": _v(0.024, 0.031, 0.050), "mat": _mat("fish_spine", {"body_len": 2.1, "head_z": 0.0, "waves": 1.2, "stiffness": 1.0, "head_sway": 0.02, "jaw_pivot": _v(0, -0.006, 0.17),
+		"mottle": 0.4, "mottle_scale": 3.0, "bump": 0.6, "skin_rough": 0.42, "glow_color": Color(0.72, 1.0, 0.42), "glow_energy": 9.0, "iris": Color(0.55, 0.62, 0.22), "fin_flex": 0.02, "translucent": 0.15})}
+
+## Stone grouper, 1.2 m. Heavy, blotched like the concrete it lives in. Keeps one room and the doorway of it.
+static func _grouper() -> Dictionary:
+	var d := _bony({"len": 1.2, "h": 0.25, "w": 0.15, "back": Color(0.33, 0.29, 0.22), "belly": Color(0.66, 0.60, 0.48), "bars": 5.0, "bar": Color(0.17, 0.14, 0.11), "fin": Color(0.32, 0.27, 0.19), "eye": 0.024, "iris": Color(0.72, 0.52, 0.22), "fork": 0.0, "spiny": true, "gape": 1.55})
+	var m: ShaderMaterial = d.mat
+	for p: Array in [["mottle", 0.75], ["mottle_scale", 2.2], ["scales", 38.0], ["spots", 7.0], ["waves", 0.6], ["stiffness", 2.6]]: m.set_shader_parameter(p[0], p[1])
+	return d
+
+## Den octopus, arms half a metre. Faces -Z; arm i leaves the body at angle TAU * (i + 0.5) / 8 and lies straight out: fish_octopus curls
+## the arms, lets the mantle breathe and paints its moods. UV.x = arm number + distance along it, UV2 = (distance along, 1) on the arms.
+const OCTO_ROOT := Vector3(0.0, 0.030, -0.010)
+const OCTO_R := 0.045
+static func _octopus() -> Dictionary:
+	var k := Org.new(); var skin := Color(0.56, 0.25, 0.16); var pale := Color(0.86, 0.74, 0.64); var cream := Color(0.94, 0.86, 0.76)
+	var paint := func(_t: float, a: float, p: Vector3) -> Color:
+		var c := skin.lerp(pale, smoothstep(0.55, 0.95, a) * 0.6); c = c.darkened(0.22 * smoothstep(0.3, 0.9, sin(p.x * 90.0) * sin(p.z * 70.0 + p.y * 40.0))); return Color(c, 0.0)
+	k.loft([[-0.075, 0.060, 0.020, 0.018, 0.016, 1], [-0.06, 0.066, 0.042, 0.036, 0.030, 1], [-0.03, 0.074, 0.058, 0.050, 0.040, 1], [0.0, 0.080, 0.056, 0.046, 0.042, 1], [0.03, 0.094, 0.064, 0.060, 0.050, 1],
+		[0.08, 0.114, 0.074, 0.070, 0.058, 1], [0.13, 0.126, 0.066, 0.062, 0.052, 1], [0.17, 0.130, 0.042, 0.040, 0.036, 1], [0.195, 0.130, 0.010, 0.010, 0.010, 1]], 22, 18, paint)
+	k.vase(PackedVector2Array([Vector2(0.060, 0.012), Vector2(0.056, 0.034), Vector2(0.044, 0.050), Vector2(0.024, 0.060), Vector2(0.0, 0.062)]), _v(0, 0, -0.012), 20,
+		func(_t: float, _u: float, _p: Vector3) -> Color: return Color(skin.darkened(0.1), 0.0))                              # the web between the arms
+	var m := k.mark()
+	k.ball(_v(0.036, 0.098, -0.030), 0.017, _v(1, 0.5, -0.1), skin.darkened(0.05), Org.SKIN, 10, 6)                        # eye bump
+	k.ball(_v(0.048, 0.104, -0.031), 0.0105, _v(1, 0.55, -0.25), Color(0.75, 0.62, 0.30), Org.EYE, 12, 7)
+	k.tooth(_v(0.044, 0.118, -0.030), _v(0.2, 1, 0.1), 0.012, 0.004, false, skin)                                       # horn over the eye
+	k.tube(PackedVector3Array([_v(0.052, 0.062, 0.000), _v(0.066, 0.052, -0.004), _v(0.074, 0.046, -0.010)]), 0.008, 0.006, skin, skin.lightened(0.1), {"seg": 6})     # siphon
+	k.mirror(m)
+	for i in 8:
+		var a := TAU * (i + 0.5) / 8.0; var d := _v(cos(a), 0, sin(a)); var s := _v(-sin(a), 0, cos(a)); var r0 := OCTO_ROOT + d * OCTO_R; var ln := 0.50; var pts := PackedVector3Array()
+		for j in 12: pts.append(r0 + d * ln * j / 11.0)
+		k.tube(pts, 0.021, 0.0025, skin, pale, {"seg": 7, "u0": float(i), "f0": 0.0, "f1": 1.0, "part": Org.FIN})
+		for j in 13:                                                                      # two rows of suckers underneath
+			var t := (j + 0.7) / 14.0; var r := lerpf(0.021, 0.0025, t)
+			for side: float in [1.0, -1.0]:
+				var base := k.verts.size()
+				k.ball(r0 + d * ln * t + s * r * 0.42 * side + Vector3.DOWN * r * 0.78, 0.0058 * (1.0 - t * 0.7), Vector3.DOWN, cream, Org.SKIN, 6, 3)
+				for q in range(base, k.verts.size()): k.uvs[q] = Vector2(i + t * 0.98, 0.5); k.uv2s[q] = Vector2(t, Org.FIN)
+	return {"mesh": k.mesh(), "len": 0.6, "tris": k.tris(), "mat": _mat("fish_octopus", {"root_r": OCTO_R, "arm_root": OCTO_ROOT, "mottle": 0.55, "mottle_scale": 9.0, "bump": 1.2, "skin_rough": 0.55, "iris": Color(0.80, 0.66, 0.30), "slit_pupil": 1.0, "translucent": 0.2})}
+
+## Chain siphonophore, 12 m of colony. Float and swimming bells at the front (z = 0), then a stem with a stomach, a shield and a
+## lit fishing line every quarter metre. fish_spine bends it along the path the bells swam and runs its lights.
+static func _siphonophore() -> Dictionary:
+	var k := Org.new(); var glass := Color(0.80, 0.86, 0.92); var stem := Color(0.88, 0.82, 0.72); var red := Color(0.82, 0.28, 0.14); var ln := 12.0
+	k.ball(_v(0, 0.025, -0.02), 0.032, _v(0, 0, -1), Color(0.95, 0.58, 0.28, 0.5), Org.SKIN, 10, 7, _v(1, 1, 1.6))                # the gas float
+	for i in 10:                                                                          # swimming bells in two rows
+		var s := 1.0 if i % 2 == 0 else -1.0; var z := 0.07 + i * 0.052
+		k.ball(_v(s * 0.030, -0.008, z), 0.040, _v(s, -0.3, 0.4), Color(glass, 0.22), Org.SKIN, 10, 6, _v(0.85, 0.75, 1.15))
+	var spine := PackedVector3Array()
+	for j in 26: var t := j / 25.0; spine.append(_v(0.0, 0.004 * sin(t * 40.0), lerpf(0.05, ln, t)))
+	k.tube(spine, 0.007, 0.003, Color(stem, 0.12), Color(stem, 0.12), {"seg": 5, "n": 60})
+	for i in 44:                                                                          # a shield, a stomach, a lit line with knots
+		var z := 0.72 + i * 0.255; var j0 := fposmod(sin(i * 4.7) * 13.3, 1.0); var tl := 0.30 + 0.50 * j0
+		k.ball(_v(0, 0.012, z), 0.020, _v(0, 1, 0), Color(glass, 0.30), Org.SKIN, 8, 5, _v(1.1, 0.6, 1.3))
+		k.ball(_v(0, -0.020, z + 0.03), 0.010, _v(0, -1, 0), Color(red, 0.15), Org.SKIN, 6, 4, _v(1, 1.8, 1))
+		var pts := PackedVector3Array()
+		for j in 6: var t := j / 5.0; pts.append(_v(0.02 * sin(t * 5.0 + i), -0.03 - tl * t, z + 0.06 + tl * 0.35 * t * t))
+		k.tube(pts, 0.0025, 0.0008, Color(stem, 0.3), Color(0.8, 0.9, 1.0, Org.GLOW), {"seg": 3, "part": Org.FIN, "f0": 0.0, "f1": 1.0})
+		for j in 3: k.ball(pts[2 + j] + _v(0.006, 0, 0), 0.0055, Vector3.UP, Color(0.72, 0.88, 1.0, Org.GLOW), Org.SKIN, 5, 3)
+	return {"mesh": k.mesh(), "len": ln, "tris": k.tris(), "mat": _mat("fish_spine", {"body_len": ln, "head_z": 0.0, "waves": 1.0, "stiffness": 1.0, "head_sway": 0.3, "mottle": 0.1, "bump": 0.0, "skin_rough": 0.3,
+		"glow_color": Color(0.38, 0.66, 1.0), "glow_energy": 3.4, "glow_run": 1.0, "fin_flex": 0.004, "translucent": 0.8, "shine": 0.3})}
+
+## Giant isopod, 40 cm of armour plates on fourteen legs. Walks forward, not sideways (fish_crab with the step along z).
+static func _isopod() -> Dictionary:
+	var k := Org.new(); var shell := Color(0.70, 0.64, 0.68); var under := Color(0.88, 0.82, 0.78); var y := 0.055
+	var paint := func(_t: float, a: float, p: Vector3) -> Color:
+		var c := shell.lerp(under, smoothstep(0.5, 0.7, a)); var seg := fposmod((p.z + 0.13) / 0.034, 1.0)
+		if p.z > -0.13 and p.z < 0.13: c = c.darkened(0.32 * smoothstep(0.72, 0.95, seg) * (1.0 - a))                     # plates overlap front over back
+		c.a = 0.0; return c
+	k.loft([[-0.188, y - 0.006, 0.045, 0.012, 0.010, 0.7], [-0.172, y + 0.0, 0.085, 0.028, 0.018, 0.62], [-0.13, y + 0.004, 0.106, 0.044, 0.024, 0.58], [-0.04, y + 0.006, 0.118, 0.054, 0.028, 0.58],
+		[0.06, y + 0.006, 0.112, 0.052, 0.026, 0.58], [0.13, y + 0.004, 0.090, 0.042, 0.022, 0.62], [0.17, y + 0.002, 0.068, 0.030, 0.020, 0.7], [0.205, y - 0.004, 0.036, 0.012, 0.012, 0.9]], 34, 26, paint)
+	var dark := shell.darkened(0.35); var tip := under.lerp(shell, 0.4); var m := k.mark()
+	k.ball(_v(0.072, y + 0.026, -0.160), 0.020, _v(1, 0.6, -0.5), Color(0.06, 0.05, 0.06), Org.EYE, 10, 6, _v(0.7, 0.5, 1.3))      # compound eyes, wide set
+	k.tube(PackedVector3Array([_v(0.030, y + 0.004, -0.182), _v(0.070, y + 0.012, -0.235), _v(0.140, y + 0.004, -0.220), _v(0.185, y - 0.012, -0.120), _v(0.200, y - 0.024, -0.020)]), 0.0040, 0.0012, shell, tip, {"seg": 5, "n": 14, "part": 5.0, "f0": 0.0, "f1": 1.0})    # feelers, raised when alarmed
+	k.tube(PackedVector3Array([_v(0.014, y + 0.010, -0.186), _v(0.026, y + 0.028, -0.214), _v(0.040, y + 0.036, -0.236)]), 0.0030, 0.0012, shell, tip, {"seg": 4, "n": 4, "part": 5.0, "f0": 0.0, "f1": 1.0})
+	for i in 7:                                                                           # seven pairs of legs: hip, knee, foot
+		var z := -0.115 + i * 0.038; var back := (i - 3.0) * 0.012
+		var hip := _v(0.080, y - 0.018, z); var knee := _v(0.150, y + 0.006, z + back); var foot := _v(0.178, 0.0, z + back * 2.0)
+		k.tube(PackedVector3Array([hip, hip.lerp(knee, 0.5) + _v(0, 0.008, 0), knee]), 0.0085, 0.0065, shell, shell, {"seg": 6, "part": 1.0, "u0": float(i * 2), "f0": 0.0, "f1": 0.5, "cap": false})
+		k.tube(PackedVector3Array([knee, knee.lerp(foot, 0.5) + _v(0.004, 0.002, 0), foot]), 0.0065, 0.0018, shell, dark, {"seg": 6, "part": 1.0, "u0": float(i * 2), "f0": 0.5, "f1": 1.0})
+		var kb := k.verts.size(); k.ball(knee, 0.0075, Vector3.UP, shell, 1.0, 6, 4, Vector3.ONE, 0.5)
+		for q in range(kb, k.uvs.size()): k.uvs[q].x = i * 2.0 + 0.5                       # the knee steps with its leg
+	k.fin(_line(_v(0.020, y - 0.004, 0.198), _v(0.032, y - 0.004, 0.180)), _line(_v(0.060, y - 0.010, 0.255), _v(0.075, y - 0.010, 0.225)), shell, dark, {"thick": 0.004, "nu": 5, "nv": 4, "part": 0.0, "flex": 0.0})     # tail fan
+	k.mirror(m)
+	return {"mesh": k.mesh(), "len": 0.42, "tris": k.tris(), "mat": _mat("fish_crab", {"mottle": 0.18, "mottle_scale": 6.0, "bump": 0.8, "skin_rough": 0.42, "iris": Color(0.05, 0.05, 0.06), "step_dir": Vector3(0, 0, -1), "leg_lag": 0.9, "side_lag": PI})}
+
+## Black angler, 30 cm. All mouth, a fishing rod over it, and a pale light at the end. A male the size of a thumb hangs on its belly for life.
+static func _angler() -> Dictionary:
+	var k := Org.new(); var skin := Color(0.065, 0.055, 0.055); var gum := Color(0.26, 0.11, 0.11); var bone := Color(0.84, 0.86, 0.84)
+	var paint := func(_t: float, a: float, p: Vector3) -> Color: return Color(gum, 0.0) if p.z < -0.07 and a > 0.62 and p.y < 0.01 else Color(skin.lerp(Color(0.13, 0.11, 0.11), smoothstep(0.6, 1.0, a)), 0.0)
+	k.loft([[-0.165, 0.025, 0.030, 0.020, 0.010, 0.9], [-0.152, 0.025, 0.072, 0.046, 0.014, 0.9], [-0.11, 0.018, 0.102, 0.088, 0.020, 0.92], [-0.05, 0.006, 0.116, 0.112, 0.062, 1], [0.02, 0, 0.110, 0.116, 0.102, 1],
+		[0.08, 0, 0.080, 0.090, 0.082, 1], [0.13, 0, 0.034, 0.046, 0.040, 1], [0.165, 0, 0.012, 0.022, 0.020, 1]], 28, 22, paint)
+	k.loft([[-0.188, -0.004, 0.030, 0.006, 0.012, 0.9], [-0.162, -0.022, 0.086, 0.008, 0.030, 0.9], [-0.10, -0.044, 0.104, 0.010, 0.062, 0.95], [-0.04, -0.054, 0.104, 0.016, 0.084, 1], [0.0, -0.044, 0.092, 0.020, 0.084, 1]], 14, 18,
+		func(_t: float, a: float, _p: Vector3) -> Color: return Color(gum.darkened(0.2), 0.0) if a < 0.33 else Color(skin, 0.0), Org.SKIN + Org.JAW)
+	var m := k.mark()
+	for i in 6:                                                                           # needles that fold inwards
+		var t := i / 5.0; var x := lerpf(0.022, 0.085, t); var z := lerpf(-0.160, -0.095, t)
+		k.tooth(_v(x, 0.012, z), _v(-0.25, -1.0, 0.35), 0.032 * (1.0 - t * 0.5) + 0.010, 0.0030, false, bone)
+		k.tooth(_v(x * 1.05, -0.018, z - 0.012), _v(-0.2, 1.0, 0.25), 0.042 * (1.0 - t * 0.55) + 0.010, 0.0034, true, bone)
+	k.ball(_v(0.060, 0.062, -0.090), 0.0065, _v(1, 0.5, -0.4), Color(0.2, 0.2, 0.2), Org.EYE, 8, 5)
+	k.fin(_line(_v(0.105, -0.010, -0.010), _v(0.100, -0.030, 0.010)), _line(_v(0.150, -0.020, 0.050), _v(0.130, -0.060, 0.060)), skin, skin.lightened(0.05), {"nu": 6, "nv": 3, "rays": 6.0, "scallop": 0.2, "flex": 0.5})
+	k.mirror(m)
+	k.fin(_line(_v(0, 0.0, 0.160), _v(0, 0.0, 0.165)), _line(_v(0, 0.070, 0.250), _v(0, -0.070, 0.250), _v(0, 0, 0.02)), skin, skin.lightened(0.06), {"nu": 8, "nv": 4, "rays": 7.0, "scallop": 0.25})
+	k.fin(_line(_v(0, 0.080, 0.080), _v(0, 0.040, 0.140)), _line(_v(0, 0.125, 0.115), _v(0, 0.065, 0.165)), skin, skin, {"nu": 6, "nv": 3, "rays": 5.0, "scallop": 0.2})
+	k.fin(_line(_v(0, -0.075, 0.080), _v(0, -0.036, 0.140)), _line(_v(0, -0.120, 0.115), _v(0, -0.062, 0.165)), skin, skin, {"nu": 6, "nv": 3, "rays": 5.0, "scallop": 0.2})
+	k.tube(PackedVector3Array([_v(0, 0.108, -0.085), _v(0, 0.168, -0.120), _v(0, 0.200, -0.190), _v(0, 0.188, -0.262), _v(0, 0.172, -0.282)]), 0.0038, 0.0020, skin, Color(0.30, 0.30, 0.30), {"seg": 5, "n": 14, "part": Org.FIN, "f0": 0.1, "f1": 0.6})     # the rod
+	k.ball(_v(0, 0.160, -0.286), 0.0135, Vector3.DOWN, Color(0.82, 1.0, 0.92, Org.GLOW), Org.FIN, 10, 7, _v(1, 1.2, 1), 0.6)     # the lure sways with the rod
+	for i in 3: var a := TAU * i / 3.0; k.tube(PackedVector3Array([_v(0, 0.150, -0.286), _v(cos(a) * 0.010, 0.135, -0.286 + sin(a) * 0.010), _v(cos(a) * 0.016, 0.112, -0.286 + sin(a) * 0.016)]), 0.0015, 0.0004, Color(0.7, 0.9, 0.85, 0.7), Color(0.7, 0.9, 0.85, 0.15), {"seg": 3, "part": Org.FIN, "f0": 0.6, "f1": 0.8})
+	k.loft([[0.000, -0.112, 0.004, 0.004, 0.004, 1], [0.012, -0.118, 0.010, 0.010, 0.009, 1], [0.035, -0.124, 0.008, 0.008, 0.008, 1], [0.050, -0.126, 0.002, 0.003, 0.003, 1]], 8, 8,
+		func(_t: float, _a: float, _p: Vector3) -> Color: return Color(0.30, 0.27, 0.26, 0.0))                                # the male
+	return {"mesh": k.mesh(), "len": 0.42, "lure": _v(0, 0.160, -0.286), "tris": k.tris(), "mat": _mat("fish", {"body_len": 0.33, "head_z": -0.165, "waves": 0.6, "stiffness": 2.2, "head_sway": 0.02, "jaw_pivot": _v(0, -0.01, -0.02),
+		"mottle": 0.15, "mottle_scale": 8.0, "bump": 0.8, "skin_rough": 0.85, "iris": Color(0.3, 0.3, 0.3), "glow_color": Color(0.55, 1.0, 0.85), "glow_energy": 9.0, "fin_flex": 0.15, "translucent": 0.2})}

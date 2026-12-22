@@ -41,7 +41,7 @@ func _settings() -> void:
 	var c := ConfigFile.new(); c.load(CFG); c.set_value("video", "fov", "wide"); c.set_value("video", "nonsense", 3); c.save(CFG); Settings.load()
 	T.check(Settings.value("video/fov") == 75.0, "a value of the wrong type falls back to the default")
 	Settings.put("video/quality", "low"); Settings.reset("video")
-	T.check(Settings.value("video/quality") == "medium" and Settings.value("comfort/effects") == 0.4, "reset touches only its own section")
+	T.check(Settings.value("video/quality") == Settings.DEFAULTS["video/quality"] and Settings.value("comfort/effects") == 0.4, "reset touches only its own section")
 
 func _keys() -> void:
 	var a := ""; var b := ""
@@ -286,7 +286,7 @@ func _windows(o: Dictionary) -> void:
 		for i in 3: await get_tree().process_frame
 		T.check(w != null and host.is_open() and w.get_child_count() > 0, "%s opens" % e[0])
 		if e[0] == "settings":
-			for pg in ["video", "sound", "keys", "comfort"]: w.show_page(pg)
+			for pg in ["video", "graphics", "sound", "keys", "comfort"]: w.show_page(pg)
 		host.close_all(); await get_tree().process_frame
 		T.check(not host.is_open(), "%s closes" % e[0])
 

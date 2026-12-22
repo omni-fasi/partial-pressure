@@ -7,3 +7,5 @@ build_out/*
 tools/.bin/
 # Python
 __pycache__/
+# raw ElevenLabs downloads (finished .ogg files live in assets/audio)
+assets/audio_src/

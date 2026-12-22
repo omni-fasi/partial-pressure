@@ -96,9 +96,9 @@ func _sites(fw: FakeWorld) -> void:
 	var t0 := Time.get_ticks_msec()
 	var sites: Node = load("res://world/sites.gd").new(); fw.sys["sites"] = sites; fw.add_child(sites)
 	var placed := Time.get_ticks_msec() - t0
-	T.check(placed < 900, "finding the ten places is quick (%d ms)" % placed)
+	T.check(placed < 900, "finding the eleven places is quick (%d ms)" % placed)
 	var l: Array = sites.list()
-	T.check(l.size() == 10, "ten sites (%d)" % l.size())
+	T.check(l.size() == 11, "eleven sites (%d)" % l.size())
 	var want := {"container": [18, 40], "supply_boat": [28, 60], "lark": [35, 70], "junction": [85, 140], "bell": [120, 210], "rig": [180, 330], "bones": [190, 330], "wren": [400, 650], "post": [560, 820], "kestrel": [800, 990]}
 	for e: Dictionary in l:
 		var d := -float(e.pos.y); var w: Array = want.get(e.id, [0, 2000])
@@ -124,7 +124,8 @@ func _sites(fw: FakeWorld) -> void:
 	T.check(not kes.powered() and not kes.air_good(), "KESTREL dark, air bad")
 	var notes := 0
 	for s in sites.all: for c in s.get_children(): if c.has_method("interact_info") and "log_id" in c: notes += 1
-	T.check(notes == 18, "every log is somewhere in the world (%d)" % notes)
+	var town := (load("res://data/logs/city.gd").data() as Dictionary).size()
+	T.check(notes == 18 + town, "every log is somewhere in the world (%d)" % notes)
 	# two minutes of nothing: the deep station holds
 	for i in 1200: Sim.step(Defs.SIM_DT)
 	T.near(kes.radio().pressure(), Defs.ATM, 3.0, "radio room still at one atmosphere")
@@ -184,7 +185,7 @@ func _sites(fw: FakeWorld) -> void:
 	var again: Node = load("res://world/sites.gd").new(); fw.sys["sites"] = again; fw.add_child(again)
 	again.start(false); Events.game_loading.emit(data)
 	var k2: Node = again.site("kestrel")
-	T.check(k2.structure != null and k2.structure.name == "Station KESTREL" and Sim.structures.size() == 3, "KESTREL adopted after loading, not duplicated (%d structures)" % Sim.structures.size())
+	T.check(k2.structure != null and k2.structure.name == "Station KESTREL" and Sim.structures.size() == 4, "KESTREL adopted after loading, not duplicated (%d structures)" % Sim.structures.size())
 	T.check((k2.structure.panels[k2.inner_door()] as Panel3).rating() >= 10500.0, "inner door rating restored after loading")
 	T.check(k2.rang and k2.opened, "endings remembered")
 	T.check(again.site("junction").closed, "junction stays closed")
@@ -208,27 +209,86 @@ func _hazards(fw: FakeWorld) -> void:
 	var hi := 0.0; var lo := 1.0
 	for i in 3000: var v: float = h.storm_at(i * 61.0); hi = maxf(hi, v); lo = minf(lo, v)
 	T.check(lo >= 0.0 and hi <= 1.0 and hi > 0.5, "storm level stays within 0..1 over fifty days (%.2f..%.2f)" % [lo, hi])
-	var kes: Node = fw.sys.sites.site("kestrel"); var before := {}
-	for k: Vector4i in kes.structure.panels: before[k] = (kes.structure.panels[k] as Panel3).hp
+	var sites: Node = fw.sys.sites; var before := {}
+	for s: Structure in Sim.structures.values():
+		if sites.owns(s): for k: Vector4i in s.panels: before["%d %s" % [s.uid, k]] = (s.panels[k] as Panel3).hp
 	h.quake_now(1.0)
 	var torn := 0; var low := 1.0
 	for s: Structure in Sim.structures.values():
 		for k: Vector4i in s.panels:
 			var p: Panel3 = s.panels[k]
-			if s == kes.structure:
-				if not is_equal_approx(p.hp, before[k]): T.check(false, "tremor leaves KESTREL alone")
+			if sites.owns(s):                                  # KESTREL, LARK, the town: wrecks are what they are, tremors leave them
+				if not is_equal_approx(p.hp, before["%d %s" % [s.uid, k]]): T.check(false, "tremor leaves %s alone" % s.name)
 			elif not p.def.get("always_open", false): low = minf(low, p.hp); torn += int(p.ruptured)
 	T.check(torn == 0 and low >= 0.35, "a strong tremor cracks but does not tear sound plates (lowest %.2f)" % low)
 	fw.sys.erase("hazards"); h.queue_free()
 
 # ---- objectives -------------------------------------------------------------------------------------------------------------
+## Stand-ins for systems other agents build: the caves, the window stack, the gear left in the sea.
+class FakeCaves extends Node:
+	var places := {}                                   ## id -> {id, name, kind, pos, radius, found, heard}
+	var heard: Array = []                              ## every hear() call, in order
+	var inside_at := Vector3.INF                       ## inside() is true within 20 m of this
+	func list() -> Array:
+		var out: Array = []
+		for id: String in places: out.append((places[id] as Dictionary).duplicate())
+		return out
+	func hear(id: String) -> void:
+		heard.append(id)
+		if places.has(id) and not places[id].found: places[id].heard = true
+	func discover(id: String) -> void:
+		if places.has(id) and not places[id].found: places[id].found = true; Events.discovered.emit("cave:" + id)
+	func inside(p: Vector3) -> bool: return inside_at != Vector3.INF and p.distance_to(inside_at) < 20.0
+
+class FakeWin extends RefCounted:
+	var id := ""
+
+class FakeUI extends Node:
+	signal changed()
+	var toasts: Array = []
+	var _top: FakeWin
+	func has_window(id: String) -> bool: return id == "journal"
+	func top() -> FakeWin: return _top
+	func is_open() -> bool: return _top != null
+	func toast(text: String, _kind := "info") -> void: toasts.append(text)
+	func show(id: String) -> void:
+		_top = null
+		if id != "": _top = FakeWin.new(); _top.id = id
+		changed.emit()
+
+class FakeLine extends RefCounted:
+	var points := PackedVector3Array()
+	var end := Vector3.ZERO
+
+class FakeGear extends Node:
+	var lines: Array = []
+
+func _caves(fw: FakeWorld) -> FakeCaves:
+	var c := FakeCaves.new(); c.name = "caves"
+	var sink := Vector3(260.0, WorldGen.height(260.0, -180.0), -180.0); var tubes := Vector3(420.0, -250.0, 760.0)
+	c.places = {"sink": {"id": "sink", "name": "The Sink", "kind": "karst", "pos": sink, "radius": 30.0, "found": false, "heard": false},
+		"tubes": {"id": "tubes", "name": "The lava tubes", "kind": "lava", "pos": tubes, "radius": 40.0, "found": false, "heard": false}}
+	fw.sys["caves"] = c; fw.add_child(c)
+	return c
+
+func _ids(st: Node) -> Dictionary:
+	var out := {}
+	for o: Dictionary in st._objectives: out[o.id] = o
+	return out
+
 func _story(fw: FakeWorld) -> void:
-	Sim.time = 0.0
+	Sim.time = 0.0; Game.known = {}; Game.creative = false
+	var sites: Node = fw.sys.sites
+	await _missing_systems(fw)
+	_reachable()
+	var ui := FakeUI.new(); add_child(ui); Game.ui = ui
+	var caves := _caves(fw)
 	var st: Node = load("res://main/story.gd").new(); fw.sys["story"] = st; fw.add_child(st)
 	var seen := []
 	Events.objective_changed.connect(func(o: Dictionary) -> void: seen.append(o.get("id", "")))
 	st.start(true); st._advance()
 	T.check(st.current.get("id") == "gauge", "first lesson: read the air (%s)" % st.current.get("id"))
+	T.check(st.chapter == 1 and st.current.get("chapter") == 1 and st.current.get("chapter_title") == "Survive", "chapter 1, Survive (%s)" % st.current.get("chapter_title"))
 	T.check(st.radio_up(), "the tender is on the radio at the start")
 	st.facts["gauge"] = true; st._advance()
 	T.check(st.current.id == "air" and str(st.current.text).contains("oxygen feed"), "then how the air is kept: " + str(st.current.text))
@@ -249,21 +309,141 @@ func _story(fw: FakeWorld) -> void:
 	Sim.base.rebuild_compartments()
 	T.check(st._own_rooms().size() == 1, "the new room is the player's own")
 	T.check(st._lessons_left() > 10, "lessons left before skipping (%d)" % st._lessons_left())
-	var sites: Node = fw.sys.sites
 	T.check(st._logs_read() == 2, "logs read at the sites count for the story")
+	# the Sink is told on the radio in the first hour, once the diver has been in the water and there is a quiet moment
+	Sim.time = 700.0; st.done["dive"] = true; st._radio()
+	var told: Array = st._queue.filter(func(q: Array) -> bool: return q[0] == "sink")
+	T.check(told.size() == 1 and str(told[0][1]).contains("blue hole") and str(told[0][1]).contains("never came up") and str(told[0][1]).contains("of the lander"), "Marigold tells of the Sink and where it is: %s" % (str(told[0][1]) if not told.is_empty() else "nothing"))
+	Sim.time = 0.0
+	# skipping the lessons goes straight to the first exploration
 	st.skip_tutorial(false)
 	T.check(st._lessons_left() == 0 and st.done.has("logs") and st.done.has("junction"), "skipping the lessons; the letter and the closed breaker count")
-	T.check(st.current.id == "reach" and st.current.get("pos") is Vector3, "straight on to KESTREL, with a marker (%s)" % st.current.id)
-	T.check(str(st.current.text).contains("%d m down" % st._site_depth("kestrel")), "the text gives this world's depth: " + str(st.current.text))
-	T.check(seen.size() >= 4, "objective changes are announced (%d)" % seen.size())
-	var data := {}; Events.game_saving.emit(data)
-	st.done.clear(); st.tutorial_skipped = false; Events.game_loading.emit(data)
-	T.check(st.tutorial_skipped and st.done.has("logs") and st.current.id == "reach", "story progress survives a save")
+	T.check(st.done.has("journal") and st.done.has("reel"), "the journal and reel lessons are lessons too")
+	T.check(st.chapter == 2 and st.chapter_title() == "Look around" and st.current.id == "sink", "chapter 2 opens on the Sink (%d %s)" % [st.chapter, st.current.get("id")])
+	T.check(ui.toasts.has("Chapter 2: Look around."), "the new chapter is announced %s" % str(ui.toasts.slice(-3)))
+	T.check(caves.heard.has("sink") and caves.places.sink.heard, "the Sink goes on the map as heard of %s" % str(caves.heard))
+	T.check(st.current.get("pos") is Vector3 and (st.current.pos as Vector3).distance_to(caves.places.sink.pos) < 0.1, "with a marker on it")
+	var txt: String = str(st.current.text)
+	T.check(txt.contains("bearing") and txt.contains("of the lander") and txt.contains("%d\u00a0m down" % st._depth_of(caves.places.sink.pos)) and txt.contains("never came up"), "it says where and why: " + txt)
+	T.check(st._queue.size() == 1 and st._queue[0][0] == "sink", "a skipped lesson's radio lines are dropped, the Sink is still told (%s)" % str(st._queue.map(func(q: Array) -> String: return q[0])))
+	caves.discover("sink"); st._advance()
+	T.check(st.done.has("sink") and st.current.id == "diver" and st.current.get("pos") is Vector3, "found: then the diver at the rim (%s)" % st.current.id)
+	Game.learn("bp_scooter", "the Sink"); st._advance()
+	T.check(st.done.has("diver") and st.current.id == "bench", "his drawings found: then the research bench (%s)" % st.current.id)
+	T.check(st._said.has("blueprint"), "the first plan gets a radio line")
+	var bench: Device = Sim.base.add_device("research_bench", Transform3D(Basis.IDENTITY, Vector3(3, 1, 1))); st._advance()
+	T.check(st.current.id == "tape" and str(st.current.text).contains(InputActions.key_name("alt_interact")), "a bench built: then a tape (%s)" % st.current.id)
+	bench.state.read = 1; st._latch(); st._advance()
+	T.check(st.facts.has("tape") and st.chapter == 3 and st.current.id == "deep_room", "a tape read: chapter 3 opens on the deep room (%s)" % st.current.id)
+	T.check(ui.toasts.has("Chapter 3: Deeper."), "chapter 3 is announced")
+	Game.learn("bp_rebreather", "the Sink"); st._advance()
+	T.check(st.current.id == "tubes" and caves.heard.has("tubes"), "the rebreather found: then the lava tubes, put on the map (%s %s)" % [st.current.id, str(caves.heard)])
+	T.check(str(st.current.text).contains("helmet") and (st.current.pos as Vector3).distance_to(caves.places.tubes.pos) < 0.1, "the tubes' text warns of the gas and marks the place")
+	Game.learn("bp_thermal", "the lava tubes"); st._advance()
+	T.check(st.chapter == 4 and st.current.id == "haldane" and sites.is_heard("city"), "chapter 4: Haldane, heard of (%s)" % st.current.id)
+	T.check(str(st.current.text).contains("%d\u00a0m down" % st._site_depth("city")) and st.current.get("pos") is Vector3, "the town's depth and a marker: " + str(st.current.text))
+	sites.discover("city"); st._advance()
+	var town: Node = sites.site("city")
+	T.check(st.current.id == "power" and st.current.goal == 4.0 and st.current.progress == 0.0, "found: then its power, four steps (%s %.0f/%.0f)" % [st.current.id, st.current.progress, st.current.goal])
+	T.check(str(st.current.text).contains("Next: fit a new bearing (4 mechanical parts)"), "it names the next part from the town itself: " + str(st.current.text))
+	town.fixed = {"bearing": true, "exciter": true}; st._advance()
+	T.check(st.current.progress == 2.0 and str(st.current.text).contains("rewind the stator (6 copper wire)"), "two parts fitted: %s" % str(st.current.text))
+	town.fixed["windings"] = true; town.set_bore(true)
+	for i in 100: Sim.step(Defs.SIM_DT)
+	st._advance()
+	T.check(town.generator_on() and st.done.has("power") and st.current.id == "plans" and st.current.goal == 3.0, "the turbine set runs: then the drawings (%s)" % st.current.id)
+	for bp: String in ["bp_reactor", "bp_rov"]: Game.learn(bp, "Haldane")
+	st._advance()
+	T.check(st.current.id == "plans" and st.current.progress == 2.0, "two of three drawings (%.0f)" % st.current.progress)
+	Game.learn("bp_composite", "Haldane"); st._advance()
+	T.check(st._said.has("composite"), "the composite drawings tie the town to KESTREL")
+	T.check(st.chapter == 5 and st.current.id == "reach" and st.current.get("pos") is Vector3, "chapter 5: straight on to KESTREL, with a marker (%s)" % st.current.id)
+	T.check(str(st.current.text).contains("%d m down" % st._site_depth("kestrel")) and str(st.current.text).contains("composite"), "the text gives this world's depth and the way down: " + str(st.current.text))
+	T.check(seen.size() >= 12, "objective changes are announced (%d)" % seen.size())
+	# logs that name a place put it on the map
+	sites._heard.clear(); caves.heard.clear(); st._placed.clear(); town.found = false
+	sites.read("lark_board"); sites.read("rig_gas")
+	T.check(sites.is_heard("city"), "LARK's board names Haldane")
+	town.found = true
+	T.check(caves.heard.has("tubes"), "the vent gas analysis names the lava tubes %s" % str(caves.heard))
+	# the journal and the reel are read off the world
+	ui.show("journal")
+	T.check(st.facts.has("journal"), "opening the journal is noticed")
+	ui.show("")
+	var gear := FakeGear.new(); gear.name = "GearWorld"; fw.add_child(gear)
+	caves.inside_at = caves.places.sink.pos
+	var line := FakeLine.new(); line.points.append(caves.places.sink.pos + Vector3(4, 0, 0)); line.end = caves.places.sink.pos; gear.lines.append(line)
+	T.check(not st._reel_in_cave(caves), "four metres of line is not a line into the cave")
+	line.points[0] = caves.places.sink.pos + Vector3(30, 2, 0)
+	T.check(st._reel_in_cave(caves), "a line run from outside into the cave counts")
+	gear.queue_free()
+	# saving keeps the chapter, the facts and the notes waiting for a quiet moment
 	Sim.time = 2400.0
 	T.check(not st.radio_up(), "contact lost on day two")
+	st._moment("cave", "No daylight in there.")
+	T.check(st._notes.size() == 1 and st._said.has("cave"), "with the radio gone a first-time line waits as a note")
+	st._radio()
+	T.check(st._notes.size() == 1, "and is not shown while nobody is there to be safe")
+	var data := {}; Events.game_saving.emit(data)
+	st.done.clear(); st.facts.clear(); st.tutorial_skipped = false; st._notes.clear(); st._chapter_told = 1; st.chapter = 1; Events.game_loading.emit(data)
+	T.check(st.tutorial_skipped and st.done.has("logs") and st.done.has("tubes") and st.current.id == "reach", "story progress survives a save (%s)" % st.current.get("id"))
+	T.check(st.chapter == 5 and st._chapter_told == 5 and st.facts.has("tape") and st._notes.size() == 1, "chapter, facts and notes survive a save")
+	var before: int = ui.toasts.size(); st._advance()
+	T.check(ui.toasts.size() == before, "a loaded chapter is not announced again")
+	var old: Dictionary = (data.story as Dictionary).duplicate(); old.erase("chapter_told"); old.erase("notes")
+	st._chapter_told = 1; st._load({"story": old})
+	T.check(st._chapter_told == 5 and ui.toasts.size() == before, "an old save without chapters loads quietly into the right one")
 	st.show_log("bones_camera")
 	T.check(st._card != null and st._card.visible and st._card_text.text.contains("02:14"), "a log is shown on a card")
-	sites.queue_free(); st.queue_free(); fw.sys.clear()
+	# a later chapter's place reached first: the rest of the earlier chapters is left behind, not the lessons
+	var known: Dictionary = Game.known.duplicate(true); Game.known = {}
+	var st1: Node = load("res://main/story.gd").new(); fw.add_child(st1); fw.sys["story"] = st1
+	Sim.time = 0.0; st1.start(true); st1._advance()
+	T.check(st1.current.id == "gauge", "a fresh story starts on the lessons")
+	for o: Dictionary in st1._objectives: if o.get("lesson", false): st1.done[o.id] = true
+	st1._advance()
+	T.check(st1.current.id == "plans" and st1.done.has("haldane") and st1.done.has("power") and st1.chapter == 4, "the town already found and running: the story follows the diver there (%s)" % st1.current.id)
+	T.check(not st1.done.has("diver") and not st1.done.has("deep_room") and not st1.done.has("tubes"), "the diver, the deep room and the tubes are left behind, not ticked off")
+	st1.done.erase("trimix"); st1._advance()
+	T.check(st1.current.id == "trimix" and st1.chapter == 3, "lessons are never left behind (%s)" % st1.current.id)
+	Game.known = known
+	st1.queue_free(); fw.sys["story"] = st
+	sites.queue_free(); st.queue_free(); caves.queue_free(); fw.sys.clear()
+	Game.ui = null; ui.queue_free()
+	await get_tree().process_frame
+
+## Steps whose system is missing skip themselves: no caves, no window stack, no research bench, no town.
+func _missing_systems(fw: FakeWorld) -> void:
+	var bench: Dictionary = Registry.devices.get("research_bench", {})
+	Registry.devices.erase("research_bench")
+	Game.ui = null; Game.flags = {"skip_tutorial": true}
+	var st0: Node = load("res://main/story.gd").new(); fw.sys["story"] = st0; fw.add_child(st0)
+	st0.start(true)
+	var o := _ids(st0)
+	for id: String in ["journal", "sink", "diver", "reel", "bench", "tape", "deep_room", "tubes"]:
+		T.check(not (o[id].when as Callable).call(), "without its system, '%s' skips itself" % id)
+	T.check(st0.chapter == 4 and st0.current.get("id") == "haldane", "with no caves and no bench the story goes from the lessons to Haldane (%s)" % st0.current.get("id"))
+	T.check(fw.sys.sites.is_heard("city"), "and puts the town on the map")
+	var sites: Node = fw.sys.sites; fw.sys.erase("sites")
+	st0.done.clear(); st0.skip_tutorial(false)
+	T.check(not (o.haldane.when as Callable).call() and not (o.power.when as Callable).call(), "without the town its steps skip themselves too")
+	T.check(st0.current.get("id") == "logs", "and the trail to KESTREL is next (%s)" % st0.current.get("id"))
+	fw.sys["sites"] = sites; sites._heard.clear()
+	Registry.devices["research_bench"] = bench; Game.flags = {}
+	fw.sys.erase("story"); st0.queue_free()
+	await get_tree().process_frame
+
+## The end stays reachable with the new locks: a titanium boat and heliox need no plans; composite needs Haldane's.
+func _reachable() -> void:
+	var was := Game.known; Game.known = {}
+	var free: Array = []
+	for id: String in ["sub_keel", "helm", "thruster", "ballast_tank", "dock_collar", "battery_small", "hull_ti", "door_ti", "hatch_ti", "window_ti", "bottle_filler", "gas_mixer", "titanium_plate", "heater", "scrubber_lime"]:
+		if not Game.knows(id): free.append(id)
+	T.check(free.is_empty(), "a titanium boat and heliox need no blueprints (locked: %s)" % str(free))
+	T.check(not Game.knows("hull_syn") and not Game.knows("composite"), "composite is locked")
+	Game.learn("bp_composite", "test")
+	T.check(Game.knows("hull_syn") and Game.knows("composite"), "and Haldane's drawings unlock it")
+	Game.known = was
 
 # ---- the real game ------------------------------------------------------------------------------------------------------------
 func _in_game() -> void:
@@ -316,6 +496,15 @@ func _in_game() -> void:
 		T.check(float(env._storm_to) > 0.5 and absf(float(env._storm_to) - hz.storm_level()) < 0.02, "the storm is handed to the sea (%.2f)" % float(env._storm_to))
 		hz.quake_now(0.3)
 		T.check(float(env._murk_to) > 0.3, "a tremor stirs up the water (%.2f)" % float(env._murk_to))
+	# with the real caves: the lessons skipped, chapter 2 opens on the Sink and puts it on the map
+	var caves := Game.sys("caves")
+	if caves and caves.has_method("list"):
+		st.skip_tutorial(false)
+		var sink := {}
+		for c: Dictionary in caves.list(): if c.id == "sink": sink = c
+		T.check(not sink.is_empty() and st.chapter == 2 and st.current.get("id") == "sink", "the real caves: chapter 2 opens on the Sink (%s)" % st.current.get("id"))
+		T.check(bool(sink.get("heard", false)) or bool(sink.get("found", false)), "and the Sink is on the map")
+		T.check(st.current.get("pos") is Vector3 and (st.current.pos as Vector3).distance_to(sink.get("pos", Vector3.INF)) < 1.0, "with a marker on its rim")
 	Events.radio.disconnect(hear)
 	g.queue_free()
 	await get_tree().process_frame

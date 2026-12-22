@@ -10,6 +10,7 @@ const FAR := 240.0                       ## m: wreck meshes are not drawn furthe
 
 var id := ""
 var title := ""
+var kind := "wreck"                      ## for the map: wreck, habitat, station, town, landmark...
 var radius := 14.0
 var pos := Vector3.ZERO
 var yaw := 0.0
@@ -30,6 +31,10 @@ func adopt(s: Structure) -> void: structure = s
 func live(_dt: float) -> void: pass
 func always_live() -> bool: return false
 func describe() -> String: return ""
+## What the map calls it before anyone has been there or heard its name.
+func echo() -> String: return "Large metal echo" if kind in ["wreck", "habitat", "station", "town", "bell"] else "Unknown echo"
+## Sites made of more than one Structure answer for the others here.
+func owns_structure(_s: Structure) -> bool: return false
 ## Site-specific saved values beyond loot, scrap and found.
 func save_extra() -> Dictionary: return {}
 func load_extra(_d: Dictionary) -> void: pass

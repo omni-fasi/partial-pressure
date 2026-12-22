@@ -1,9 +1,13 @@
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+#include "res://art/shaders/lighting_core.gdshaderinc"
+#include "res://art/shaders/lighting_light.gdshaderinc"
 // Seabed and every rock on it. World-space projection, so stones, cliffs and ground share one skin and no UVs are needed.
 // COLOR: r bare rock, g basalt share of the rock, b crust (coral on the shelf, sulfide at depth), a baked shade.
 // UV2 (smokers and vent holes only, zero elsewhere): x heat, the throat glows; y height up a chimney stack, 0 foot .. 1 mouth.
 // Texture layers: 0 sand, 1 rock, 2 basalt, 3 coral rock. At most two layers and two projection planes are read per pixel.
+// Light: our own light() with micro-shadowing from the photo AO, so cracks stay dark when the lamp rakes across them and open
+// up when it looks straight in; the engine's cone specular occlusion gets the smooth mesh normal as the bent normal (horizon).
 uniform sampler2DArray tex_albedo : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2DArray tex_normal : repeat_enable, filter_linear_mipmap_anisotropic;   // xy only
 uniform sampler2DArray tex_ra : repeat_enable, filter_linear_mipmap;                   // roughness, ao
@@ -159,11 +163,21 @@ void fragment() {
 	col *= mix(vec3(1.05, 1.0, 0.93), vec3(0.94, 1.0, 1.05), n_far.b);
 
 	float wet = smoothstep(0.55, 0.8, n_mid.a) * rock;                    // slick biofilm patches catch the lamp
-	ALBEDO = col * mix(0.35, 1.0, COLOR.a);
-	NORMAL = normalize((VIEW_MATRIX * vec4(normalize(nw), 0.0)).xyz);
-	ROUGHNESS = clamp(ra.r * mix(1.0, 0.74, wet), 0.3, 1.0);
-	SPECULAR = mix(0.18, 0.36, rock);
-	AO = ra.g * COLOR.a; AO_LIGHT_AFFECT = 0.45;
+	// The baked shade is big-scale occlusion: half of it darkens the stone itself (silt and stain collect there), the rest only
+	// holds back the ambient light, as the lamp and the sun cast real shadows.
+	ALBEDO = col * mix(0.55, 1.0, COLOR.a);
+	vec3 g = normalize((VIEW_MATRIX * vec4(up, 0.0)).xyz);
+	vec3 d = normalize((VIEW_MATRIX * vec4(normalize(nw), 0.0)).xyz);
+	vec3 tt; vec3 bb; ls_frame(g, tt, bb);
+	NORMAL = g; TANGENT = tt; BINORMAL = bb;
+	NORMAL_MAP = ls_normal_encode(d, tt, bb); NORMAL_MAP_DEPTH = 1.0;
+	BENT_NORMAL_MAP = ls_bent_geo(NORMAL_MAP);
+	ROUGHNESS = clamp(ra.r * mix(1.0, 0.62, wet), 0.26, 1.0);
+	// Stone and sand under water: the mineral-water boundary reflects little (n 1.55 against 1.33), slick film a bit more.
+	float spec = mix(0.16, 0.30, rock) + 0.12 * wet;
+	SPECULAR = spec;
+	AO = ra.g * mix(0.4, 1.0, COLOR.a); AO_LIGHT_AFFECT = 0.0;
+	ls_cavity = ra.g * mix(0.85, 1.0, COLOR.a); ls_f0 = 0.16 * spec * spec; ls_coat = 0.0; ls_geo = g;
 	// water at three hundred degrees in the throat: a dull red-orange that breathes, never a lamp
 	float heat = UV2.x * UV2.x;
 	if (heat > 0.0) {

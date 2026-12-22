@@ -1,7 +1,7 @@
 extends UIWindow
 ## Preferences. Every change is applied at once and written when the window closes.
 const Kit := preload("res://main/menu_kit.gd")
-const PAGES := [["video", "Picture"], ["sound", "Sound"], ["keys", "Controls"], ["comfort", "Comfort"]]
+const PAGES := [["video", "Picture"], ["graphics", "Graphics"], ["sound", "Sound"], ["keys", "Controls"], ["comfort", "Comfort"]]
 const GROUPS := [["Moving", ["move_forward", "move_back", "move_left", "move_right", "jump", "crouch", "sprint"]], ["Hands", ["interact", "alt_interact", "primary", "secondary", "rotate", "build_menu"]],
 	["Suit", ["flashlight", "suit_gas", "helmet"]], ["Windows", ["inventory", "pda", "map", "overlay", "pause", "quicksave"]], ["Hotbar", ["slot_1", "slot_2", "slot_3", "slot_4", "slot_5", "slot_6", "slot_7", "slot_8", "slot_next", "slot_prev"]]]
 const BUS_NAMES := {"Master": "Everything", "SFX": "Machines and tools", "Sfx": "Machines and tools", "Effects": "Machines and tools", "World": "The sea and the base", "Ambience": "The sea and the base", "Ambient": "The sea and the base", "UI": "Menus and alarms", "Alerts": "Alarms",
@@ -13,6 +13,9 @@ var _wait := ""                          ## action waiting for a key
 var _wait_btn: Button
 var _key_btns := {}
 var _warn: Label
+var _preset_note: Label                  ## graphics page: says when the details no longer match the preset
+var _frame: Label                        ## graphics page: what a frame costs the graphics card now
+var _frame_t: Timer
 
 func _init() -> void:
 	super(); window_title = "Settings"; min_size = Vector2(1060, 740); pauses = true; show_strip = false
@@ -32,9 +35,11 @@ func open(args: Dictionary) -> void:
 func show_page(id_: String) -> void:
 	_page = id_; _stop_waiting()
 	(_tabs.get_node(id_) as Button).button_pressed = true
-	UITheme.clear(_body); _key_btns.clear(); _warn = null
+	UITheme.clear(_body); _key_btns.clear(); _warn = null; _preset_note = null; _frame = null
+	if _frame_t: _frame_t.queue_free(); _frame_t = null
 	match id_:
 		"video": _video()
+		"graphics": _graphics()
 		"sound": _sound()
 		"keys": _controls()
 		"comfort": _comfort()
@@ -55,10 +60,62 @@ func _video() -> void:
 	_row("Frame limit", Kit.choice([[0, "None"], [60, "60"], [90, "90"], [120, "120"], [144, "144"]], Settings.value("video/fps_cap"), func(v: int) -> void: _set_video("video/fps_cap", v)))
 	_row("Text and window size", Kit.slider(0.8, 1.3, 0.05, Settings.value("video/ui_scale"), _percent, func(v: float) -> void: Settings.put("video/ui_scale", v)), "Applies when you close this window")
 	_body.add_child(Kit.section("Picture"))
-	_row("Quality", Kit.choice([["low", "Low"], ["medium", "Medium"], ["high", "High"]], Settings.value("video/quality"), func(v: String) -> void: _set_world("video/quality", v)), "Shadows, lamp beams, drifting snow")
-	_row("Resolution", Kit.slider(0.5, 1.0, 0.05, Settings.value("video/scale"), _percent, func(v: float) -> void: _set_video("video/scale", v)), "Of the 3D picture. Text stays sharp")
 	_row("Field of view", Kit.slider(60.0, 105.0, 1.0, Settings.value("video/fov"), func(v: float) -> String: return "%d°" % int(v), func(v: float) -> void: _set_world("video/fov", v)))
 	_row("Brightness", Kit.slider(0.8, 1.5, 0.05, Settings.value("video/brightness"), _percent, func(v: float) -> void: _set_world("video/brightness", v)), "The deep is meant to be dark. Not this dark")
+
+# ------------------------------------------------------------------------------------------------- graphics
+func _graphics() -> void:
+	_body.add_child(Kit.section("Preset"))
+	_row("Quality", Kit.choice([["low", "Low"], ["medium", "Medium"], ["high", "High"], ["ultra", "Ultra"]], Settings.value("video/quality"), _preset),
+		"Shadows, snow, water detail, and every option below")
+	_preset_note = UITheme.text("", 15, UITheme.DIM); _body.add_child(_preset_note); _note_preset()
+	_body.add_child(Kit.section("Light"))
+	var refl := Kit.choice([["auto", "Automatic"], ["off", "Off"], ["screen", "Screen space"], ["hybrid", "Ray traced (hybrid)"]], Settings.value("video/reflections"), func(v: String) -> void: _set_graphics("video/reflections", v))
+	var why := Settings.rt_reason()
+	if why != "":
+		var b := refl.get_child(3) as Button; b.disabled = true; b.tooltip_text = why
+	_row("Reflections", refl, "Metal and wet floors mirror what is around them. Screen space about 1 ms, ray traced about 3 ms more" +
+		("" if why == "" else ". Ray traced: unavailable. " + why))
+	_row("Room probes", Kit.toggle(Settings.value("video/probes"), func(on: bool) -> void: _set_graphics("video/probes", on)),
+		"Each room keeps a picture of itself: light from its own lamps, reflections that fit its walls. Almost free once taken")
+	_row("Ambient occlusion", Kit.choice([["off", "Off"], ["low", "Low"], ["high", "High"]], Settings.value("video/ao"), func(v: String) -> void: _set_graphics("video/ao", v)),
+		"Shade in corners, under machines and between pipes. Low is almost free, high about 1 ms")
+	_row("Indirect light", Kit.toggle(Settings.value("video/indirect"), func(on: bool) -> void: _set_graphics("video/indirect", on)),
+		"Lit walls pass some of their light to what stands next to them. About 1.5 ms")
+	_row("Volumetric light", Kit.choice([["low", "Low"], ["medium", "Medium"], ["high", "High"]], Settings.value("video/volumetric"), func(v: String) -> void: _set_graphics("video/volumetric", v)),
+		"Lamp beams and sunbeams in the water. Low has no sunbeams. High about 1 ms")
+	_body.add_child(Kit.section("Sharpness"))
+	_row("Anti-aliasing", Kit.choice([["off", "Off"], ["fxaa", "FXAA"], ["smaa", "SMAA"], ["taa", "TAA"], ["msaa2", "MSAA 2x"], ["msaa4", "MSAA 4x"]], Settings.value("video/aa"), func(v: String) -> void: _set_graphics("video/aa", v)),
+		"Smooths stair-stepped edges. FXAA and SMAA cost little, TAA smears drifting snow, MSAA costs the most")
+	_row("Upscaling", Kit.choice([["off", "Off"], ["fsr1", "FSR 1"], ["fsr2", "FSR 2"]], Settings.value("video/upscale"), func(v: String) -> void: _set_graphics("video/upscale", v)),
+		"How a smaller picture is brought up to the screen. FSR 2 also smooths edges and ignores the setting above")
+	_row("Render scale", Kit.slider(0.5, 1.0, 0.05, Settings.value("video/scale"), _percent, func(v: float) -> void: _set_graphics("video/scale", v)),
+		"Of the 3D picture. Text stays sharp. 75% saves about a third of the frame")
+	_frame = UITheme.text("", 16, UITheme.DIM); _body.add_child(Kit.pad(4)); _body.add_child(_frame)
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	_frame_t = Timer.new(); _frame_t.wait_time = 0.5; _frame_t.autostart = true; _frame_t.process_mode = Node.PROCESS_MODE_ALWAYS
+	_frame_t.timeout.connect(_show_frame); add_child(_frame_t); _show_frame()
+
+func _preset(level: String) -> void:
+	Settings.set_preset(level); Settings.apply_video(); Settings.apply_world()
+	show_page("graphics")                                   # every detail row moves with the preset
+
+func _set_graphics(id_: String, v: Variant) -> void:
+	Settings.put(id_, v); Settings.apply_video(); Settings.apply_world(); _note_preset()
+
+func _note_preset() -> void:
+	if _preset_note == null: return
+	var t := "" if Settings.preset_matches() else "Changed below. Pick a preset to undo the changes."
+	var env: Node = Game.env
+	if env and is_instance_valid(env) and env.get("reflections") == "auto" and env.get("reflections_now") is String:
+		t += ("  " if t != "" else "") + "Automatic reflections run %s." % {"hybrid": "ray traced", "screen": "in screen space", "off": "off"}.get(env.get("reflections_now"), "in screen space")
+	Kit.put(_preset_note, t, UITheme.DIM)
+
+func _show_frame() -> void:
+	if _frame == null: return
+	var ms := RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+	Kit.put(_frame, "Graphics card: %.1f ms a frame. 60 frames a second needs under 16.7." % ms if ms > 0.05 else "", UITheme.WARN if ms > 16.7 else UITheme.DIM)
+	_note_preset()
 
 func _sound() -> void:
 	_body.add_child(Kit.section("Loudness"))
@@ -131,5 +188,6 @@ func _defaults() -> void:
 	Kit.ask(self, "Back to defaults?", "This page only. The others keep what you set.", "Reset", func() -> void:
 		match _page:
 			"keys": Settings.reset("keys"); Settings.reset("controls")
+			"video": for id_: String in ["video/mode", "video/vsync", "video/fps_cap", "video/fov", "video/brightness", "video/ui_scale"]: Settings.put(id_, Settings.DEFAULTS[id_])
 			_: Settings.reset(_page)
 		Settings.apply(); show_page(_page))

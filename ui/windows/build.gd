@@ -1,16 +1,18 @@
 extends UIWindow
 ## The parts list of the builder. Choosing a part puts it in the builder and closes the list.
+## Parts whose blueprint has not been found stay on the list, greyed and marked, with a line on where such plans are found.
 const Show := preload("res://ui/widgets/show.gd")
 const IconView := preload("res://ui/widgets/icon_view.gd")
 const Glyph := preload("res://ui/widgets/glyph.gd")
 const CostRow := preload("res://ui/widgets/cost_row.gd")
+const Progress := preload("res://data/items/progress.gd")
 const LINE_ITEM := {"power": "copper_wire", "data": "copper_wire", "gas": "pipe", "water": "pipe"}
 const LINE_DESC := {"power": "Joins machines into one circuit. Carries %s before it burns.", "gas": "Joins gas ports. Holds %s before it bursts.", "water": "Joins water ports.", "data": "Lets controllers read and switch machines."}
 const TABS := [["fav", "Favourites"], ["hull", "Hull"], ["power", "Power"], ["gas", "Air and gas"], ["water", "Water and heat"], ["living", "Living"], ["industry", "Making things"], ["control", "Control"], ["submarine", "Submarine"], ["lines", "Pipes and cables"], ["remove", "Take apart"]]
 const MOUNTS := {"floor": "Stands on a floor", "wall": "Hangs on a wall", "ceiling": "Hangs from a ceiling", "seabed": "Stands on the seabed", "any": "Goes anywhere"}
 static var _tab := "hull"                  ## remembered between openings
 
-var _parts: Array[Dictionary] = []         ## {kind, id, tier, name, desc, cat, cost, key}
+var _parts: Array[Dictionary] = []         ## {kind, id, tier, name, desc, cat, cost, key, locked}
 var _tabs := {}
 var _search: LineEdit
 var _head: Label
@@ -24,7 +26,7 @@ var _tick := 0.0
 func _init() -> void: super(); window_title = "Build"; min_size = Vector2(1480, 800); toggle_action = "build_menu"
 
 func open(args: Dictionary) -> void:
-	_collect()
+	Progress.ensure_locks(); _collect()
 	if args.has("tab"): _tab = args.tab
 	_search = LineEdit.new(); _search.placeholder_text = "Search   /"; _search.clear_button_enabled = true; _search.custom_minimum_size.x = 320; add_header(_search)
 	_search.text_changed.connect(func(_t: String) -> void: _fill()); _search.text_submitted.connect(func(_t: String) -> void: if _cards.size() > 0: _choose(_cards[0].part))
@@ -47,7 +49,8 @@ func _collect() -> void:
 			_add("line", t, k, l.name, desc, "lines", {LINE_ITEM[t]: l.cost})
 	_add("remove", "", 0, "Take apart", "Point at a plate, a machine or a pipe and it comes apart. Everything it cost comes back.", "remove", {})
 func _add(kind: String, id_: String, tier: int, name_: String, desc: String, cat: String, cost: Dictionary) -> void:
-	_parts.append({"kind": kind, "id": id_, "tier": tier, "name": name_, "desc": desc, "cat": cat, "cost": cost, "key": "%s/%s/%d" % [kind, id_, tier]})
+	var locked := (kind == "panel" or kind == "device") and not Game.knows(id_)
+	_parts.append({"kind": kind, "id": id_, "tier": tier, "name": name_, "desc": desc, "cat": cat, "cost": cost, "key": "%s/%s/%d" % [kind, id_, tier], "locked": locked})
 
 static func _saved(what: String) -> Array:
 	if not Game.flags.has(what): Game.flags[what] = []
@@ -77,6 +80,10 @@ func _fill() -> void:
 	else:
 		for e: Array in TABS: if e[0] == _tab: _head.text = e[1]
 		for p in _parts: if p.cat == _tab: list.append(p)
+	if _tab != "fav" or t != "":                               # what you can build first, then what waits for a blueprint
+		var can: Array[Dictionary] = []; var shut: Array[Dictionary] = []
+		for p in list: (shut if p.locked else can).append(p)
+		can.append_array(shut); list = can
 	for p in list:
 		var c := PartCard.new(); c.setup(p, _saved("ui_fav").has(p.key)); _grid.add_child(c); _cards.append(c)
 		c.chosen.connect(func() -> void: _choose(p)); c.looked.connect(func() -> void: _show(p)); c.starred.connect(func() -> void: _star(p))
@@ -90,7 +97,7 @@ func _enough(cost: Dictionary) -> bool:
 	for i: String in cost:
 		if _have(i) < int(cost[i]): return false
 	return true
-func _afford() -> void: for c in _cards: c.set_ready(_enough(c.part.cost))
+func _afford() -> void: for c in _cards: c.set_ready(not c.part.locked and _enough(c.part.cost))
 func _process(dt: float) -> void:
 	_tick -= dt
 	if _tick <= 0.0:
@@ -98,6 +105,10 @@ func _process(dt: float) -> void:
 		if _cost and is_instance_valid(_cost) and not _shown.is_empty(): _cost.put(_shown.cost, _have)
 
 func _choose(p: Dictionary) -> void:
+	if p.get("locked", false):
+		Sfx.play("ui_error"); _show(p)
+		if root and root.has_method("toast"): root.toast(Progress.lock_line(p.id), "warn")
+		return
 	var b := Game.sys("builder")
 	var r := _saved("ui_recent"); r.erase(p.key); r.push_front(p.key)
 	if r.size() > 10: r.resize(10)
@@ -121,6 +132,10 @@ func _show(p: Dictionary) -> void:
 	if p.kind == "remove": top.add_child(Glyph.make("remove", 120, UITheme.ACCENT))
 	else: top.add_child(IconView.make(p.kind, p.id, 170))
 	top.add_child(UITheme.gap()); _detail.add_child(UITheme.text(p.name, 27, UITheme.TEXT, "head")); _detail.add_child(UITheme.text(p.desc, 16))
+	if p.get("locked", false):
+		var lock := UITheme.block(12.0, Color(UITheme.WARN, 0.10)); _detail.add_child(lock); var lv := UITheme.vbox(6); lock.add_child(lv)
+		var lh := UITheme.hbox(10); lv.add_child(lh); lh.add_child(Glyph.make("lock", 20, UITheme.WARN)); lh.add_child(UITheme.label("Blueprint not found", "head", 22, UITheme.WARN))
+		lv.add_child(UITheme.text(Progress.hint_for(p.id), 16, UITheme.TEXT))
 	if not p.cost.is_empty():
 		_detail.add_child(UITheme.rule()); var h := UITheme.hbox(8); _detail.add_child(h); h.add_child(UITheme.label("Cost per metre" if p.kind == "line" else ("Free in creative" if Game.creative else "Cost"), "head", 19)); h.add_child(UITheme.label("" if Game.creative else "have / need", "body", 15, UITheme.DIM))
 		_cost = CostRow.new(); _cost.names = true; _cost.icon_px = 38.0; _detail.add_child(_cost); _cost.put(p.cost, null if Game.creative else _have as Variant)
@@ -189,6 +204,7 @@ class PartCard extends Control:
 		mouse_entered.connect(func() -> void: _hot = true; looked.emit(); queue_redraw()); mouse_exited.connect(func() -> void: _hot = false; queue_redraw()); focus_entered.connect(func() -> void: looked.emit(); queue_redraw()); focus_exited.connect(queue_redraw)
 	func set_ready(on: bool) -> void:
 		if on != _ready_: _ready_ = on; queue_redraw(); (get_node("Name") as Label).add_theme_color_override("font_color", UITheme.TEXT if on else UITheme.DIM)
+		if part.get("locked", false): tooltip_text = "Blueprint not found. " + Progress.hint_for(part.id)
 	func _gui_input(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT or e.is_action_pressed("ui_accept"): accept_event(); chosen.emit()
 		elif e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT: accept_event(); starred.emit()
@@ -196,6 +212,7 @@ class PartCard extends Control:
 		var r := Rect2(Vector2.ZERO, size); draw_rect(r, UITheme.BG_3 if _hot else UITheme.BG_2); draw_rect(r.grow(-0.5), UITheme.ACCENT if _hot or has_focus() else Color(UITheme.LINE, 0.6), false, 1.0)
 		var at := Rect2((size.x - 88.0) * 0.5, 9.0, 88.0, 88.0)
 		if part.kind == "remove": Glyph.draw_on(self, "remove", at.grow(-14.0), UITheme.ACCENT)
+		elif part.get("locked", false): IconView.paint(self, at, part.kind, part.id, 0.22); Glyph.draw_on(self, "lock", Rect2(9.0, 8.0, 18.0, 18.0), UITheme.WARN)
 		else: IconView.paint(self, at, part.kind, part.id, 1.0 if _ready_ else 0.42)
 		if fav: Glyph.draw_on(self, "star", Rect2(size.x - 24.0, 7.0, 16.0, 16.0), UITheme.WARN)
 		if part.tier > 0: draw_string(UITheme.font("bold"), Vector2(9, 22), "II", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, UITheme.DIM)

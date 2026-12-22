@@ -6,7 +6,7 @@ const LIST := {
 	"jump": ["Jump / swim up", KEY_SPACE], "crouch": ["Crouch / swim down", KEY_CTRL], "sprint": ["Sprint", KEY_SHIFT],
 	"interact": ["Use", KEY_F], "alt_interact": ["Alternate use", KEY_R], "primary": ["Use tool", -MOUSE_BUTTON_LEFT], "secondary": ["Tool option", -MOUSE_BUTTON_RIGHT],
 	"inventory": ["Inventory", KEY_TAB], "build_menu": ["Build menu", KEY_Q], "rotate": ["Rotate part", KEY_E], "flashlight": ["Lamp", KEY_L],
-	"suit_gas": ["Switch breathing gas", KEY_G], "helmet": ["Helmet on/off", KEY_H], "pda": ["Handbook", KEY_J], "map": ["Sonar map", KEY_M], "overlay": ["Systems overlay", KEY_O],
+	"suit_gas": ["Switch breathing gas", KEY_G], "helmet": ["Helmet on/off", KEY_H], "pda": ["Handbook", KEY_J], "map": ["Sonar map", KEY_M], "journal": ["Journal", KEY_N], "overlay": ["Systems overlay", KEY_O],
 	"pause": ["Pause", KEY_ESCAPE], "quicksave": ["Quick save", KEY_F5],
 	"slot_1": ["Slot 1", KEY_1], "slot_2": ["Slot 2", KEY_2], "slot_3": ["Slot 3", KEY_3], "slot_4": ["Slot 4", KEY_4], "slot_5": ["Slot 5", KEY_5], "slot_6": ["Slot 6", KEY_6], "slot_7": ["Slot 7", KEY_7], "slot_8": ["Slot 8", KEY_8],
 	"slot_next": ["Next slot", -MOUSE_BUTTON_WHEEL_DOWN], "slot_prev": ["Previous slot", -MOUSE_BUTTON_WHEEL_UP],

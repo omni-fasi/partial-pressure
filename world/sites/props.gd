@@ -57,6 +57,38 @@ class Note extends StaticBody3D:
 		var l: Dictionary = site.sites.log_entry(log_id)
 		return {"id": "log:" + log_id, "title": what, "text": "Writing on it. Read it with %s." % InputActions.key_name("interact") if not site.sites.log_read(log_id) else str(l.get("title", what))}
 
+## Drawings for something the diver cannot make yet: a plan chest, a tube of prints. Taking them teaches a blueprint
+## (Game.learn(bp, where)). `taken` is saved by the site that owns it.
+class Plans extends StaticBody3D:
+	var bp := ""
+	var where := ""
+	var title := "Plan chest"
+	var what := ""                           ## "ROV and dock": what the drawings are of, for the lines
+	var taken := false
+	var site: Node
+	func _init(bp_: String, title_: String, what_: String, where_: String, site_: Node, mesh: Mesh, shape: Shape3D) -> void:
+		bp = bp_; title = title_; what = what_; where = where_; site = site_; name = "plans_" + bp_
+		collision_layer = Defs.L_DEVICE; collision_mask = 0
+		var m := MeshInstance3D.new(); m.mesh = mesh; m.visibility_range_end = 120.0; add_child(m)
+		var c := CollisionShape3D.new(); c.shape = shape; add_child(c)
+	func interact_info(_player: Node) -> Dictionary:
+		if taken: return {"title": title, "lines": ["Empty. You have the drawings of the %s." % what], "actions": []}
+		return {"title": title, "lines": ["Drawings: %s" % what], "actions": [{"action": "interact", "text": "Take the drawings", "hold": 0.8}]}
+	func interact(_player: Node, _action: String) -> void:
+		if taken: return
+		set_taken(true)
+		if site and site.has_method("found_by_hand"): site.found_by_hand()
+		Sfx.play("pickup", global_position)
+		var fresh := false
+		if Game.has_method("learn"): fresh = Game.learn(bp, where)
+		if not fresh: Events.toast.emit("Drawings of the %s. You know these already." % what, "info")
+	func set_taken(v: bool) -> void:
+		taken = v
+		var sheets := get_node_or_null("sheets") as Node3D
+		if sheets: sheets.visible = not v
+	func scan_info() -> Dictionary:
+		return {"id": "plans:" + bp, "title": title, "text": ("Drawings of the %s, rolled and dry in a sealed chest." % what) if not taken else "Empty."}
+
 ## Twisted metal that the cutter turns into salvage.
 class Scrap extends StaticBody3D:
 	var key := ""

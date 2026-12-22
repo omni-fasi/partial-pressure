@@ -1,6 +1,8 @@
 shader_type spatial;
 render_mode depth_draw_opaque, diffuse_burley, specular_schlick_ggx;
 // Liquid (or granules) behind thick glass, drawn opaque: level, rising bubbles, meniscus, bright rim.
+// The glass itself is a Fresnel reflector (F0 0.04): what is behind it loses the reflected share, the engine adds the reflection.
+#include "res://art/shaders/lighting_core.gdshaderinc"
 uniform vec3 liquid : source_color = vec3(0.2, 0.6, 0.65);
 uniform vec3 empty : source_color = vec3(0.05, 0.075, 0.08);
 uniform float height = 1.0;      // metres, the mesh is centred on its origin
@@ -52,6 +54,7 @@ void fragment() {
 	}
 	c += smoothstep(0.012 / height, 0.0, abs(y - level)) * 0.35 * step(level, 0.995) * step(0.01, level);   // meniscus
 	float rim = mix(pow(1.0 - facing, 2.5), 0.0, flat_pane);
-	c = mix(c, vec3(0.62, 0.78, 0.8), rim * 0.45);
-	ALBEDO = c * 0.85; EMISSION = c * light; ROUGHNESS = 0.07; SPECULAR = 0.7;
+	c = mix(c, vec3(0.62, 0.78, 0.8), rim * 0.22);                    // the thick wall seen edge-on, lit by the room
+	float through = 1.0 - ls_fresnel_rough1(facing, 0.04, 0.07);
+	ALBEDO = c * 0.85 * through; EMISSION = c * light * through; ROUGHNESS = 0.07; SPECULAR = 0.5;
 }

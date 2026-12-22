@@ -1,6 +1,7 @@
 extends "res://sim/devices/_machine.gd"
 ## Fabricators, smelter, chemistry bench and galley. Same machine, different recipes (def.station, def.station_tier).
 ## `start(recipe, from, n)` pays for the whole batch at once and queues it; finished items land in inventory(), the tray.
+const Progress := preload("res://data/items/progress.gd")
 const IDLE_WATTS := 15.0
 const TRAY := 12
 const TIER_SPEED := 0.6                   ## a better machine is this much faster per tier above what the recipe asks for
@@ -22,11 +23,20 @@ func inventory() -> Inventory: return _tray
 func station() -> String: return def.get("station", "fabricator")
 func tier() -> int: return int(def.get("station_tier", 0))
 
+## What this machine can make now: its station, its tier, and only what the player has the blueprint for.
 func recipes() -> Array[String]:
 	var out: Array[String] = []
+	Progress.ensure_locks()
 	for id: String in Registry.recipes:
 		var r: Dictionary = Registry.recipes[id]
-		if r.at == station() and int(r.get("tier", 0)) <= tier(): out.append(id)
+		if r.at == station() and int(r.get("tier", 0)) <= tier() and Game.knows(id): out.append(id)
+	return out
+## Recipes of this station that wait for a blueprint (tier aside).
+func locked_recipes() -> Array[String]:
+	var out: Array[String] = []
+	Progress.ensure_locks()
+	for id: String in Registry.recipes:
+		if Registry.recipes[id].at == station() and not Game.knows(id): out.append(id)
 	return out
 
 ## Seconds one run takes here at full power.

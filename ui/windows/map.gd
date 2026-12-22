@@ -1,8 +1,12 @@
 extends UIWindow
-## Sonar chart of the seabed: depth in bands with contours, bright where you have been, your base, boats, wrecks, sonar contacts and your
-## own marks. Drag to move, wheel to zoom, right click to mark. Depths come from WorldGen; the sheet is sounded once per seed on worker threads.
+## Sonar chart of the seabed: depth in bands with contours, bright where you have been, your base, boats, sonar contacts, your own marks
+## and every place the sites, caves and pois systems know of: found ones by name, those only heard of as "?" in a ring.
+## Drag to move, wheel to zoom, right click to put a mark or take one away, click a mark to name it. Marks are saved by the Recorder.
+## Depths come from WorldGen; the sheet is sounded once per seed on worker threads.
 const Kit := preload("res://main/menu_kit.gd")
 const Recorder := preload("res://main/recorder.gd")
+const Progress := preload("res://data/items/progress.gd")
+const HEARD := Color(0.74, 0.66, 0.47)          ## places only heard of: a dim brass ring with a ?
 const KINDS := [["Mark", Color("f2762e")], ["Ore", Color("f0b63a")], ["Danger", Color("ef5040")], ["Place", Color("9fd3e6")]]
 var _chart: Chart
 var _where: Label
@@ -16,7 +20,7 @@ func _init() -> void:
 
 func open(args: Dictionary) -> void:
 	var h := UITheme.hbox(18); Kit.grow(h, true, true); content.add_child(h)
-	_chart = Chart.new(); Kit.grow(_chart, true, true); h.add_child(_chart); _chart.marked.connect(_new_mark); _chart.picked.connect(_edit_mark)
+	_chart = Chart.new(); Kit.grow(_chart, true, true); h.add_child(_chart); _chart.marked.connect(_new_mark); _chart.picked.connect(_edit_mark); _chart.unmarked.connect(_drop_mark)
 	var side := UITheme.vbox(10); side.custom_minimum_size.x = 380; h.add_child(side)
 	var b := UITheme.hbox(8); side.add_child(b)
 	b.add_child(Kit.grow(UITheme.button("Me", func() -> void: _chart.center_on(_chart.me())))); b.add_child(Kit.grow(UITheme.button("Base", func() -> void: _chart.center_on(_chart.base_pos())))); b.add_child(Kit.grow(UITheme.button("All of it", _chart.show_all)))
@@ -25,7 +29,10 @@ func open(args: Dictionary) -> void:
 	side.add_child(Kit.section("Your marks")); _marks = UITheme.vbox(3); side.add_child(UITheme.scroll(_marks))
 	var on := UITheme.hbox(6); side.add_child(on)
 	for l: Array in [["contours", "Lines"], ["soundings", "Depths"], ["names", "Names"]]: on.add_child(Kit.toggle(_chart.get(l[0]), func(v: bool) -> void: _chart.set(l[0], v); _chart.redraw(), l[1]))
-	side.add_child(UITheme.text("Drag to move, wheel to zoom, right click to mark a spot.", 15, UITheme.DIM))
+	var key := UITheme.hbox(14); side.add_child(key)
+	for e: Array in [[UITheme.WARN, "Found"], [HEARD, "Heard of"], [UITheme.OK, "Base"], [KINDS[0][1], "Your mark"]]:
+		var kh := UITheme.hbox(5); kh.add_child(Kit.Lamp.new(e[0], 12.0)); kh.add_child(UITheme.label(e[1], "body", 15, UITheme.DIM)); key.add_child(kh)
+	side.add_child(UITheme.text("Drag to move, wheel to zoom. Right click puts a mark, or takes one away. Click a mark to name it.", 15, UITheme.DIM))
 	if args.has("at"): _chart.center_on(args.at)
 	elif args.get("device") is Device: _chart.center_on((args.device as Device).world_pos()); _chart.zoom_to(1.4)
 	_refresh()
@@ -67,6 +74,10 @@ func _line(name_: String, color: Color, go: Callable, edit := Callable()) -> Con
 func _new_mark(at: Vector3) -> void:
 	if Recorder.it == null: return
 	Recorder.it.markers.append({"name": "Mark %d" % (Recorder.it.markers.size() + 1), "x": at.x, "z": at.z, "kind": 0}); Sfx.play("ui_good"); _refresh(); _edit_mark(Recorder.it.markers.size() - 1)
+## Right click on a mark takes it away.
+func _drop_mark(i: int) -> void:
+	if Recorder.it == null or i < 0 or i >= Recorder.it.markers.size(): return
+	Recorder.it.markers.remove_at(i); Sfx.play("ui_click"); _sig = ""; _refresh()
 func _edit_mark(i: int) -> void:
 	var marks: Array = Recorder.it.markers
 	if i < 0 or i >= marks.size(): return
@@ -83,6 +94,7 @@ func _edit_mark(i: int) -> void:
 class Chart extends Control:
 	signal marked(at: Vector3)
 	signal picked(index: int)
+	signal unmarked(index: int)
 	const N := 480                            ## height samples per side, 5 m apart
 	const SPAN := 2400.0
 	const CENTER := Vector2(0, 700)
@@ -241,11 +253,17 @@ void fragment() {
 		if Sim.base and Sim.base.panels.size() > 0: out.append({"name": Sim.base.name, "pos": base_pos(), "color": UITheme.OK, "glyph": "base"})
 		for s: Structure in Sim.structures.values():
 			if s.kind == "sub": out.append({"name": s.name, "pos": s.xform.origin, "color": Color("9fd3e6"), "glyph": "sub", "yaw": atan2(-s.xform.basis.z.x, s.xform.basis.z.z)})
-		var sites := Game.sys("sites")
-		if sites and sites.has_method("list"):
-			for x: Dictionary in sites.call("list"): if x.get("found", false): out.append({"name": x.name, "pos": x.pos, "color": UITheme.WARN, "glyph": "goal"})
+		for x: Dictionary in Progress.places():                # found by name; heard of as "?" in a ring the size of what is known
+			if x.found: out.append({"name": x.name, "pos": x.pos, "color": Progress.place_color(x), "glyph": {"caves": "cave", "pois": "poi"}.get(x.system, "site")})
+			else:
+				var named: bool = not String(x.name) in ["Unknown echo", "Large metal echo", ""]
+				out.append({"name": ("? " + String(x.name)) if named else "?", "label": String(x.name) if named else "", "pos": x.pos, "color": HEARD, "glyph": "heard", "range": maxf(float(x.radius) * 2.5, 45.0)})
 		var story := Game.sys("story"); var goal: Dictionary = story.get("current") if story and story.get("current") is Dictionary else {}
-		for k in ["pos", "target", "where"]: if goal.get(k) is Vector3: out.append({"name": goal.get("title", "Objective"), "pos": goal[k], "color": UITheme.ACCENT, "glyph": "goal"}); break
+		for k in ["pos", "target", "where"]:
+			if goal.get(k) is Vector3:
+				out.append({"name": goal.get("title", "Objective"), "pos": goal[k], "color": UITheme.ACCENT, "glyph": "goal"})
+				for x: Dictionary in out: if x.glyph == "heard" and x.label == goal.get("title", "") and x.pos.distance_to(goal[k]) < x.range: x.label = ""   # the objective names it already
+				break
 		if Recorder.it:
 			for v in WorldGen.vents(): if Recorder.it.is_explored(v.x, v.z): _things.append({"name": "", "pos": v, "color": Color("e58a6a"), "glyph": "vent"})
 		for s: Structure in Sim.structures.values():
@@ -265,7 +283,11 @@ void fragment() {
 				MOUSE_BUTTON_LEFT:
 					_drag = e.pressed
 					if e.pressed: _goal = Vector2.INF; var hit := _mark_at(e.position); if hit >= 0: _drag = false; picked.emit(hit)
-				MOUSE_BUTTON_RIGHT: if e.pressed: var w := to_world(e.position); marked.emit(w)
+				MOUSE_BUTTON_RIGHT:
+					if e.pressed:
+						var hit := _mark_at(e.position)
+						if hit >= 0: unmarked.emit(hit)
+						else: marked.emit(to_world(e.position))
 				MOUSE_BUTTON_WHEEL_UP: if e.pressed: _zoom(1.0 / 1.18, e.position)
 				MOUSE_BUTTON_WHEEL_DOWN: if e.pressed: _zoom(1.18, e.position)
 			accept_event()
@@ -294,13 +316,23 @@ void fragment() {
 				if x.glyph == "ping":
 					var r: float = x.range / c.mpp; var t := fposmod(Time.get_ticks_msec() * 0.001, 6.0) / 6.0
 					draw_arc(p, r, 0, TAU, 128, Color(UITheme.OK, 0.22), 1.5, true); draw_arc(p, r * minf(t * 2.2, 1.0), 0, TAU, 128, Color(UITheme.OK, 0.5 * maxf(0.0, 1.0 - t * 2.2)), 2.0, true); continue
+				if x.glyph == "heard":
+					var r := maxf(float(x.range) / c.mpp, 13.0)
+					if not here.grow(r).has_point(p): _pointer(p, x); continue
+					for k in 24: draw_arc(p, r, TAU * k / 24.0, TAU * (k + 0.55) / 24.0, 4, Color(x.color, 0.8), 1.6, true)
+					draw_circle(p, r, Color(x.color, 0.06)); _text(p + Vector2(0, 8), "?", x.color.lightened(0.2), 24, true)
+					if c.names and String(x.get("label", "")) != "": _text(p + Vector2(0, -16), String(x.label), x.color.lightened(0.2), 16, true)
+					continue
 				if not here.grow(-6).has_point(p):
-					if x.name != "" and x.glyph != "echo": _pointer(p, x)
+					if x.name != "" and x.glyph != "echo" and x.glyph != "poi": _pointer(p, x)
 					continue
 				match x.glyph:
 					"vent": draw_circle(p, 3.0, x.color); draw_arc(p, 6.0, 0, TAU, 16, Color(x.color, 0.5), 1.0, true)
 					"echo": draw_circle(p, 4.0, Color(x.color, 0.9)); draw_arc(p, 8.0, 0, TAU, 20, Color(x.color, 0.4), 1.5, true)
 					"sub": draw_set_transform(p, float(x.yaw)); Glyph.draw_on(self, "up", Rect2(-9, -9, 18, 18), x.color); draw_set_transform(Vector2.ZERO)
+					"site": draw_circle(p, 13.0, Color(0.03, 0.07, 0.08, 0.75)); Glyph.draw_on(self, "goal", Rect2(p - Vector2(8, 8), Vector2(16, 16)), x.color)
+					"poi": draw_circle(p, 11.0, Color(0.03, 0.07, 0.08, 0.75)); draw_rect(Rect2(p - Vector2(5, 5), Vector2(10, 10)), x.color); draw_rect(Rect2(p - Vector2(5, 5), Vector2(10, 10)), Color(0.03, 0.07, 0.08), false, 1.5)
+					"cave": draw_circle(p, 13.0, Color(0.03, 0.07, 0.08, 0.75)); draw_arc(p + Vector2(0, 4), 7.5, PI, TAU, 14, x.color, 3.0, true); draw_line(p + Vector2(-10, 4), p + Vector2(10, 4), x.color, 2.0, true)
 					_: draw_circle(p, 14.0, Color(0.03, 0.07, 0.08, 0.75)); Glyph.draw_on(self, x.glyph, Rect2(p - Vector2(9, 9), Vector2(18, 18)), x.color)
 				if c.names and x.name != "": _text(p + Vector2(18, 6), x.name, x.color.lightened(0.25))
 			if Recorder.it: for m: Dictionary in Recorder.it.markers:

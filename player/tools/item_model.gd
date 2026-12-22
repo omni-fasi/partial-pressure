@@ -97,7 +97,17 @@ static func build(k: MeshKit, id: String, m: Callable) -> void:
 			k.box(Vector3(0.30, 0.13, 0.22), Vector3(0, -0.03, 0), cloth, 0.04).box(Vector3(0.27, 0.05, 0.20), Vector3(0, 0.055, 0), cloth, 0.022).box(Vector3(0.302, 0.03, 0.05), Vector3(0, 0.0, 0), m.call("rubber"), 0.008)
 			k.ring(0.075, 0.014, Vector3(0, 0.085, 0), m.call("brass"))
 			if hard: k.sphere(0.078, Vector3(0, 0.12, 0), m.call("glass_dark")).ring(0.10, 0.02, Vector3(0.0, -0.03, 0.115), m.call("steel_dark"), Vector3(90, 0, 0))
-		"scooter": SeaScooter.shell(k, m, Vector3.ZERO); k.cyl(0.11, 0.02, Vector3(0, 0, 0.30), m.call("black"), Vector3(90, 0, 0), 18)
+		"scooter", "scooter_mk2":
+			SeaScooter.shell(k, m, Vector3.ZERO, id == "scooter_mk2"); SeaScooter.lens(k, Vector3.ZERO, m.call("glow:ffe2b0:0.4")); k.cyl(0.11, 0.02, Vector3(0, 0, 0.30), m.call("black"), Vector3(90, 0, 0), 18)
+		"reel":
+			ToolReel.shell(k, m); k.xf = Transform3D(Basis.IDENTITY, Vector3(0, 0.10, 0)); ToolReel.spool(k, m); k.xf = Transform3D.IDENTITY
+		"chem_light":
+			for i in 3: k.xf = Transform3D(Basis.from_euler(Vector3(0, i * 0.5, PI / 2 + (i - 1) * 0.12)), Vector3((i - 1) * 0.026, 0, (i - 1) * 0.01)); ChemLight.shell(k, m, m.call("glow:7fe08a:0.5" if i != 1 else "glow:ffa040:0.5"))
+			k.xf = Transform3D.IDENTITY
+		"marker_buoy": MarkerBuoy.shell(k, m, m.call("glow:ffa040:0.4"), 0.30)
+		"pinger": ToolPinger.shell(k, m)
+		"detector": ToolDetector.shell(k, m)
+		"lift_bag": ToolLiftBag.shell(k, m)
 		"builder": ToolBuilder.shell(k, m)
 		"cutter": ToolCutter.shell(k, m, false)
 		"cutter_mk2": ToolCutter.shell(k, m, true)

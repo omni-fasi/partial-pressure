@@ -8,7 +8,11 @@ const TOOLS := {
 	"builder": "res://player/tools/builder_tool.gd", "cutter": "res://player/tools/cutter_tool.gd", "cutter_mk2": "res://player/tools/cutter_tool.gd",
 	"welder": "res://player/tools/welder_tool.gd", "scanner": "res://player/tools/scanner_tool.gd", "speargun": "res://player/tools/speargun_tool.gd",
 	"flare": "res://player/tools/flare_tool.gd", "scooter": "res://player/tools/scooter_tool.gd", "": "res://player/tools/free_hands.gd",
+	"scooter_mk2": "res://player/tools/scooter_tool.gd", "reel": "res://player/tools/reel_tool.gd", "chem_light": "res://player/tools/chem_light_tool.gd",
+	"marker_buoy": "res://player/tools/buoy_tool.gd", "pinger": "res://player/tools/pinger_tool.gd", "detector": "res://player/tools/detector_tool.gd",
+	"lift_bag": "res://player/tools/lift_bag_tool.gd",
 }
+const CHARGE_W := 1500.0                     ## scooter charging from base batteries, per scooter
 const SLEEVES := {"suit_thermal": "tint:insulation:b04a30:2.2", "suit_hard": "paint_yellow"}
 
 var player: Player
@@ -27,10 +31,13 @@ var _bob := Vector2.ZERO
 var _fill: OmniLight3D
 var _info_in := 0.0
 var _sleeve := ""
+var _charge_in := 0.0
+var finds: GearWorld                         ## lines, light sticks and buoys the gear leaves in the sea
 
 func _ready() -> void:
 	_fill = OmniLight3D.new(); _fill.light_cull_mask = LAYER; _fill.position = Vector3(0.05, 0.30, 0.10); _fill.omni_range = 1.6; _fill.light_energy = 0.10; _fill.light_color = Color(0.82, 0.93, 1.0); _fill.shadow_enabled = false; _fill.light_specular = 0.4; _fill.light_volumetric_fog_energy = 0.0
 	add_child(_fill)
+	if player and player.is_inside_tree(): finds = GearWorld.ensure(player)
 
 func set_fill(on: bool) -> void: _fill.light_energy = 0.55 if on else 0.10
 
@@ -71,7 +78,36 @@ func tick(dt: float) -> void:
 	var ok := player.can_act() and _next == _id and _up > 0.6 and player.physio.conscious()
 	tool.use(dt, ok and player.pressed("primary"), ok and player.pressed("secondary"), ok and player.just_pressed("primary"), ok and player.just_pressed("secondary"))
 	_info_in -= dt
-	if _info_in <= 0.0: _info_in = 0.1; player.tool_info = tool.info() if ok and tool else {}
+	if _info_in <= 0.0:
+		_info_in = 0.1; player.tool_info = tool.info() if ok and tool else {}
+		_line_prompt(ok)
+	_charge_in -= dt
+	if _charge_in <= 0.0: _charge_in = 1.0; charge_scooters(1.0)
+
+## Beside a guide line with nothing usable in the crosshair: say that the use keys follow it.
+func _line_prompt(ok: bool) -> void:
+	if not ok or finds == null or not is_instance_valid(finds): return
+	var extra := finds.prompt()
+	if extra.is_empty(): return
+	var t: Dictionary = player.tool_info.duplicate() if not player.tool_info.is_empty() else {"title": "", "lines": [], "actions": [], "progress": 0.0}
+	var acts: Array = (t.get("actions", []) as Array).duplicate(); acts.append_array(extra); t["actions"] = acts
+	player.tool_info = t
+
+## Scooters in the pockets charge from the batteries of the base or boat the diver is in. Real energy: the batteries run down.
+func charge_scooters(dt: float) -> void:
+	var s: Structure = player.aboard if player.aboard else (player.medium.structure if player.medium else null)
+	if s == null: return
+	for slot: Dictionary in player.inventory.slots:
+		var id := str(slot.get("id", ""))
+		if not SeaScooter.CAPACITY.has(id): continue
+		var want := minf(CHARGE_W * dt, SeaScooter.capacity(id) - SeaScooter.charge_of(slot))
+		if want <= 1.0: continue
+		for d: Device in s.devices.values():
+			if want <= 1.0: break
+			if not d.has_method("battery_stored") or float(d.call("battery_stored")) < 1.0: continue
+			var j := minf(want, float(d.call("battery_max_out", dt)) * dt)
+			if j <= 0.0: continue
+			d.call("battery_apply", -j); SeaScooter.set_charge(slot, SeaScooter.charge_of(slot) + j); want -= j
 
 ## Every frame.
 func animate(dt: float) -> void:

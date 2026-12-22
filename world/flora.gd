@@ -28,15 +28,17 @@ const RULES := {
 		["anemone", 1.4, 73.0, 0.0, 0.7, 1.4, 0.8, 0.2], ["lily", 1.0, 89.0, 0.0, 0.8, 1.3, 0.2, 0.3], ["glass", 0.5, 101.0, 0.0, 0.8, 1.4, 0.4, 0.25], ["weed", 9.0, 97.0, 0.08, 0.6, 1.0, 0.8, 0.35]],
 	&"plain": [["pen", 3.0, 113.0, 0.06, 0.7, 1.4, 0.1, 0.6], ["lily", 1.8, 89.0, 0.02, 0.8, 1.5, 0.1, 0.5], ["glass", 0.9, 101.0, 0.0, 0.7, 1.5, 0.3, 0.3], ["stalk", 0.45, 127.0, 0.05, 0.7, 1.1, 0.0, 0.6], ["anemone", 0.6, 73.0, 0.0, 0.7, 1.2, 0.8, 0.2]],
 	&"vents": [["worms", 0.35, 131.0, 0.05, 0.6, 1.1, 0.5, 0.3], ["glass", 0.4, 101.0, 0.05, 0.7, 1.2, 0.3, 0.3], ["anemone", 0.9, 73.0, 0.0, 0.7, 1.2, 0.8, 0.2]],
-	&"wall": [["bone_fern", 2.4, 31.0, 0.0, 0.7, 1.7, 0.55, 0.0], ["glass", 1.6, 101.0, 0.0, 0.7, 1.7, 0.6, 0.0], ["stalk", 1.0, 127.0, 0.05, 0.7, 1.25, 0.15, 0.2], ["anemone", 0.8, 73.0, 0.0, 0.8, 1.5, 0.9, 0.0], ["lily", 0.5, 89.0, 0.05, 0.8, 1.3, 0.2, 0.2]],
+	&"wall": [["bone_fern", 2.4, 31.0, 0.0, 0.7, 1.7, 0.55, 0.0], ["glass", 1.6, 101.0, 0.0, 0.7, 1.7, 0.6, 0.0], ["stalk", 1.0, 127.0, 0.05, 0.7, 1.25, 0.15, 0.2], ["anemone", 0.8, 73.0, 0.0, 0.8, 1.5, 0.9, 0.0], ["lily", 0.5, 89.0, 0.05, 0.8, 1.3, 0.2, 0.2],
+		["glass_reef", 1.1, 139.0, 0.10, 0.75, 1.45, 0.25, 0.3]],
 	&"trench": [["stalk", 1.9, 127.0, 0.04, 0.8, 1.45, 0.05, 0.5], ["bone_fern", 1.5, 31.0, 0.02, 0.6, 1.4, 0.3, 0.3], ["pen", 1.4, 113.0, 0.10, 0.8, 1.6, 0.1, 0.6], ["glass", 0.6, 101.0, 0.05, 0.7, 1.4, 0.3, 0.3]],
 }
 ## Depth window where a kind is happy: [from, to]; it thins out over the last 15%.
-const DEPTHS := {"kelp": [17.0, 44.0], "kelp_low": [11.0, 72.0], "stag": [8.0, 46.0], "plate": [10.0, 52.0], "grass": [8.0, 42.0], "weed": [8.0, 90.0], "lily": [90.0, 700.0], "glass": [140.0, 960.0]}
+const DEPTHS := {"kelp": [17.0, 44.0], "kelp_low": [11.0, 72.0], "stag": [8.0, 46.0], "plate": [10.0, 52.0], "grass": [8.0, 42.0], "weed": [8.0, 90.0], "lily": [90.0, 700.0], "glass": [140.0, 960.0], "glass_reef": [320.0, 800.0]}
 ## How much a kind wants reef rock under it (1) or open sand (-1).
 const GROUND := {"kelp": -0.5, "kelp_low": -0.35, "grass": -1.0, "weed": 0.35, "fan": 0.85, "stag": 1.0, "plate": 1.0, "tubes": 0.8, "barrel": 0.55, "anemone": 0.5}
 const BASE_CLEAR := 24.0                       ## no tall growth this close to the first building site
 const FLOATS := 16                             ## numbers per instance: 3x4 transform + custom data
+const SEEP_GRID := 90.0                        ## one cold seep at most per square this size on the plain
 
 class Patch:
 	var key: Vector3i                          ## layer, x, z
@@ -231,9 +233,31 @@ func _lay_out(k: Vector3i, world_seed: Variant = null) -> Dictionary:
 			for i in 34:
 				var a := vr.randf() * TAU; var rad := WorldGen.VENT_FLAT + 0.9 + 7.5 * pow(vr.randf(), 1.7); var x := v.x + cos(a) * rad; var z := v.z + sin(a) * rad; var turn := vr.randf(); var size := vr.randf()
 				if x >= ox and x < ox + ts and z >= oz and z < oz + ts: _try(out, taken, [], "worms", &"vents", x, z, 0.0, turn, size, ["worms", 0, 0, 0, 0.7, 1.35, 0.4, 0.25])
+			for i in 14:                                                           # and orange bacteria between them, where it is warm
+				var a := vr.randf() * TAU; var rad := WorldGen.VENT_FLAT + 0.4 + 6.5 * pow(vr.randf(), 1.4); var x := v.x + cos(a) * rad; var z := v.z + sin(a) * rad; var turn := vr.randf(); var size := vr.randf()
+				if x >= ox and x < ox + ts and z >= oz and z < oz + ts: _try(out, taken, [], "bacteria", &"vents", x, z, 0.0, turn, size, ["bacteria", 0, 0, 0, 0.7, 1.5, 1.0, 0.3], 0.1 * turn)
+	if k.x == TALL and biomes.has(&"plain"):                                       # cold seeps: mussels round white mats
+		for c: Vector2 in seeps_near(Rect2(ox - 10.0, oz - 10.0, ts + 20.0, ts + 20.0), int(world_seed)):
+			var sr := RandomNumberGenerator.new(); sr.seed = hash(c)
+			for i in 30:
+				var mus := i < 18; var a := sr.randf() * TAU; var rad := (0.4 + 4.5 * pow(sr.randf(), 1.6)) if mus else (0.2 + 6.0 * pow(sr.randf(), 1.3))
+				var x := c.x + cos(a) * rad; var z := c.y + sin(a) * rad; var turn := sr.randf(); var size := sr.randf()
+				if x < ox or x >= ox + ts or z < oz or z >= oz + ts: continue
+				if mus: _try(out, taken, [], "mussels", &"plain", x, z, 0.0, turn, size, ["mussels", 0, 0, 0, 1.0, 1.6, 0.7, 0.55])
+				else: _try(out, taken, [], "bacteria", &"plain", x, z, 0.0, turn, size, ["bacteria", 0, 0, 0, 1.0, 2.0, 1.0, 0.55], 0.85 + 0.15 * turn)
 	return out
 
-func _try(out: Dictionary, taken: Array[Vector3], rocks: Array, id: String, bio: StringName, x: float, z: float, luck: float, turn: float, size: float, r: Array) -> void:
+## Cold seeps whose middle lies in a rectangle of the seabed (x, z). Same answer on any thread for the same seed.
+static func seeps_near(r: Rect2, world_seed: int) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for gx in range(floori(r.position.x / SEEP_GRID), floori(r.end.x / SEEP_GRID) + 1): for gz in range(floori(r.position.y / SEEP_GRID), floori(r.end.y / SEEP_GRID) + 1):
+		var g := RandomNumberGenerator.new(); g.seed = hash(Vector3i(gx, gz, world_seed + 313))
+		if g.randf() > 0.35: continue
+		var c := Vector2((gx + 0.2 + 0.6 * g.randf()) * SEEP_GRID, (gz + 0.2 + 0.6 * g.randf()) * SEEP_GRID)
+		if r.has_point(c) and WorldGen.biome(c.x, c.y) == &"plain": out.append(c)
+	return out
+
+func _try(out: Dictionary, taken: Array[Vector3], rocks: Array, id: String, bio: StringName, x: float, z: float, luck: float, turn: float, size: float, r: Array, tint := -1.0) -> void:
 	var tall: bool = Plants.INFO[id].layer == "tall"; var away := x * x + z * z
 	if tall and away < BASE_CLEAR * BASE_CLEAR: return
 	if not tall and away < 64.0 * 4.0 and luck > away / 256.0: return
@@ -263,7 +287,7 @@ func _try(out: Dictionary, taken: Array[Vector3], rocks: Array, id: String, bio:
 	if not out.has(id): out[id] = {"n": 0, "buf": PackedFloat32Array(), "pos": PackedVector3Array(), "h": PackedFloat32Array()}
 	var e: Dictionary = out[id]; var h: float = float(_height[id]) * s
 	e.n += 1; e.pos.append(Vector3(x, y, z)); e.h.append(h)
-	e.buf.append_array(PackedFloat32Array([b.x.x, b.y.x, b.z.x, x, b.x.y, b.y.y, b.z.y, y - 0.03, b.x.z, b.y.z, b.z.z, z, turn, fposmod(size * 7.31 + turn * 3.7, 1.0), 1.0, h]))
+	e.buf.append_array(PackedFloat32Array([b.x.x, b.y.x, b.z.x, x, b.x.y, b.y.y, b.z.y, y - 0.03, b.x.z, b.y.z, b.z.z, z, turn, fposmod(size * 7.31 + turn * 3.7, 1.0) if tint < 0.0 else tint, 1.0, h]))
 
 # ------------------------------------------------------------------------------------------------- growth, cutting, cover
 func _slot(k: Vector3i, id: String, i: int) -> Vector4i: return Vector4i(k.y, k.z, _ids.find(id), i)

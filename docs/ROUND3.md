@@ -9,6 +9,25 @@ fallback chain, glossy reflections, proper Fresnel.
 The game already works: a full survival-engineering sim, 10 story sites, KESTREL, 8500 passing checks. Do not break it.
 Run `tools/test_all.sh` only at the very end if your brief says so; otherwise run your own tests and the tests of files you touched.
 
+## 0. The owner's second message (this outranks everything below)
+"It needs to be balanced, fun to play, actually entertaining. Doesn't confuse the player. Like a real game: simple, understandable,
+good looking. Good mechanics, good gameplay, mainly in the water. Not just a game, it's love. Every expedition outside brings something
+nice to the player."
+What that means in practice, for every agent:
+- **Every trip out pays.** No dive should come back empty: something to pick up, scan, read or see on the way out and on the way back
+  (a shell bed, a scrap of wreckage, a new fish, a view). Named places pay big (a blueprint, a rare mineral, a story beat). Rewards come
+  with a small moment: a sound, a banner, a line on the radio, never silence.
+- **Simple to read.** One new idea at a time. Every screen answers "what is this, what do I do with it" in one line. If a mechanic needs
+  a paragraph to explain, simplify the mechanic. Hide numbers the player does not need; show the one that matters with a trend.
+- **Fair danger.** The sea is the enemy, but it always warns first and there is always a way back (bailout gas, a pocket, a line home).
+  Dying should feel like the player's mistake, never the game's.
+- **Balanced pace.** First hour: small wins every few minutes. Costs should feel earned, never grindy: if a recipe needs ten trips for
+  one plate, it is wrong. Gas and battery margins generous early, tighter deep.
+- **Feel.** Swimming, picking up, building and switching a machine on must feel good: response, sound, light, a little motion.
+- **No cutscenes.** Never take control away to show something. Story happens through play: radio lines, logs, what the player sees
+  with their own eyes (the town's lights coming on while they stand in the street). Just gameplay.
+- **Beauty in the water.** Light shafts, particles, life, the lamp cone in the dark, lit windows from outside. The water is the star.
+
 ## 1. Why explore (the design every agent serves)
 The loop gains a second half: **hear of a place -> prepare (gas, light, reel, a way home) -> go -> find something you cannot make
 -> come home -> build with it -> reach the next place.** Exploring pays in five currencies, and every place must pay in at least two:

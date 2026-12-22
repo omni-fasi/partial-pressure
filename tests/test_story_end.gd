@@ -23,7 +23,7 @@ func _make_save() -> Dictionary:
 	T.check(st != null and sites != null and p != null, "story, sites and player in the game")
 	if st == null or sites == null or p == null: g.queue_free(); return {}
 	var kes: Node = sites.site("kestrel"); var jun: Node = sites.site("junction")
-	T.check(st.tutorial_skipped and st.current.get("id") == "logs", "lessons skipped, the trail starts (%s)" % st.current.get("id"))
+	T.check(st.tutorial_skipped and st.chapter >= 2 and not st.current.is_empty(), "lessons skipped, the story opens on chapter %d (%s)" % [st.chapter, st.current.get("id")])
 	sites.read("wren_letter"); sites.read("post_tape")
 	jun.breaker.interact(p, "interact")
 	T.check(jun.closed, "the breaker at the junction closes")
@@ -35,6 +35,8 @@ func _make_save() -> Dictionary:
 	var m: Medium = p.get("medium")
 	T.check(m != null and m.comp == kes.radio(), "the diver stands in KESTREL's radio room")
 	T.check(st.done.has("logs") and st.done.has("junction"), "logs and junction ticked off")
+	await _frames(40)
+	T.check(st.done.has("reach") and st.chapter == 5 and st.current.get("id") == "restore", "the diver is at KESTREL: the story follows, whatever was left on the way (%s)" % st.current.get("id"))
 	var data := {"version": Game.VERSION, "seed": Game.seed_, "difficulty": Game.difficulty, "creative": false, "flags": Game.flags.duplicate(true), "sim": Sim.to_data(), "meta": {"day": Game.day(), "when": "", "depth": int(-p.global_position.y)}}
 	Events.game_saving.emit(data)
 	T.check(data.has("story") and data.has("sites") and data.has("player"), "the state is saved")

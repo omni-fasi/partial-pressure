@@ -119,6 +119,7 @@ static func material() -> ShaderMaterial:
 func _ready() -> void:
 	_visual = DisplayServer.get_name() != "headless"
 	WorldGen.setup(Game.seed_)
+	_clear.append_array(WorldGen.cave_clearings())                          # no rocks in the ways into the caves
 	if _visual: material()
 	_make_shapes(); warm_shapes(self, _shapes.values().filter(func(e: Dictionary) -> bool: return e.has("shape")).map(func(e: Dictionary) -> Shape3D: return e.shape))
 	Events.game_started.connect(_adopt_sites)
@@ -295,12 +296,14 @@ static func _tile_arrays(k: Vector3i) -> Array:
 	var v := PackedVector3Array(); var nr := PackedVector3Array(); var col := PackedColorArray()
 	v.resize(total); nr.resize(total); col.resize(total)
 	var i := 0; var far := pad * w; var reach := pad * cell
+	var ring := WorldGen.cave_ring_touches(Rect2(x0, z0, size, size))
 	for z in n:
 		for x in n:
 			var j := (z + pad) * w + x + pad; var y := h[j]
 			var nn := Vector3(h[j - 1] - h[j + 1], 2.0 * cell, h[j - w] - h[j + w]).normalized()
 			var c := WorldGen.surface(x0 + x * cell, z0 + z * cell, y, nn.y)
 			c.a = clampf(1.0 - 0.9 * ((h[j - pad] + h[j + pad] + h[j - far] + h[j + far]) * 0.25 - y) / reach, 0.35, 1.0)         # hollows are darker
+			if ring: c = WorldGen.cave_ground_tint(x0 + x * cell, z0 + z * cell, c)
 			v[i] = Vector3(x * cell, y, z * cell); nr[i] = nn; col[i] = c; i += 1
 	var drop := cell * 1.6 + 0.4
 	for e in 4:                                                                # skirts close the cracks between detail levels
@@ -309,11 +312,32 @@ static func _tile_arrays(k: Vector3i) -> Array:
 			v[i] = v[src] - Vector3(0, drop, 0); nr[i] = nr[src]; col[i] = col[src]; i += 1
 	var a := []; a.resize(Mesh.ARRAY_MAX)
 	a[Mesh.ARRAY_VERTEX] = v; a[Mesh.ARRAY_NORMAL] = nr; a[Mesh.ARRAY_COLOR] = col; a[Mesh.ARRAY_INDEX] = _indices(cells)
+	var cut := _cave_cut(k.x, x0, z0, size, cell, n, v) if k.x <= 1 else PackedByteArray()      # farther tiles cover the caves' ways in
+	if not cut.is_empty():
+		var src := _indices(cells); var idx := PackedInt32Array()
+		for t in range(0, src.size(), 3):
+			if not (cut[src[t]] or cut[src[t + 1]] or cut[src[t + 2]]): idx.append_array([src[t], src[t + 1], src[t + 2]])
+		a[Mesh.ARRAY_INDEX] = idx
 	if k.x > 0: return [a]
 	var flat := PackedFloat32Array()
 	for z in n: flat.append_array(h.slice((z + pad) * w + pad, (z + pad) * w + pad + n))
-	for j in flat.size(): flat[j] *= 2.0
+	for j in flat.size(): flat[j] = NAN if not cut.is_empty() and cut[j] else flat[j] * 2.0
 	return [a, flat]
+
+## Where a cave comes up through the seabed the ground opens: one flag per vertex (skirts copy theirs), empty when no cave
+## is near. The cave system draws the rim and the walls below.
+static func _cave_cut(_level: int, x0: float, z0: float, size: float, cell: float, n: int, v: PackedVector3Array) -> PackedByteArray:
+	if not WorldGen.cave_touches(Rect2(x0, z0, size, size).grow(cell)): return PackedByteArray()
+	var cut := PackedByteArray(); cut.resize(v.size()); var any := false
+	for i in n * n:
+		var p := v[i] + Vector3(x0, 0.0, z0)
+		if WorldGen.cave_void_rough(p) < WorldGen.CAVE_CUT + 3.0 and WorldGen.cave_void(p) < WorldGen.CAVE_CUT: cut[i] = 1; any = true
+	if not any: return PackedByteArray()
+	for e in 4:
+		for q in n:
+			var src := q if e == 0 else (n * (n - 1) + q if e == 1 else (q * n if e == 2 else q * n + n - 1))
+			cut[n * n + e * n + q] = cut[src]
+	return cut
 
 static func _indices(cells: int) -> PackedInt32Array:                       # filled for all sizes before any thread asks
 	if _index.has(cells): return _index[cells]
@@ -381,7 +405,12 @@ func _add_body(k: Vector2i, h: PackedFloat32Array) -> void:
 ## Doubled, because the shape has 1 m cells and a uniform scale of 0.5 turns them into 0.5 m ones.
 static func _collider_heights(k: Vector2i) -> PackedFloat32Array:
 	var h := _sample(k.x * BODY_TILE, k.y * BODY_TILE, 0.5, BODY_N)
-	for i in h.size(): h[i] *= 2.0
+	var caves := WorldGen.cave_touches(Rect2(k.x * BODY_TILE, k.y * BODY_TILE, BODY_TILE, BODY_TILE).grow(0.5))
+	for i in h.size():
+		h[i] *= 2.0
+		if caves:                                                              # NaN is a hole the physics engine leaves open
+			var p := Vector3(k.x * BODY_TILE + (i % BODY_N) * 0.5, h[i] * 0.5, k.y * BODY_TILE + (i / BODY_N) * 0.5)
+			if WorldGen.cave_void_rough(p) < WorldGen.CAVE_CUT + 3.0 and WorldGen.cave_void(p) < WorldGen.CAVE_CUT: h[i] = NAN
 	return h
 
 static func _body() -> StaticBody3D:

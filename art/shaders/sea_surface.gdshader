@@ -44,6 +44,8 @@ void fragment() {
 		vec3 sky = dot(rf, rf) > 0.1 ? sky_col(normalize(vec3(rf.x, abs(rf.y) + 0.02, rf.z)), wtime, storm) : sky_hor;
 		sky = min(sky, vec3(mix(8.0, 3.0, deep))) * vec3(2.2, 3.0, 3.2);  // the open sky is far brighter than what the water scatters
 		col = mix(mirror, sky, open * (1.0 - F));
+		float rim = exp(-(cs - 0.662) * (cs - 0.662) * 900.0) * (1.0 - deep);    // the whole horizon squeezed into the edge of the window
+		col += sky_hor * vec3(2.2, 3.0, 3.2) * rim * 0.14;
 		col += down * tint * (0.35 + 0.65 * max(n.x * sun_uw.x + n.z * sun_uw.z + 0.15, 0.0) * 6.0) * 0.8 * (1.0 - open);   // lit wave backs
 	} else {
 		if (dot(n, -V) < 0.02) { n = normalize(n - V * (0.02 - dot(n, -V))); }

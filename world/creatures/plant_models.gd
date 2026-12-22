@@ -22,6 +22,12 @@ const INFO := {
 	"worms": {"name": "Vent worms", "layer": "tall", "note": "No mouth, no gut. Bacteria inside turn sulphide into food. Pulls in when touched. Marks warm water."},
 	"stalk": {"name": "Lamp stalk", "layer": "tall", "note": "The bulb is bait. What it catches is very small. What it attracts may not be."},
 	"bone_fern": {"name": "Bone fern", "layer": "tall", "note": "Pale because colour is a waste down here. Grows a centimetre in ten years."},
+	# placed by world/creatures/cave_life.gd and town_life.gd, or by flora round vents, seeps and on the wall (new ids go last: cut kelp is saved by index)
+	"glow_worms": {"name": "Glow-worm curtain", "layer": "cave", "note": "Larvae on the roof, each letting down threads of sticky beads that glow. Small things swim up to the light and stay. A lamp left on them makes them dim."},
+	"bacteria": {"name": "Bacteria mat", "layer": "tall", "note": "Bacteria living on what comes out of the rock. Orange where the water is warm and full of iron, white where gas seeps cold. Where it grows, the water is not ordinary."},
+	"mussels": {"name": "Seep mussels", "layer": "tall", "note": "A bed of mussels round a cold seep. Bacteria in their gills live on the methane, and they live on the bacteria. Gas comes out of the mud where they are."},
+	"glass_reef": {"name": "Glass sponge reef", "layer": "tall", "note": "Chimneys of silica grown into each other over thousands of years. The wall holds the only reefs known. Do not anchor on it: it does not grow back."},
+	"plume": {"name": "Plumed anemone", "layer": "hull", "note": "Takes any hard surface that stands into a current. Haldane's walls have been white with them since about 1980."},
 }
 static var _cache := {}
 static func get_plant(id: String) -> Dictionary:
@@ -62,6 +68,11 @@ static func _build(id: String) -> Dictionary:
 		"glass": return _glass()
 		"worms": return _worms()
 		"stalk": return _stalk()
+		"glow_worms": return _glow_worms()
+		"bacteria": return _bacteria()
+		"mussels": return _mussels()
+		"glass_reef": return _glass_reef()
+		"plume": return _plume()
 	push_error("no such plant: " + id); return {}
 
 static func _kelp_mat() -> ShaderMaterial:
@@ -216,3 +227,91 @@ static func _stalk() -> Dictionary:
 		k.ball(tip + _v(0, -0.045, 0), 0.040, Vector3.DOWN, Color(0.62, 0.80, 0.95, 0.90), 0.0, 9, 7, _v(1, 1.35, 1), hh)
 		for q in 6: var u := TAU * q / 6.0; k.leaf(tip + _v(cos(u) * 0.022, -0.075, sin(u) * 0.022), _v(cos(u) * 0.35, -1, sin(u) * 0.35), _v(-sin(u), 0, cos(u)), 0.13, 0.007, Color(0.6, 0.8, 0.95, 0.5), Color(0.6, 0.8, 0.95, 0.05), {"seg": 3, "h0": hh, "h1": hh, "b1": 0.4, "droop": 0.2})
 	return _pack(k, 2.3, _mat({"lean": 0.12, "wave": 0.03, "wave_len": 0.9, "stream": 0.10, "tint_a": Color(0.75, 0.95, 1.0), "tint_b": Color(0.85, 0.75, 1.0), "through": 0.3, "glow_energy": 2.6, "glow_color": Color(0.40, 0.72, 1.0), "fade_from": 52.0, "fade_to": 66.0}))
+
+# ------------------------------------------------------------------------------------------------- caves, seeps, the wall, the town
+static func _grow_mat(shader: String, p := {}) -> ShaderMaterial:
+	var m := ShaderMaterial.new(); m.shader = load("res://world/creatures/%s.gdshader" % shader); m.set_shader_parameter("noise_tex", Animals.noise())
+	for k in p: m.set_shader_parameter(k, p[k])
+	return m
+
+## Glow-worm curtain: larvae on a cave roof, each letting down threads of sticky beads. The threads run along +Y from the origin;
+## cave_life.gd turns +Y straight down and lays X and Z along the roof, so that they hang. UV2.x = how far down, COLOR.a = glow.
+static func _glow_worms() -> Dictionary:
+	var k := Org.new(); var silk := Color(0.80, 0.86, 0.84)
+	for i in 30:
+		var t0 := k.verts.size()
+		var a := _r.randf() * TAU; var r := 0.28 * sqrt(_r.randf()); var top := _v(cos(a) * r, 0.0, sin(a) * r); var ln := _r.randf_range(0.25, 1.7) * (1.0 if _r.randf() < 0.8 else 0.5)
+		var at := func(t: float) -> Vector3: return top + _v(0.006 * sin(t * 7.0 + i), ln * t, 0.006 * cos(t * 6.0 + i))
+		var pts := PackedVector3Array()
+		for j in 8: pts.append(at.call(j / 7.0))
+		k.tube(pts, 0.0011, 0.0007, Color(silk, 0.07), Color(silk, 0.12), {"seg": 3, "f0": 0.0, "f1": ln / 1.7, "cap": false})
+		var beads := 3 + int(ln * 5.0)
+		for j in beads:
+			var t := (j + 0.5 + _r.randf() * 0.4) / beads; var b0 := k.verts.size()
+			k.ball(at.call(t), _r.randf_range(0.0034, 0.0066) * (1.0 + 0.4 * t), Vector3.UP, Color(0.78, 0.98, 0.92, Org.GLOW * _r.randf_range(0.55, 1.0)), Org.SKIN, 4, 2, _v(1, 1.4, 1))
+			for q in range(b0, k.verts.size()): k.uv2s[q] = Vector2(ln * t / 1.7, 0.0)
+		if i % 3 == 0:                                                                     # the larva itself, lying in its silk on the roof
+			var b0 := k.verts.size(); k.ball(top + _v(0, 0.005, 0), 0.0055, _v(cos(a), 0.1, sin(a)), Color(0.82, 1.0, 0.95, Org.GLOW), Org.SKIN, 6, 3, _v(1, 0.6, 2.8))
+			for q in range(b0, k.verts.size()): k.uv2s[q] = Vector2.ZERO
+		for q in range(t0, k.verts.size()): k.uvs[q] = Vector2((i + 0.5) / 30.0, 0.0)          # which thread: the shader keeps a different few per curtain
+	return _pack(k, 1.7, _grow_mat("glow_threads", {"fade_from": 34.0, "fade_to": 46.0}))
+
+## Bacteria mat: a fuzzy skin with a frayed edge (bacteria.gdshader frays it) and a few streamers. UV.y runs 0 at the centre to 1 at the rim.
+static func _bacteria() -> Dictionary:
+	var k := Org.new(); var rings := 6; var seg := 24; var rim := PackedFloat32Array()
+	for j in seg: rim.append(0.55 * (0.78 + 0.22 * sin(j * 0.9 + 1.3) * sin(j * 0.37) + 0.1 * _r.randf()))
+	k.verts.append(_v(0, 0.016, 0)); k.cols.append(Color(0.95, 0.62, 0.30, 0.85)); k.uvs.append(Vector2(0.5, 0.0)); k.uv2s.append(Vector2.ZERO)
+	for i in range(1, rings + 1):
+		var f := float(i) / rings
+		for j in seg:
+			var a := TAU * j / seg; var r := rim[j] * f; var y := 0.016 * (1.0 - f * f) + 0.006 * sin(a * 5.0 + f * 9.0) * (1.0 - f) - 0.004 * f
+			k.verts.append(_v(cos(a) * r, y, sin(a) * r)); k.cols.append(Color(0.95, 0.62, 0.30, 0.85).lerp(Color(0.70, 0.40, 0.22, 0.25), f)); k.uvs.append(Vector2(float(j) / seg, f)); k.uv2s.append(Vector2.ZERO)
+	for j in seg: k._tri(0, 1 + j, 1 + (j + 1) % seg)
+	for i in rings - 1: for j in seg:
+		var a := 1 + i * seg + j; var b := 1 + (i + 1) * seg + j; var b1 := 1 + (i + 1) * seg + (j + 1) % seg; var a1 := 1 + i * seg + (j + 1) % seg
+		k._tri(a, b, b1); k._tri(a, b1, a1)
+	for i in 14:                                                                           # streamers stand up and wave
+		var a := _r.randf() * TAU; var r := 0.32 * sqrt(_r.randf()); var ln := _r.randf_range(0.05, 0.15); var p := _v(cos(a) * r, 0.008, sin(a) * r); var b := _r.randf() * TAU
+		k.leaf(p, _v(cos(a) * 0.3, 1.0, sin(a) * 0.3), _v(cos(b), 0, sin(b)), ln, 0.014, Color(0.92, 0.66, 0.36, 0.5), Color(1.0, 0.86, 0.62, 0.9), {"seg": 3, "droop": 0.5, "h0": 0.05, "h1": 1.0, "b1": 1.0, "wide": 0.3})
+	return _pack(k, 0.15, _grow_mat("bacteria", {"fade_from": 34.0, "fade_to": 46.0}))
+
+## Seep mussels: long dark shells standing half in the mud round a cold seep, a clump half a metre across.
+static func _mussels() -> Dictionary:
+	var k := Org.new()
+	for i in 26:
+		var a := _r.randf() * TAU; var r := 0.30 * sqrt(_r.randf()); var at := _v(cos(a) * r, -0.035, sin(a) * r); var up := _v(_r.randf_range(-0.55, 0.55), 1.0, _r.randf_range(-0.55, 0.55)).normalized()
+		var ln := _r.randf_range(0.10, 0.17); var yaw := _r.randf() * TAU; var g := _r.randf(); var m := k.mark()
+		k.loft([[0.0, 0.0, 0.003, 0.004, 0.004, 1], [ln * 0.15, 0.0, ln * 0.13, ln * 0.16, ln * 0.12, 0.9], [ln * 0.5, 0.0, ln * 0.17, ln * 0.22, ln * 0.18, 0.85], [ln * 0.85, 0.0, ln * 0.14, ln * 0.20, ln * 0.15, 0.85], [ln, 0.0, ln * 0.02, ln * 0.03, ln * 0.03, 1]], 7, 8,
+			func(t: float, _a: float, _p: Vector3) -> Color: return Color(0.30, 0.25, 0.14).lerp(Color(0.62, 0.52, 0.30), smoothstep(0.75, 0.1, t) * (0.4 + 0.4 * g) + 0.10 * sin(t * 40.0)))      # brown skin over the shell
+		k.place(m, Transform3D(Basis(Quaternion(Vector3.BACK, up)) * Basis(Vector3.BACK, yaw), at))
+	return _pack(k, 0.2, _mat({"lean": 0.0, "wave": 0.0, "stream": 0.0, "tint_a": Color(1.0, 1.0, 1.0), "tint_b": Color(0.85, 0.9, 1.0), "mottle": 0.3, "rough": 0.32, "through": 0.02, "fade_from": 40.0, "fade_to": 52.0}))
+
+## Glass sponge reef: chimneys of fused silica up to two metres tall. glass_reef.gdshader draws the lattice and cuts the holes.
+static func _glass_reef() -> Dictionary:
+	var k := Org.new()
+	for q in 7:
+		var a := TAU * q / 7.0 + _r.randf() * 0.6; var d := 0.0 if q == 0 else _r.randf_range(0.35, 0.8); var o := _v(cos(a) * d, -0.05, sin(a) * d); var h := 2.3 if q == 0 else _r.randf_range(0.9, 2.0); var w := _r.randf_range(0.14, 0.24)
+		var pr := PackedVector2Array([Vector2(w * 0.6, 0.0), Vector2(w * 0.8, h * 0.15), Vector2(w, h * 0.45), Vector2(w * 1.15, h * 0.8), Vector2(w * 1.25, h * 0.97), Vector2(w * 1.18, h), Vector2(w * 1.05, h * 0.96), Vector2(w * 0.9, h * 0.75), Vector2(w * 0.75, h * 0.4), Vector2(0.0, h * 0.3)])
+		var tilt := Basis.from_euler(_v(sin(a) * 0.22, 0, -cos(a) * 0.22) * (0.0 if q == 0 else 1.0)); var v0 := k.verts.size()
+		k.vase(_round(pr, 14), o, 18, func(t: float, _u: float, _p: Vector3) -> Color: return Color(0.80, 0.80, 0.74, 0.0).lerp(Color(0.95, 0.95, 0.90, 0.0), t), {"ridges": 3.0, "amp": 0.10, "basis": tilt, "f1": h / 2.3})
+		var ph := _r.randf() * TAU
+		for i in range(v0, k.verts.size()):                                                # no two chimneys alike: a slow lean and a wobble
+			var y := (k.verts[i] - o).y; k.verts[i] += _v(sin(y * 2.3 + ph) * 0.05 * y, 0, cos(y * 1.9 + ph) * 0.04 * y)
+		if q > 0 and _r.randf() < 0.7:                                                     # a bud grown out of the side and up
+			var bh := h * _r.randf_range(0.35, 0.55); var bw := w * 0.55; var at := o + tilt * _v(cos(a) * w, h * _r.randf_range(0.25, 0.5), sin(a) * w)
+			var bp := PackedVector2Array([Vector2(bw * 0.7, 0.0), Vector2(bw, bh * 0.5), Vector2(bw * 1.2, bh * 0.95), Vector2(bw * 1.1, bh), Vector2(bw * 0.9, bh * 0.9), Vector2(0.0, bh * 0.5)])
+			k.vase(_round(bp, 8), at, 12, func(t: float, _u: float, _p: Vector3) -> Color: return Color(0.86, 0.86, 0.80, 0.0).lerp(Color(0.96, 0.96, 0.92, 0.0), t), {"ridges": 3.0, "amp": 0.08, "basis": Basis.from_euler(_v(sin(a) * 0.7, 0, -cos(a) * 0.7)), "f1": (at.y + bh) / 2.3})
+	return _pack(k, 2.3, _grow_mat("glass_reef", {"fade_from": 56.0, "fade_to": 70.0}))
+
+## Plumed anemone: a white column with a crown of fine feathery tentacles in lobes.
+static func _plume() -> Dictionary:
+	var k := Org.new(); var h := 0.42
+	k.vase(PackedVector2Array([Vector2(0.075, -0.04), Vector2(0.060, 0.05), Vector2(0.052, h * 0.6), Vector2(0.060, h * 0.85), Vector2(0.078, h * 0.95), Vector2(0.050, h), Vector2(0.0, h * 0.97)]), Vector3.ZERO, 16,
+		func(t: float, u: float, _p: Vector3) -> Color: return Color(0.90, 0.86, 0.78).lerp(Color(0.97, 0.94, 0.88), t).darkened(0.06 * sin(u * TAU * 12.0)), {"f1": 0.85})
+	for lobe in 5:
+		var la := TAU * lobe / 5.0; var lo := _v(cos(la), 0, sin(la))
+		for i in 16:
+			var a := la + (i / 15.0 - 0.5) * 1.1; var o := _v(cos(a), 0, sin(a)); var ln := 0.07 + 0.05 * _r.randf(); var p := lo * 0.05 + o * 0.02 + _v(0, h * 0.97, 0); var b0 := k.verts.size()
+			k.tube(PackedVector3Array([p, p + o * ln * 0.5 + _v(0, ln * 0.6, 0), p + o * ln * 1.1 + _v(0, ln * 0.7, 0)]), 0.003, 0.0012, Color(0.96, 0.93, 0.88), Color(1.0, 0.98, 0.94), {"seg": 3, "f0": 0.85, "f1": 1.0})
+			for q in range(b0, k.verts.size()): k.uv2s[q].y = (k.uv2s[q].x - 0.85) * 2.0
+	return _pack(k, h + 0.1, _mat({"lean": 0.06, "wave": 0.06, "wave_len": 3.0, "stream": 0.08, "tint_a": Color(1.0, 0.97, 0.92), "tint_b": Color(1.0, 0.88, 0.80), "through": 0.6, "rough": 0.5, "shy": 0.10, "mottle": 0.15, "fade_from": 40.0, "fade_to": 52.0}))

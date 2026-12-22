@@ -21,6 +21,7 @@ var _hurry := 0.0
 var _clock := randf() * 100.0
 var _beat := 0.0
 var _scare := Vector4.ZERO
+var _body: AnimatableBody3D
 
 func setup(fauna_: Node, id: String, pos: Vector3, count: int) -> void:
 	fauna = fauna_; creature_id = id; name = "school_" + id; var d := Models.get_model(id)
@@ -28,7 +29,10 @@ func setup(fauna_: Node, id: String, pos: Vector3, count: int) -> void:
 	for i in count: mm.set_instance_transform(i, Transform3D.IDENTITY); mm.set_instance_custom_data(i, Color(randf(), randf(), randf(), randf()))
 	_full = Vector3(1.0, 0.42, 0.85) * (0.62 * pow(count, 0.42)) * (1.25 if id == "lampfish" else 1.0); _extent = _full
 	_mat = d.mat.duplicate(); var m := MultiMeshInstance3D.new(); m.multimesh = mm; m.material_override = _mat; m.custom_aabb = AABB(-_full - Vector3.ONE * 4.0, _full * 2.0 + Vector3.ONE * 8.0)
-	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m); fauna.add_child(self); global_position = pos
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(m)
+	_body = AnimatableBody3D.new(); _body.sync_to_physics = false; _body.collision_layer = 0; _body.collision_mask = 0     # the core of the school, for the scanner
+	var c := CollisionShape3D.new(); var sh := SphereShape3D.new(); sh.radius = minf(_full.y * 0.9, 1.2); c.shape = sh; _body.add_child(c); add_child(_body)
+	fauna.add_child(self); global_position = pos
 	_dir = Vector3(randf() - 0.5, 0, randf() - 0.5).normalized(); vel = _dir * 0.6; _old = vel; _send()
 
 func tick(dt: float) -> void:
@@ -61,4 +65,8 @@ func _look(p: Vector3) -> void:
 func _send() -> void:
 	_mat.set_shader_parameter(&"drift", vel); _mat.set_shader_parameter(&"drift_old", _old); _mat.set_shader_parameter(&"scare", _scare); _mat.set_shader_parameter(&"clock", _clock)
 	_mat.set_shader_parameter(&"beat", _beat); _mat.set_shader_parameter(&"fade", fade); _mat.set_shader_parameter(&"extent", _extent)
-func set_solid(_on: bool) -> void: pass
+func set_solid(on: bool) -> void:
+	if _body: _body.collision_layer = Defs.L_CREATURE if on and fade > 0.3 and fauna.scanning else 0      # only for the scanner: spears and builders pass through
+func scan_info() -> Dictionary:
+	var i: Dictionary = fauna.INFO[creature_id]; var lines: Array[String] = [i.note]
+	return {"id": creature_id, "kind": "creature", "title": i.name, "name": i.name, "desc": i.note, "text": i.note, "lines": lines, "danger": false}

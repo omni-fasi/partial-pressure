@@ -1,6 +1,7 @@
 extends RefCounted
-## Written things the diver finds at the sites. id -> {title, author, date, site, text}. `site` is the id in world/sites.gd.
+## Written things the diver finds at the sites. id -> {title, author, date, site, text, hears?}. `site` is the id in world/sites.gd.
 ## Read in any order, together they say why Station KESTREL went quiet and who is still in it.
+## `hears` names places the text points at (a site, cave or poi id): the story puts them on the map when the log is read.
 static func data() -> Dictionary:
 	return {
 		"container_manifest": {"title": "Cargo manifest NL-0417", "author": "Northline shore base", "date": "19 Feb", "site": "container",
@@ -13,8 +14,8 @@ static func data() -> Dictionary:
 			"text": "06:40 on station over KESTREL. Buoy recovered. Its cable still carries a little current; office says residual. 11:15 swell four metres, turning for the shelf. 13:50 taking water forward, pumps not keeping up. Putting her down in the shallows. Crew to the raft."},
 		"corrie_letter": {"title": "Letter for Ruth Okafor", "author": "Agnes", "date": "14 Feb", "site": "supply_boat",
 			"text": "Ruth. The dog is fine and the boiler is fixed. Mum's birthday is the third, she asks if you can ring. I told her you would if the line is up. Write when the boat comes back. A."},
-		"lark_board": {"title": "LARK maintenance board", "author": "Habitat technician", "date": "26 Feb to 2 Mar", "site": "lark",
-			"text": "26 Feb: window 3 weeping at the seal. 27 Feb: tried KESTREL on the through-water phone to report it. No answer since the 11th. 2 Mar: window 3 let go overnight. Habitat flooded, nobody aboard. Reported to shore. Shore says KESTREL is gone anyway."},
+		"lark_board": {"title": "LARK maintenance board", "author": "Habitat technician", "date": "26 Feb to 2 Mar", "site": "lark", "hears": ["city"],
+			"text": "26 Feb: window 3 weeping at the seal. No spare seal aboard, and the stores at Haldane, the old town at the foot of the slope, were stripped by KESTREL's crew in January. 27 Feb: tried KESTREL on the through-water phone to report it. No answer since the 11th. 2 Mar: window 3 let go overnight. Habitat flooded, nobody aboard. Reported to shore. Shore says KESTREL is gone anyway."},
 		"lark_plan": {"title": "Plan, KESTREL to LARK", "author": "Dag Ruud", "date": "1 Mar", "site": "lark",
 			"text": "We are saturated at 91 bar and cannot come up in a day. WREN holds pressure. Fly up the canyon to LARK, mate, bring LARK down to our pressure, then come up slowly in her. Nine days. LARK takes three. Teo flies, Hollis and Mirela go with him. Ruth and I keep the hall."},
 		"junction_tag": {"title": "Isolation tag", "author": "Brekke Subsea, for Northline", "date": "23 Feb", "site": "junction",
@@ -23,8 +24,8 @@ static func data() -> Dictionary:
 			"text": "Load on the KESTREL leg at isolation: 2.1 kW, steady, for as long as I watched. A flooded station does not draw a steady load. Rang the office. Told to proceed. Proceeded."},
 		"bell_sheet": {"title": "Bell dive sheet", "author": "Dive supervisor, MV Ardent", "date": "25 Feb", "site": "bell",
 			"text": "Bell to 160 m at 14:10. Held 20 minutes. No lockout. The office wanted a bell in the water before the press notice went out. The bell is rated to 300 m; KESTREL is at 900. Main wire parted on recovery. Bell left on the slope, not worth the recovery."},
-		"rig_gas": {"title": "Vent gas analysis", "author": "Mirela Costin", "date": "8 Jan", "site": "rig",
-			"text": "Big chimney, 230 m. Carbon dioxide 45 percent, helium 25, hydrogen 16, nitrogen 14. No oxygen at all. The helium is the prize. Scrub the CO2 out and what is left is a diluent you could breathe deep, with oxygen added."},
+		"rig_gas": {"title": "Vent gas analysis", "author": "Mirela Costin", "date": "8 Jan", "site": "rig", "hears": ["tubes"],
+			"text": "Big chimney, 230 m. Carbon dioxide 45 percent, helium 25, hydrogen 16, nitrogen 14. No oxygen at all. The helium is the prize. Scrub the CO2 out and what is left is a diluent you could breathe deep, with oxygen added. The same gas fills the roof of the old lava tube under the field. Haldane's survey nearly lost a man in there."},
 		"rig_oxygen": {"title": "Note on the gas rack", "author": "Mirela Costin", "date": "15 Jan", "site": "rig",
 			"text": "At 91 bar, 0.4 percent oxygen is 36 kPa: a normal breath. A quad of air from the surface would poison you in minutes down there, and our deep mix would choke you up here. Label every bottle twice. Check it with the analyser, not your memory."},
 		"bones_camera": {"title": "Camera card, whale fall", "author": "Hollis Brandt", "date": "10 to 11 Feb", "site": "bones",

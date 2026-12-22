@@ -2,7 +2,7 @@ extends RefCounted
 ## One front page per category. They come first so that the handbook lists the categories in this order.
 static func data() -> Dictionary:
 	var o := {}
-	o["ch_first_day"] = {"title": "Start here", "cat": "First day", "order": 0, "links": ["fd_hour", "fd_lander", "fd_keys", "fd_gas_clock", "fd_first_room", "fd_day", "fd_order"], "body": """Air first, then power, then everything else.
+	o["ch_first_day"] = {"title": "Start here", "cat": "First day", "order": 0, "links": ["fd_hour", "fd_lander", "fd_keys", "fd_gas_clock", "fd_first_room", "fd_day", "fd_order", "fd_chapters"], "body": """Air first, then power, then everything else.
 
 [ul]
 [url=fd_hour]The first hour[/url]
@@ -12,11 +12,26 @@ static func data() -> Dictionary:
 [url=fd_first_room]Seal and drain your first room[/url]
 [url=fd_day]Days, tides and sleeping[/url]
 [url=fd_order]What to build, in order[/url]
+[url=fd_chapters]The goal and the five chapters[/url]
 [/ul]
 
 The rest of the handbook is reference. Use the search box. Every machine has an article, and every article says what to do in its first line.
 
 Times are at standard difficulty. Relaxed is about half as demanding on food, air and warmth, hard about 40% more."""}
+	o["fd_chapters"] = {"title": "The goal and the five chapters", "cat": "First day", "order": 70, "links": ["fd_hour", "fd_order", "prog_blueprints", "gear_way_home"], "body": """The goal in the top left corner always says what to do next. The journal keeps it too, with the places you have heard of, the plans you have found and the logs you have read.
+
+The story runs in five chapters:
+[ul]
+Survive: air, power, a room of your own, oxygen and lime. The checklist by the moon pool skips these lessons.
+Look around: the Sink, the journal, a guide reel, the research bench and its data tapes.
+Deeper: deep gas, titanium, the vent field, a boat, the lava tubes.
+Haldane: the drowned mining town, its power house and its drawings.
+KESTREL: the station at the bottom of the trench, and why it went quiet.
+[/ul]
+
+A place named in a goal goes on the map as heard of, with its depth and bearing. Something done early is ticked off when the list reaches it. Reach a later chapter's place first and the story follows you there; the lessons stay until you do them or skip them.
+
+Some machines and gear are locked until you find their plans: see [url=prog_blueprints]Blueprints and the journal[/url]. Before you swim far, read [url=gear_way_home]Finding your way home[/url]."""}
 	o["ch_breathing"] = {"title": "Breathing: the chapter", "cat": "Breathing", "order": 0, "links": ["partial_pressure", "co2_first", "room_air", "narcosis", "oxygen_toxicity", "trimix", "heliox", "cylinders", "gas_sources"], "body": """Four things can go wrong with the air: too little oxygen, too much CO2, too much oxygen, too much nitrogen. The numbers are in kPa.
 
 [ul]
@@ -74,7 +89,7 @@ Plates: [url=panel_hull]steel hull[/url], [url=panel_hull_ti]titanium[/url], [ur
 [url=making_things]Making things[/url]
 [url=em_not_working]Why is my machine not working[/url]
 [/ul]"""}
-	o["ch_deep"] = {"title": "Deep: the chapter", "cat": "Deep", "order": 0, "links": ["deep_tiers", "hpns", "rebreather", "hard_suit", "deep_cold", "vent_helium"], "body": """Below the shelf the rules change.
+	o["ch_deep"] = {"title": "Deep: the chapter", "cat": "Deep", "order": 0, "links": ["deep_tiers", "hpns", "rebreather", "hard_suit", "deep_cold", "vent_helium", "finds_wrecks", "cave_diving", "cave_places", "town_haldane", "gear_way_home", "prog_blueprints"], "body": """Below the shelf the rules change, and the things worth finding are down there.
 
 [ul]
 [url=deep_tiers]Three tiers of depth[/url]
@@ -83,6 +98,15 @@ Plates: [url=panel_hull]steel hull[/url], [url=panel_hull_ti]titanium[/url], [ur
 [url=hard_suit]Hard suit[/url]
 [url=deep_cold]Cold at depth[/url]
 [url=vent_helium]Helium from vents[/url]
+[/ul]
+
+Exploring:
+[ul]
+[url=finds_wrecks]Wrecks and finds[/url]
+[url=cave_diving]Diving in caves[/url] and [url=cave_places]the caves[/url]
+[url=town_haldane]Haldane[/url], the drowned town
+[url=gear_way_home]Finding your way home[/url]
+[url=prog_blueprints]Blueprints and the journal[/url]
 [/ul]"""}
 	o["ch_submarines"] = {"title": "Submarines: the chapter", "cat": "Submarines", "order": 0, "links": ["sub_float", "sub_build", "sub_dock", "dev_helm", "dev_sub_keel"], "body": """Build in the drydock, float, trim and blow.
 

@@ -5,6 +5,7 @@ const Flora := preload("res://world/flora.gd")
 const Fauna := preload("res://world/fauna.gd")
 const Plants := preload("res://world/creatures/plant_models.gd")
 const Models := preload("res://world/creatures/animal_models.gd")
+const CaveLife := preload("res://world/creatures/cave_life.gd")
 
 ## Stands in for the diver.
 class Diver extends CharacterBody3D:
@@ -21,6 +22,21 @@ class World extends Node3D:
 class Subs extends Node:
 	var boats: Array = []
 	func list() -> Array: return boats
+## Stands in for the caves system: one chamber, and "inside" is inside its ellipsoid.
+class Caves extends Node:
+	var list: Array = []
+	func chambers_near(p: Vector3, r: float) -> Array: return list.filter(func(c: Dictionary) -> bool: return (c.pos as Vector3).distance_to(p) < r + float(c.radius))
+	func inside(p: Vector3) -> bool:
+		for c: Dictionary in list:
+			if CaveLife.field(p, c, false) < 0.0: return true
+		return false
+## Stands in for Haldane.
+class Town extends Node:
+	var structure: Structure
+	var pos := Vector3.ZERO
+## Raw fish lying on the bottom.
+class Bait extends Node3D:
+	var item := "raw_fish"
 
 var cam: Camera3D
 var diver: Diver
@@ -48,7 +64,7 @@ func run() -> void:
 	Game.seed_ = 1337; Game.world = null; Game.ui = null; Game.env = null; Game.creative = false; Game.difficulty = "standard"; Sim.running = false; WorldGen.setup(1337); Sim.reset(Vector3(0, WorldGen.height(0, 0) + 1.0, 0))
 	Events.toast.connect(func(t: String, _k: String) -> void: said.append(t))
 	cam = Camera3D.new(); add_child(cam); cam.current = true; diver = Diver.new(); add_child(diver); Game.player = diver; Game.state = Game.State.PLAYING
-	_models(); await _flora(); await _fauna(); await _hunters(); await _light()
+	_models(); await _flora(); await _fauna(); await _hunters(); await _light(); _new_flora(); await _caves(); await _cave_animals(); await _town(); await _deep(); await _journal()
 	Game.player = null; Sim.reset()
 
 func _models() -> void:
@@ -63,6 +79,9 @@ func _models() -> void:
 			T.check(side > 20 and out == side, id + " skin faces outwards: %d of %d" % [out, side])
 		T.check(bad == 0, id + " mesh is finite")
 	for id: String in Plants.INFO: var d := Plants.get_plant(id); T.check(d.tris > 40 and d.tris < 7000, id + " plant builds")
+	T.check(Models.get_model("cave_eel").has("eye") and Models.get_model("angler").has("lure"), "the eel's eyes and the angler's lure are where the scripts look for them")
+	for id: String in ["glow_worms", "bacteria", "glass_reef", "mussels", "plume"]:
+		var m: ShaderMaterial = Plants.get_plant(id).mat; T.check(m.get_shader_parameter("fade_to") != null and float(m.get_shader_parameter("fade_to")) > 20.0, id + " fades out with distance like the rest")
 
 func _flora() -> void:
 	_place(_over(0, 0)); var f := Flora.new(); add_child(f); f.start(true); f.set_process(false)
@@ -231,3 +250,224 @@ func _hunters() -> void:
 	for q in f.creatures: q.queue_free()
 	f.creatures.clear(); Game.creative = true; f._load(saved); await get_tree().process_frame; T.check(f.threats().is_empty(), "not in creative"); Game.creative = false
 	var w = f.spawn("drover", _at_depth(120.0) + Vector3(60, 14, 0)); w.aim(diver.global_position, 20.0); w.hit(30.0, diver); T.check(not w.dead and w.hp > 1000.0, "the drover shrugs"); f.queue_free(); await get_tree().process_frame
+
+
+# ------------------------------------------------------------------------------------------------- round 3: the new places
+## Glass reef on the wall, orange mats round the vents, mussels and white mats at the cold seeps of the plain.
+func _new_flora() -> void:
+	var f := Flora.new(); f._noise = FastNoiseLite.new(); f._noise.seed = Game.seed_ + 101; f._noise.frequency = 0.021; f._noise.fractal_octaves = 2
+	for id: String in f._ids: f._height[id] = float(Plants.get_plant(id).height)
+	var reef := 0; var wall_tiles := 0
+	for z in range(0, 1890, 24):
+		for x in range(-600, 600, 96):
+			if WorldGen.biome(x, z) != &"wall" or -WorldGen.height(x, z) < 380.0: continue
+			wall_tiles += 1; reef += int((f._lay_out(Vector3i(0, floori(x / 24.0), floori(z / 24.0))) as Dictionary).get("glass_reef", {"n": 0}).n)
+	T.check(wall_tiles > 10 and reef > 4, "glass sponge reefs grow on the wall: %d in %d tiles" % [reef, wall_tiles])
+	var v: Vector3 = WorldGen.vents()[0]; var orange := 0; var white := 0
+	for x in range(-1, 2): for z in range(-1, 2):
+		var e: Dictionary = (f._lay_out(Vector3i(0, floori(v.x / 24.0) + x, floori(v.z / 24.0) + z)) as Dictionary).get("bacteria", {"n": 0, "buf": PackedFloat32Array()})
+		for i: int in e.n: if e.buf[i * Flora.FLOATS + 13] <= 0.12: orange += 1
+	T.check(orange > 4, "orange bacteria round a vent: %d" % orange)
+	var seeps := Flora.seeps_near(Rect2(-1200, -500, 2400, 2400), 1337); T.check(seeps.size() >= 3, "cold seeps on the plain: %d" % seeps.size())
+	var mussels := 0
+	if not seeps.is_empty():
+		var c: Vector2 = seeps[0]; T.check(WorldGen.biome(c.x, c.y) == &"plain", "a seep is on the plain")
+		for x in range(-1, 2): for z in range(-1, 2):
+			var out: Dictionary = f._lay_out(Vector3i(0, floori(c.x / 24.0) + x, floori(c.y / 24.0) + z))
+			mussels += int(out.get("mussels", {"n": 0}).n); var e: Dictionary = out.get("bacteria", {"n": 0, "buf": PackedFloat32Array()})
+			for i: int in e.n: if e.buf[i * Flora.FLOATS + 13] >= 0.85: white += 1
+	T.check(mussels > 4 and white > 2, "mussels round white mats at a seep: %d mussels, %d mats" % [mussels, white])
+	T.check(Flora.seeps_near(Rect2(-1200, -500, 2400, 2400), 1337) == seeps, "seeps are the same every time")
+	f.free()
+
+## Growth laid out in the real caves of WorldGen and in a stand-in chamber: glow-worms only on roofs, mats and worms on warm rock,
+## eel dens in walls, nothing broken.
+func _caves() -> void:
+	var heights := {}
+	for id: String in CaveLife.GROWN: heights[id] = float(Plants.get_plant(id).height)
+	var kinds := {}; var worms_roof := 0; var worms := 0; var hang := 0; var wrong := 0; var mats := 0; var tube := 0; var dens := 0; var bad := 0; var real := 0; var t0 := Time.get_ticks_usec(); var n := 0
+	for sy: Dictionary in WorldGen.caves():
+		for c: Dictionary in sy.chambers:
+			if n >= 9 or kinds.get(c.kind, 0) >= 3: continue
+			kinds[c.kind] = kinds.get(c.kind, 0) + 1; n += 1
+			var out := CaveLife.lay_out(c, 1337, heights)
+			if out.real: real += 1
+			dens += (out.dens as Array).size()
+			for id: String in out.kinds:
+				var e: Dictionary = out.kinds[id]
+				for i: int in e.n:
+					var p: Vector3 = e.pos[i]; var nr: Vector3 = e.nrm[i]
+					for q in 16: if not is_finite(e.buf[i * 16 + q]): bad += 1
+					if WorldGen.cave_void(p + nr * 0.4) > 0.15 or WorldGen.cave_void(p - nr * 0.4) < -0.15: wrong += 1
+					match id:
+						"glow_worms":
+							worms += 1; if nr.y < -0.55: worms_roof += 1
+							if e.buf[i * 16 + 1] == 0.0 and e.buf[i * 16 + 5] < 0.0 and e.buf[i * 16 + 9] == 0.0: hang += 1
+						"bacteria": mats += 1
+						"worms": tube += 1
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0
+	print("  cave growth in %d chambers (%s): %d glow-worm curtains, %d mats, %d tube worm clumps, %d eel dens, %.0f ms on one thread" % [n, str(kinds), worms, mats, tube, dens, ms])
+	T.check(kinds.size() == 3, "chambers of all three kinds of cave were grown: %s" % str(kinds)); T.check(real >= n - 1, "%d of %d are real chambers of the cave field" % [real, n])
+	T.check(worms > 20 and worms_roof == worms, "glow-worms hang only from roofs: %d of %d" % [worms_roof, worms]); T.check(hang == worms, "their threads fall straight down: %d of %d" % [hang, worms])
+	T.check(mats > 5 and tube > 0, "the lava tubes have mats and tube worms: %d, %d" % [mats, tube]); T.check(dens > 3, "cracks for eels in the walls: %d" % dens)
+	T.check(wrong <= (worms + mats + tube) / 20, "growth sits on the rock, water on one side and stone on the other: %d off" % wrong); T.check(bad == 0, "no NaN in the growth")
+	# a stand-in chamber, away from every real cave
+	var deep := _over(-1000, 600, -40.0); var fake := {"pos": deep, "radius": 9.0, "kind": "karst", "floor_y": deep.y - 4.0, "roof_y": deep.y + 5.0, "name": "test"}
+	var out := CaveLife.lay_out(fake, 1337, heights); var e: Dictionary = out.kinds.get("glow_worms", {"n": 0, "pos": PackedVector3Array()}); var above := 0
+	for i: int in e.n: if (e.pos[i] as Vector3).y > deep.y: above += 1
+	T.check(not out.real and e.n > 20 and above == e.n, "a chamber from another caves system is grown from its own shape: %d curtains, %d on the roof" % [e.n, above])
+	T.check((out.open as PackedVector3Array).size() >= 3, "and has open water for the swarms")
+
+## The caves system in a fauna: grown in the background, residents moved in, nothing from the open sea, scanner targets, costs.
+func _cave_animals() -> void:
+	var deep := _over(-1000, 600, -40.0); var fake := {"pos": deep, "radius": 9.0, "kind": "karst", "floor_y": deep.y - 4.0, "roof_y": deep.y + 5.0, "name": "test"}
+	var stub := Caves.new(); stub.list = [fake]; add_child(stub)
+	var f := Fauna.new(); add_child(f); f.set_physics_process(false); f.caves.set_physics_process(false); f.town.set_physics_process(false); f.caves.source = stub
+	Sim.time = Defs.DAY_LENGTH * 3.2; _place(deep + Vector3(2, -1.5, 0)); f.eye = cam.global_position; f._read_world(0.02); f._slow()
+	T.check(f.in_cave, "the diver is in a cave")
+	f.caves.look_round(); var room: CaveLife.Room = f.caves.rooms.values()[0] if not f.caves.rooms.is_empty() else null
+	T.check(room != null, "the chamber is grown when the diver comes near")
+	if room == null: f.queue_free(); stub.queue_free(); return
+	f.caves.finish(); f.caves.look_round()
+	T.check(room.node != null and f.caves.growth_count("glow_worms") > 20, "glow-worm curtains on its roof: %d" % f.caves.growth_count("glow_worms"))
+	var ids := {}
+	for c in f.creatures: ids[c.creature_id] = ids.get(c.creature_id, 0) + 1
+	T.check(ids.get("cave_shrimp", 0) >= 1, "blind shrimp live in it: %s" % str(ids))
+	for i in 600:
+		Sim.time += 1.0 / 60.0; f._physics_process(1.0 / 60.0); f.caves._physics_process(1.0 / 60.0)
+	var strangers := f.creatures.filter(func(c) -> bool: return not c.creature_id in ["cave_shrimp", "cave_fish", "cave_eel", "vent_crab"])
+	T.check(strangers.is_empty() and f.threats().is_empty(), "nothing from the open sea comes into a cave: %s" % str(strangers.map(func(c) -> String: return c.creature_id)))
+	var out := 0
+	for c in f.creatures:
+		if not (c.global_position as Vector3).is_finite() or CaveLife.field(c.global_position, fake, false) > 0.3: out += 1
+	T.check(out == 0, "the residents stay inside the chamber")
+	diver.global_position = room.kinds.glow_worms.pos[0] + Vector3.DOWN * 1.2; f._read_world(0.02); f.scanning = true; f.caves._place_spots()
+	var spot: Node = f.caves._spots[0]; T.check(spot.collision_layer == Defs.L_CREATURE and spot.scan_info().get("id", "") == "glow_worms", "the scanner can name the glow-worms: %s" % str(spot.scan_info().get("id", "")))
+	diver.lamp_on = true; for i in 600: f.caves._dim(1.0 / 60.0)
+	T.check(f.caves.dim < 0.5, "a lamp held on them dims them: %.2f" % f.caves.dim); diver.lamp_on = false
+	for i in 600: f.caves._dim(1.0 / 60.0)
+	T.check(f.caves.dim > 0.95, "and they come back in the dark: %.2f" % f.caves.dim)
+	print("  cave life: %.0f us per frame, fauna %.0f us (headless)" % [f.caves.cost_usec, f.cost_usec]); T.check(f.caves.cost_usec < 600.0, "cave life is cheap: %.0f us" % f.caves.cost_usec)
+	T.check(_draws(f) < 120, "draw calls of all life near the diver: %d" % _draws(f))
+	# the diver leaves: it is dropped, and grown the same again on the way back
+	var was: int = f.caves.growth_count("glow_worms"); _place(deep + Vector3(400, 30, 0)); f.eye = cam.global_position; f.caves.look_round(); T.check(f.caves.rooms.is_empty(), "a chamber left behind is dropped")
+	_place(deep + Vector3(2, -1.5, 0)); f.eye = cam.global_position; f.caves.look_round(); f.caves.finish()
+	T.check(f.caves.growth_count("glow_worms") == was, "and the same on the way back: %d" % f.caves.growth_count("glow_worms"))
+	f.queue_free(); stub.queue_free(); await get_tree().process_frame
+
+## Draw calls of the life under a fauna node: each mesh is one, each shadow caster one more per shadow pass (two counted).
+func _draws(n: Node) -> int:
+	var k := 0
+	for c in n.find_children("*", "GeometryInstance3D", true, false):
+		var g := c as GeometryInstance3D
+		if not g.is_visible_in_tree(): continue
+		k += 1 + (2 if g.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else 0)
+	return k
+
+func _town() -> void:
+	var f := Fauna.new(); add_child(f); f.set_physics_process(false); f.caves.set_physics_process(false); f.town.set_physics_process(false)
+	Sim.time = Defs.DAY_LENGTH * 3.3; var at := _over(-60, 380, 0.2); var s := Sim.add_structure("base", "Haldane test", Transform3D(Basis.IDENTITY, at)); _box(s, Vector3i(4, 1, 3))
+	for c: Compartment in s.compartments: c.water = c.volume
+	var town := Town.new(); town.structure = s; town.pos = at; add_child(town); f.town.test_city = town
+	_place(at + Vector3(-12, 2, 4)); f.eye = cam.global_position; f._read_world(0.02); f._slow(); f.town.look_round()
+	T.check(f.town.grown, "the town grows when the diver comes")
+	var growth := 0; var inside := 0; var off := 0
+	for id: String in f.town.kinds:
+		var e: Dictionary = f.town.kinds[id]
+		for i: int in e.n:
+			growth += 1; var l := s.to_local(e.pos[i])
+			if s.cell_comp.has(Structure.cell_of(l)): inside += 1
+			var lo := Vector3.ZERO; var hi := Vector3(4, 1, 3) * Defs.CELL; var gap := l.distance_to(l.clamp(lo, hi))
+			if gap > 0.2: off += 1
+	T.check(growth > 15 and inside == 0 and off == 0, "anemones and sponges grow on the outside of the hull: %d, %d inside, %d off it" % [growth, inside, off])
+	T.check(f.town.count("plume") + f.town.count("anemone") > 5, "plumes and anemones on the walls: %s" % str(f.town.kinds.keys()))
+	var ids := {}
+	for c in f.creatures: ids[c.creature_id] = ids.get(c.creature_id, 0) + 1
+	T.check(ids.get("grouper", 0) >= 1 and ids.get("octopus", 0) == 1, "groupers and an octopus live in the flooded rooms: %s" % str(ids))
+	for i in 900:
+		Sim.time += 1.0 / 60.0; f._physics_process(1.0 / 60.0); f.town._physics_process(1.0 / 60.0)
+	var out := 0; var g: Node = null; var o: Node = null
+	for c in f.creatures:
+		if c.creature_id == "grouper": g = c
+		if c.creature_id == "octopus": o = c
+		if c.creature_id in ["grouper", "octopus"] and not s.cell_comp.has(Structure.cell_of(s.to_local(c.global_position + Vector3.UP * 0.05))): out += 1
+	T.check(out == 0, "they stay in their rooms: %d out" % out)
+	if g: T.check(g.scan_info().id == "grouper" and g.scan_info().text.length() > 20, "the grouper scans")
+	if o:
+		var seat: Vector3 = o.global_position; _place(seat + Vector3(1.0, 0.1, 0.0)); f._read_world(0.02)
+		for i in 120: Sim.time += 1.0 / 60.0; f._physics_process(1.0 / 60.0)
+		T.check(o.global_position.distance_to(seat) > 1.2, "the octopus leaves for the far side when reached for: %.1f m" % o.global_position.distance_to(seat))
+		T.check(diver.hurts.is_empty(), "and is harmless")
+	for c: Compartment in s.compartments: c.water = 0.0
+	for i in 240: Sim.time += 1.0 / 60.0; f._physics_process(1.0 / 60.0); f.town._physics_process(1.0 / 60.0)
+	T.check(f.creatures.all(func(c) -> bool: return not c.creature_id in ["grouper", "octopus"] or c.leaving), "a room pumped dry loses its tenants")
+	print("  town life: %.0f us per frame (headless)" % f.town.cost_usec); T.check(f.town.cost_usec < 400.0, "town life is cheap: %.0f us" % f.town.cost_usec)
+	_place(at + Vector3(400, 0, 0)); f.eye = cam.global_position; f.town.look_round(); T.check(not f.town.grown, "and is dropped when the diver leaves")
+	Sim.remove_structure(s); f.queue_free(); town.queue_free(); await get_tree().process_frame
+
+## The eel, the swarms, the isopods, the angler and the siphonophore.
+func _deep() -> void:
+	var f := Fauna.new(); add_child(f); f.set_physics_process(false); f.caves.set_physics_process(false); f.town.set_physics_process(false)
+	Sim.time = Defs.DAY_LENGTH * 3.4; said.clear()
+	# 1. the eel: eyes in the lamp first, a warning, a bite only inside two metres, then it sulks
+	var den := _at_depth(420.0) + Vector3(0, 3, 0); _place(den + Vector3(12, -0.8, 0)); f.eye = cam.global_position; f._read_world(0.02); f._slow()
+	var e: Node = f.spawn("cave_eel", den); e.den_at(den, Vector3(1, 0, 0)); e.fade = 1.0
+	diver.lamp_on = true; diver.facing = (e.global_position - diver.eye_pos()).normalized(); _run(f, 2.0)
+	T.check(e.shine > 0.4, "its eyes throw the lamp back from twelve metres: %.2f" % e.shine); T.check(said.any(func(t: String) -> bool: return "eyes in the rock" in t), "and the diver is told once")
+	diver.facing = Vector3.FORWARD; _run(f, 2.0); T.check(e.shine < 0.2, "no lamp on it, no eyes: %.2f" % e.shine)
+	_place(den + Vector3(4.5, -0.8, 0)); _run(f, 3.0); T.check(e.state == e.WATCH and diver.hurts.is_empty(), "at four metres it comes out and gapes, but does not bite")
+	_place(den + Vector3(1.6, -0.8, 0)); _run(f, 2.0, func() -> bool: return not diver.hurts.is_empty())
+	T.check(not diver.hurts.is_empty() and diver.hurts[0][1] == "a crevice eel", "inside two metres it strikes: %s" % str(diver.hurts))
+	diver.hurts.clear(); _run(f, 8.0); T.check(diver.hurts.is_empty() and e.state == e.SULK, "then it pulls back in and sulks: state %d" % e.state)
+	T.check(e.scan_info().danger and e.scan_info().id == "cave_eel", "the scanner says it is dangerous")
+	e.hit(200.0, diver); _run(f, 8.0); T.check(e.dead, "a spear kills it")
+	# 2. swarms: kept inside their chamber, scattered by a kick, scannable
+	var deep := _over(-1000, 600, -40.0); var fake := {"pos": deep, "radius": 9.0, "kind": "karst", "floor_y": deep.y - 4.0, "roof_y": deep.y + 5.0, "name": "test"}
+	var stub := Caves.new(); stub.list = [fake]; add_child(stub); f.caves.source = stub
+	_place(deep + Vector3(6, -2, 0)); f.eye = cam.global_position; var sw: Node = f.spawn("cave_shrimp", deep); sw.settle(fake, f.caves); sw.fade = 1.0; _run(f, 40.0)
+	T.check(CaveLife.field(sw.global_position, fake, false) < 0.0, "the shrimp swarm stays inside its chamber")
+	_place(sw.global_position + Vector3(1.5, -1.0, 0)); diver.velocity = Vector3(-1.6, 0, 0); _run(f, 0.5); T.check(sw._scare.w > 0.2, "a kick in the water scatters it: %.2f" % sw._scare.w); diver.velocity = Vector3.ZERO
+	T.check(sw.scan_info().id == "cave_shrimp" and not sw.scan_info().danger, "the swarm scans")
+	f.scanning = true; sw.set_solid(true); T.check(sw._body.collision_layer == Defs.L_CREATURE, "with the scanner out it has a body to hit"); f.scanning = false; sw.set_solid(true); T.check(sw._body.collision_layer == 0, "and not otherwise")
+	# 3. isopods come to raw fish on the bottom
+	var floor_ := _at_depth(800.0); _place(floor_ + Vector3(0, 6, 9)); f.eye = cam.global_position; f._read_world(0.02)
+	var bait := Bait.new(); bait.add_to_group("item_drop"); add_child(bait); bait.global_position = Vector3(floor_.x + 2, WorldGen.height(floor_.x + 2, floor_.z), floor_.z)
+	var iso: Node = f.spawn("isopod", Vector3(floor_.x - 6, 0, floor_.z)); iso.global_position = Vector3(floor_.x - 6, WorldGen.height(floor_.x - 6, floor_.z), floor_.z); iso.fade = 1.0
+	_run(f, 150.0, func() -> bool: return Vector2(iso.global_position.x - bait.global_position.x, iso.global_position.z - bait.global_position.z).length() < 0.8)
+	T.check(Vector2(iso.global_position.x - bait.global_position.x, iso.global_position.z - bait.global_position.z).length() < 0.8, "an isopod walks to raw fish on the bottom: %.1f m off" % iso.global_position.distance_to(bait.global_position))
+	T.check(absf(iso.global_position.y - WorldGen.height(iso.global_position.x, iso.global_position.z)) < 0.1, "on the floor")
+	bait.queue_free()
+	# 4. the angler: a light that twitches, harmless, turns away
+	var ap := floor_ + Vector3(0, 5, 0); _place(ap + Vector3(2.0, -0.8, 0)); f.eye = cam.global_position; var an: Node = f.spawn("angler", ap); an.fade = 1.0; diver.hurts.clear(); _run(f, 10.0)
+	T.check(diver.hurts.is_empty() and an.glow > 0.0 and an._lamp.light_energy > 0.0, "the angler's lure is lit and it does no harm")
+	T.check(an.global_position.distance_to(diver.global_position) > 2.6, "it drifts away from a diver: %.1f m" % an.global_position.distance_to(diver.global_position))
+	# 5. the siphonophore keeps deep and off the floor
+	var wall := _at_depth(520.0); _place(wall + Vector3(0, 30, 20)); f.eye = cam.global_position; var ch: Node = f.spawn("siphonophore", wall + Vector3(0, 14, 0)); ch.fade = 1.0; var hi := -INF; var lo := INF
+	_run(f, 60.0, func() -> bool:
+		hi = maxf(hi, ch.global_position.y); lo = minf(lo, ch.global_position.y - WorldGen.height(ch.global_position.x, ch.global_position.z)); return false)
+	T.check(hi < -300.0 and lo > 2.0, "the siphonophore drifts below 300 m and off the floor: top %.0f, %.1f m clear" % [hi, lo])
+	# 6. every new kind spawns anywhere, scans, and stays finite
+	var nan := 0
+	for c in f.creatures: c.queue_free()
+	f.creatures.clear()
+	for id: String in ["cave_shrimp", "cave_fish", "cave_eel", "grouper", "octopus", "siphonophore", "isopod", "angler"]:
+		var c: Node = f.spawn(id, wall + Vector3(randf_range(-4, 4), 6, randf_range(-4, 4)))
+		T.check(c != null and c.scan_info().id == id and String(c.scan_info().title).length() > 3 and String(c.scan_info().text).length() > 40, id + " spawns and scans")
+	_run(f, 6.0)
+	for c in f.creatures: if not (c.global_position as Vector3).is_finite(): nan += 1
+	T.check(nan == 0, "no animal ends up at NaN")
+	print("  deep life: %d animals, %.0f us per frame (headless)" % [f.creatures.size(), f.cost_usec])
+	diver.lamp_on = false; f.queue_free(); stub.queue_free(); await get_tree().process_frame
+
+## The journal's list of life, and the scanner filling it in.
+func _journal() -> void:
+	var f := Fauna.new(); add_child(f); f.set_physics_process(false); f.caves.set_physics_process(false); f.town.set_physics_process(false)
+	var list: Array[Dictionary] = f.life_list(); var ids := list.map(func(e: Dictionary) -> String: return e.id)
+	T.check(ids.size() == Fauna.INFO.size() + Plants.INFO.size(), "every animal and plant is in the journal list: %d" % ids.size())
+	T.check(list.all(func(e: Dictionary) -> bool: return String(e.name).length() > 2 and String(e.where).length() > 3 and e.scanned == false), "each with a name and a place, none scanned yet")
+	Events.scanned.emit("cave_eel"); Events.scanned.emit("glow_worms"); Events.scanned.emit("not_a_thing")
+	var now := {}
+	for e: Dictionary in f.life_list(): now[e.id] = e.scanned
+	T.check(now.cave_eel and now.glow_worms and not now.angler, "the scanner ticks them off")
+	var data := {}; f._save(data); f.scanned = {}; f._load(data); T.check(f.scanned.has("cave_eel") and not f.scanned.has("not_a_thing"), "and the list survives a save")
+	f.queue_free(); await get_tree().process_frame

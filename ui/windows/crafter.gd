@@ -5,6 +5,7 @@ const Stock := preload("res://ui/widgets/stock.gd")
 const IconView := preload("res://ui/widgets/icon_view.gd")
 const CostRow := preload("res://ui/widgets/cost_row.gd")
 const Grid := preload("res://ui/widgets/slot_grid.gd")
+const Progress := preload("res://data/items/progress.gd")
 
 var stock := Stock.new()
 var _search: LineEdit
@@ -55,15 +56,20 @@ func _build() -> void:
 func _sorted() -> Array[String]:
 	var ids: Array[String] = device.recipes()
 	return ids
+## Recipes of this station it cannot make now: a better machine first, then those still waiting for a blueprint.
 func _locked() -> Array[String]:
-	var out: Array[String] = []; var have: Array[String] = device.recipes()
+	var out: Array[String] = []; var have: Array[String] = device.recipes(); var plans: Array[String] = []
 	for id: String in Registry.recipes:
-		if Registry.recipes[id].at == device.station() and not have.has(id): out.append(id)
+		if Registry.recipes[id].at != device.station() or have.has(id): continue
+		if Progress.locked(id): plans.append(id)
+		else: out.append(id)
+	out.append_array(plans)
 	return out
 static func out_id(id: String) -> String: return Registry.recipes[id].out.keys()[0]
 
 func _add_entry(id: String, open_: bool) -> void:
 	var r: Dictionary = Registry.recipes[id]; var e := Entry.new(); e.setup(id, out_id(id), int(r.out[out_id(id)]), Fmt.cost(r["in"]), open_); _entries[id] = e; _list.add_child(e)
+	if not open_ and Progress.locked(id): e.no_plan()
 	e.chosen.connect(func() -> void: _select(id)); e.twice.connect(func() -> void: _select(id); _craft(1))
 
 func _filter() -> void:
@@ -94,7 +100,11 @@ func _select(id: String) -> void:
 	_cost = CostRow.new(); _cost.names = true; _cost.icon_px = 46.0; _detail.add_child(_cost)
 	_note = UITheme.text("", 16, UITheme.DIM); _detail.add_child(_note)
 	var fill := Control.new(); fill.size_flags_vertical = Control.SIZE_EXPAND_FILL; _detail.add_child(fill)
-	if not _entries[id].open_:
+	if not _entries[id].open_ and Progress.locked(id):
+		var lh := UITheme.hbox(10); _detail.add_child(lh); lh.add_child(Glyph.make("lock", 20, UITheme.WARN)); lh.add_child(UITheme.label("Blueprint not found", "head", 22, UITheme.WARN))
+		_detail.add_child(UITheme.text(Progress.hint_for(id), 17, UITheme.TEXT))
+		if int(r.get("tier", 0)) > device.tier(): _detail.add_child(UITheme.text("It also needs a %s." % _better(int(r.get("tier", 0))), 16, UITheme.DIM))
+	elif not _entries[id].open_:
 		_detail.add_child(UITheme.text("This needs a %s." % _better(int(r.get("tier", 0))), 17, UITheme.WARN))
 	else:
 		var b := UITheme.hbox(8); _detail.add_child(b)
@@ -175,14 +185,18 @@ class Entry extends PanelContainer:
 	var _need: Label
 	var _count: Label
 	static var _s := {}
-	func setup(_id: String, item: String, n: int, need: String, available: bool) -> void:
-		open_ = available; focus_mode = Control.FOCUS_ALL; var h := UITheme.hbox(11); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(h)
+	var _id_ := ""
+	func setup(id: String, item: String, n: int, need: String, available: bool) -> void:
+		_id_ = id; open_ = available; focus_mode = Control.FOCUS_ALL; var h := UITheme.hbox(11); h.mouse_filter = Control.MOUSE_FILTER_IGNORE; add_child(h)
 		var ic := IconView.make("item", item, 42); ic.fade = 1.0 if available else 0.4; h.add_child(ic)
 		var v := UITheme.vbox(0); v.size_flags_horizontal = Control.SIZE_EXPAND_FILL; v.alignment = BoxContainer.ALIGNMENT_CENTER; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; h.add_child(v)
 		_name = UITheme.label(Registry.item_name(item) + (" × %d" % n if n > 1 else ""), "body", 17); v.add_child(_name)
 		_need = UITheme.label(need, "body", 15, UITheme.DIM); _need.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS; _need.clip_text = true; v.add_child(_need)
 		_count = UITheme.label("", "mono", 16, UITheme.OK); _count.tooltip_text = "How many you can make now"; h.add_child(_count)
 		mouse_entered.connect(func() -> void: _hot = true; _paint()); mouse_exited.connect(func() -> void: _hot = false; _paint()); focus_entered.connect(func() -> void: chosen.emit()); _paint()
+	## Locked by a blueprint: the line says so instead of listing the cost.
+	func no_plan() -> void:
+		_need.text = "Blueprint not found"; _need.add_theme_color_override("font_color", UITheme.WARN.darkened(0.15)); tooltip_text = Progress.hint_for(_id_)
 	func put(n: int, have: int) -> void:
 		ready_ = n; holds = have
 		_count.text = "" if n <= 0 else ("" if Game.creative else str(n)); _name.add_theme_color_override("font_color", UITheme.TEXT if n > 0 else UITheme.DIM)

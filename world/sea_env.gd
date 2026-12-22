@@ -3,7 +3,10 @@ extends Node3D
 ## marine snow, the sea surface, clear rooms, and what the diver's body does to the picture.
 ##
 ## For other systems:
-##   set_effects({narcosis, hypoxia, co2, cns, tremor, cold, pain, blackout})   flash(color, strength)   set_quality("low"|"medium"|"high")
+##   set_effects({narcosis, hypoxia, co2, cns, tremor, cold, pain, blackout})   flash(color, strength)   set_quality("low"|"medium"|"high"|"ultra")
+##   set_reflections("off"|"screen"|"hybrid"|"auto")   set_ao("off"|"low"|"high")   set_indirect(bool)   set_volumetric("low"|"medium"|"high")
+##   graphics() -> Dictionary of what runs now   rt_ready() -> the hardware ray tracer (system "rt") is there and works
+##   Inside a cave (Game.sys("caves").inside(camera)) daylight, sunbeams and the blue ambient fade out: lamps, glow and the diver light it.
 ##   effect_strength (0..1, accessibility)   set_storm(0..1)   set_murk(0..1)   surface_height(pos)   visibility()   daylight(pos)
 ##   feed(material): keeps the uniforms of art/shaders/underwater_common.gdshaderinc current on your own ShaderMaterial
 ##   Any SpotLight3D / OmniLight3D near the camera lights up the water by itself; light_volumetric_fog_energy scales its beam (0 = none).
@@ -36,11 +39,24 @@ const VENT_CORE := 7.0                         ## m2: the glow is a soft body of
 const VENT_SEEN := 110.0                       ## m: the glow is handed to the water this far out
 const SILT := Vector3(0.060, 0.092, 0.080)    ## what stirred-up silt scatters back: grey-brown, not sea blue
 const KD := Vector3(0.076, 0.044, 0.030)   ## daylight lost per metre of depth; red is gone first
+## Tiers. lamps/windows/vents: lights the water knows about; ao: taps of our own contact shading; ssr: steps of the screen-space
+## reflection march, half: at half resolution; ssao/ssil: engine quality (RenderingServer.ENV_SSAO_QUALITY_*); limiter: screen-space
+## roughness limiter (keeps glossy metal from sparkling); probes: see art/reflection_probes.gd.
 const QUALITY := {
-	"low": {"lamps": 4, "windows": 2, "vents": 1, "lamp_steps": 3, "shaft_steps": 0, "snow": 2500, "ao": 0, "shadow": 28.0, "splits": 1, "shadow_px": 1024},
-	"medium": {"lamps": 6, "windows": 3, "vents": 2, "lamp_steps": 5, "shaft_steps": 8, "snow": 5000, "ao": 9, "shadow": 45.0, "splits": 2, "shadow_px": 2048},
-	"high": {"lamps": 8, "windows": 4, "vents": 2, "lamp_steps": 8, "shaft_steps": 16, "snow": 9000, "ao": 18, "shadow": 65.0, "splits": 2, "shadow_px": 4096},
+	"low": {"lamps": 4, "windows": 2, "vents": 1, "snow": 2500, "ao": 6, "shadow": 28.0, "splits": 1, "shadow_px": 1024,
+		"ssr": 16, "half": true, "ssao": 0, "ssil": 0, "limiter": false, "glow_hq": false},
+	"medium": {"lamps": 6, "windows": 3, "vents": 2, "snow": 5000, "ao": 9, "shadow": 45.0, "splits": 2, "shadow_px": 2048,
+		"ssr": 24, "half": true, "ssao": 1, "ssil": 0, "limiter": true, "glow_hq": false},
+	"high": {"lamps": 8, "windows": 4, "vents": 2, "snow": 9000, "ao": 18, "shadow": 65.0, "splits": 2, "shadow_px": 4096,
+		"ssr": 40, "half": true, "ssao": 2, "ssil": 1, "limiter": true, "glow_hq": true},
+	"ultra": {"lamps": 10, "windows": 4, "vents": 3, "snow": 12000, "ao": 18, "shadow": 80.0, "splits": 4, "shadow_px": 4096,
+		"ssr": 64, "half": false, "ssao": 3, "ssil": 2, "limiter": true, "glow_hq": true},
 }
+## Volumetric light: steps of the lamp beams and of the sunbeams in the sea pass.
+const VOLUMETRIC := {"low": [3, 0], "medium": [5, 8], "high": [8, 16]}
+const CAMERA_ONLY := 1 << 18               ## art/reflection_probes.gd: things no reflection probe may capture
+const SSR_NEAR := 22.0                     ## m from a hull: farther out, the haze eats every reflection, so SSR rests
+const BUDGET_MS := 15.0                    ## GPU ms per frame that "auto" reflections may use before ray tracing is given up
 
 class Hull:
 	var s: Structure
@@ -58,6 +74,12 @@ class Pane:
 
 var effect_strength := 1.0
 var quality := "medium"
+var reflections := "screen"                ## what was asked for: off | screen | hybrid | auto
+var reflections_now := "screen"            ## what runs: off | screen | hybrid (auto picks; hybrid falls back without ray tracing)
+var ao := "low"                            ## off | low (our contact shading, nearly free) | high (engine SSAO, shades ambient light only)
+var indirect := false                      ## engine SSIL: light bouncing between nearby surfaces
+var volumetric := "medium"                 ## low | medium | high
+var cave := 0.0                            ## 0..1, the camera is inside a cave: no daylight reaches it
 var storm := 0.0                           ## what the sea shows now, follows set_storm()
 var underwater := 1.0                      ## 0..1, the camera is in water (sea or flooded room)
 var indoors := 0.0                         ## 0..1, the camera is in the air of a room
@@ -97,6 +119,11 @@ var _flash := Color(0, 0, 0, 0)
 var _beat := 0.0
 var _lens := 0.0
 var _was_wet := true
+var _cave_to := 0.0
+var _hull_near := INF                      ## m to the nearest hull, from the slow pass
+var _watch_t := 0.0                        ## s left of watching the frame time for "auto" reflections
+var _watch_ms := 0.0
+var _watch_n := 0
 
 var _lights: Array[Light3D] = []           ## every spot and omni light in the tree
 var _near: Array[Light3D] = []
@@ -166,6 +193,11 @@ func _make_environment() -> void:
 	e.glow_enabled = true; e.glow_normalized = false; e.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
 	e.glow_hdr_threshold = 0.85; e.glow_hdr_scale = 2.0; e.glow_bloom = 0.0
 	for i in 7: e.set_glow_level(i, [0.0, 0.5, 0.9, 1.0, 0.8, 0.5, 0.0][i])
+	# screen-space light: switched on and off by set_quality / set_reflections / set_ao / set_indirect
+	e.ssr_fade_in = 0.12; e.ssr_fade_out = 2.2; e.ssr_depth_tolerance = 0.25
+	e.ssao_radius = 0.9; e.ssao_intensity = 1.6; e.ssao_power = 1.4; e.ssao_detail = 0.6; e.ssao_horizon = 0.06; e.ssao_sharpness = 0.98
+	e.ssao_light_affect = 0.08; e.ssao_ao_channel_affect = 0.6
+	e.ssil_radius = 3.0; e.ssil_intensity = 0.9; e.ssil_sharpness = 0.98; e.ssil_normal_rejection = 1.0
 	_world_env = WorldEnvironment.new(); _world_env.environment = e; add_child(_world_env)
 	get_viewport().use_debanding = true    # dark blue gradients band badly without it
 
@@ -173,6 +205,7 @@ func _make_sun() -> void:
 	sun = DirectionalLight3D.new(); sun.name = "Sun"; sun.shadow_enabled = true; sun.shadow_blur = 1.6
 	sun.light_angular_distance = 0.0; sun.shadow_opacity = 0.92; sun.directional_shadow_fade_start = 0.75
 	sun.shadow_bias = 0.06; sun.shadow_normal_bias = 1.4; sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	sun.layers = CAMERA_ONLY                # rooms capture their own lamps, not daylight leaking through the hull
 	add_child(sun)
 
 func _make_caustics() -> void:
@@ -202,15 +235,16 @@ func _make_sea() -> void:
 	var quad := QuadMesh.new(); quad.size = Vector2(2, 2); quad.flip_faces = true
 	_pass.mesh = quad; _pass.material_override = _sea; _pass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_pass.custom_aabb = AABB(Vector3.ONE * -2.0, Vector3.ONE * 4.0)      # sits on the camera, so it is always in view
+	_pass.layers = CAMERA_ONLY              # a reflection probe would paint the haze of the camera into its room
 	add_child(_pass)
-	_surface = Surface.new(); add_child(_surface)
+	_surface = Surface.new(); _surface.layers = CAMERA_ONLY; add_child(_surface)
 	_surface.mat.set_shader_parameter("noise_tex", noise)
 	feed(_sea); feed(_surface.mat)
 
 func _make_snow() -> void:
 	_snow_mat = ShaderMaterial.new(); _snow_mat.shader = load("res://art/shaders/underwater_snow.gdshader")
 	_snow = MeshInstance3D.new(); _snow.name = "MarineSnow"; _snow.material_override = _snow_mat
-	_snow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _snow.custom_aabb = AABB(Vector3.ONE * -9.0, Vector3.ONE * 18.0)
+	_snow.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _snow.custom_aabb = AABB(Vector3.ONE * -9.0, Vector3.ONE * 18.0); _snow.layers = CAMERA_ONLY
 	add_child(_snow); feed(_snow_mat)
 
 func _snow_mesh(n: int) -> ArrayMesh:
@@ -250,15 +284,72 @@ func set_murk(amount: float) -> void: _murk_to = clampf(amount, 0.0, 1.0)
 
 func set_quality(level: String) -> void:
 	if not QUALITY.has(level): level = "medium"
+	var was := quality
 	quality = level
 	var q: Dictionary = QUALITY[level]
-	_snow.mesh = _snow_mesh(q.snow)
-	_sea.set_shader_parameter("lamp_steps", q.lamp_steps); _sea.set_shader_parameter("shaft_steps", q.shaft_steps)
-	_sea.set_shader_parameter("ao_taps", q.ao)          # our own contact shading: the engine's SSAO costs 4 ms here
-	RenderingServer.environment_glow_set_use_bicubic_upscale(q.ao > 9)
+	if was != level or _snow.mesh == null: _snow.mesh = _snow_mesh(q.snow)
+	RenderingServer.environment_glow_set_use_bicubic_upscale(q.glow_hq)
 	RenderingServer.directional_shadow_atlas_set_size(q.shadow_px, true)
-	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q.splits > 1 else DirectionalLight3D.SHADOW_ORTHOGONAL
+	match int(q.splits):
+		1: sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+		2: sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		_: sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = q.shadow
+	environment.ssr_max_steps = q.ssr
+	RenderingServer.environment_set_ssr_half_size(q.half)
+	RenderingServer.environment_set_ssao_quality(q.ssao, true, 0.5, 2, 30.0, 90.0)
+	RenderingServer.environment_set_ssil_quality(q.ssil, true, 0.5, 2 if q.ssil < 2 else 3, 30.0, 90.0)
+	RenderingServer.screen_space_roughness_limiter_set_active(q.limiter, 0.25, 0.18)
+	var probes := Game.sys("probes")
+	if probes and probes.has_method("set_quality"): probes.call("set_quality", level)
+	_apply_light()
+
+## "off", "screen" (screen-space reflections), "hybrid" (screen space first, hardware ray tracing where the screen has no answer,
+## the room probes and the sky last) or "auto" (hybrid while the frame stays within budget, else screen). Hybrid without a working
+## ray tracer runs as screen.
+func set_reflections(mode: String) -> void:
+	if not mode in ["off", "screen", "hybrid", "auto"]: mode = "screen"
+	reflections = mode
+	var want := mode
+	if mode == "auto": want = "hybrid"
+	if want == "hybrid" and not rt_ready(): want = "screen"
+	_run_reflections(want)
+	_watch_t = 8.0 if mode == "auto" and want == "hybrid" else 0.0; _watch_ms = 0.0; _watch_n = 0
+	if _watch_t > 0.0: RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+
+## Is the hardware ray tracer there and working?
+func rt_ready() -> bool:
+	var rt := Game.sys("rt")
+	return rt != null and rt.has_method("supported") and rt.has_method("set_mode") and bool(rt.call("supported"))
+
+func _run_reflections(mode: String) -> void:
+	reflections_now = mode
+	var rt := Game.sys("rt")
+	if rt and rt.has_method("set_mode"): rt.call("set_mode", 1 if mode == "hybrid" else 0)
+	_apply_light()
+
+func set_ao(level: String) -> void:
+	ao = level if level in ["off", "low", "high"] else "low"
+	_apply_light()
+func set_indirect(on: bool) -> void:
+	indirect = on; _apply_light()
+func set_volumetric(level: String) -> void:
+	volumetric = level if VOLUMETRIC.has(level) else "medium"
+	_apply_light()
+
+## What the picture is running now, for the settings window and the tests.
+func graphics() -> Dictionary:
+	return {"quality": quality, "reflections": reflections, "reflections_now": reflections_now, "ao": ao, "indirect": indirect, "volumetric": volumetric,
+		"ssr": environment.ssr_enabled, "ssao": environment.ssao_enabled, "ssil": environment.ssil_enabled, "cave": cave}
+
+func _apply_light() -> void:
+	var q: Dictionary = QUALITY[quality]
+	environment.ssr_enabled = reflections_now != "off" and _hull_near < SSR_NEAR
+	environment.ssao_enabled = ao == "high"
+	environment.ssil_enabled = indirect
+	_sea.set_shader_parameter("ao_taps", q.ao if ao == "low" else 0)        # our own contact shading; SSAO replaces it
+	var v: Array = VOLUMETRIC[volumetric]
+	_sea.set_shader_parameter("lamp_steps", v[0]); _sea.set_shader_parameter("shaft_steps", v[1])
 
 ## World y of the sea surface over a point, waves included.
 func surface_height(pos: Vector3) -> float: return _surface.height(pos.x, pos.z, _clock)
@@ -400,14 +491,19 @@ func _hull_distance(s: Structure, cam: Vector3) -> float:
 ## Picks the nearest hulls; rebuilds the cell texture when the choice or a room changed.
 func _pick_hulls(cam: Vector3) -> void:
 	var best: Array[Structure] = []; var dist := PackedFloat32Array()
+	var nearest := INF
 	for s: Structure in Sim.structures.values():
 		if s.compartments.is_empty(): continue
 		var d := _hull_distance(s, cam)
+		nearest = minf(nearest, d)
 		if d > 260.0: continue
 		var i := 0
 		while i < best.size() and dist[i] < d: i += 1
 		best.insert(i, s); dist.insert(i, d)
 	if best.size() > MAX_HULLS: best.resize(MAX_HULLS)
+	var ssr_was := _hull_near < SSR_NEAR
+	_hull_near = nearest
+	if ssr_was != (_hull_near < SSR_NEAR): _apply_light()
 	var same := best.size() == _hulls.size()
 	for h in _hulls:
 		if not h.s in best: same = false
@@ -501,12 +597,25 @@ func _process(dt: float) -> void:
 		_slow_t = 0.12
 		_target = WATERS[WorldGen.biome(at.x, at.z)]
 		_pick_hulls(at); _pick_lamps(at, room)
+		var caves := Game.sys("caves")
+		_cave_to = 1.0 if caves and caves.has_method("inside") and bool(caves.call("inside", at)) else 0.0
+	cave = _cave_to if jumped else move_toward(cave, _cave_to, dt * 0.7)
+	if _watch_t > 0.0: _watch_budget(dt)
 	_move_levels(dt)
 	_blend_water(at, dt, jumped)
 	_state(wet, room != null, dt, jumped)
 	_daylight(at, sea_y)
 	_push(at, sea_y, m.surface_y if room else sea_y)
 	_body(dt)
+
+## "auto" reflections: after a settling moment, the GPU time of a few seconds decides whether ray tracing stays.
+func _watch_budget(dt: float) -> void:
+	_watch_t -= dt
+	if _watch_t < 5.0:
+		var ms := RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+		if ms > 0.0: _watch_ms += ms; _watch_n += 1
+	if _watch_t > 0.0: return
+	if _watch_n > 30 and _watch_ms / _watch_n > BUDGET_MS and reflections == "auto": _run_reflections("screen")
 
 func _blend_water(at: Vector3, dt: float, jumped: bool) -> void:
 	var k := 1.0 if jumped else 1.0 - exp(-dt * 0.5)
@@ -538,7 +647,8 @@ func _daylight(at: Vector3, sea_y: float) -> void:
 	var warm := Vector3(1.0, 0.94, 0.84).lerp(Vector3(1.0, 0.62, 0.36), clampf(1.0 - alt * 2.4, 0.0, 1.0))
 	var clear := 1.0 - 0.62 * storm
 	_down = warm * day * 1.5 * clear + Vector3(0.007, 0.014, 0.020)
-	var here := _down * _exp3(-KD * dep)
+	var lit := 1.0 - 0.985 * cave                                # a cave is lit by lamps, glow and the diver alone
+	var here := _down * _exp3(-KD * dep) * lit
 	var dir := uw if at.y < sea_y else air
 	sun.basis = Basis.looking_at(-dir, Vector3.RIGHT if absf(dir.y) > 0.99 else Vector3.UP)
 	var beam := here * 1.9 * (1.0 - storm * 0.5)
@@ -546,7 +656,7 @@ func _daylight(at: Vector3, sea_y: float) -> void:
 	sun.visible = sun.light_energy > 0.004
 	sun.shadow_enabled = sun.light_energy > 0.02
 	# ambient: scattered daylight outside, lamp bounce inside
-	var sky := here * Vector3(0.28, 0.44, 0.50) + Vector3(0.0009, 0.0021, 0.0028)
+	var sky := here * Vector3(0.28, 0.44, 0.50) + Vector3(0.0009, 0.0021, 0.0028) * (1.0 - 0.8 * cave)
 	if at.y > sea_y: sky = (_down * Vector3(0.42, 0.5, 0.6)) * (1.0 - storm * 0.3)
 	var rc := _room_col.srgb_to_linear()
 	var inside := Vector3(rc.r, rc.g, rc.b).lerp(Vector3(0.8, 0.8, 0.78), 0.45) * (0.012 + 0.15 * _room_lit) + Vector3(0.006, 0.008, 0.009) + here * 0.05
@@ -571,18 +681,19 @@ func _daylight(at: Vector3, sea_y: float) -> void:
 		fm.set_shader_parameter("sun_uw", uw)
 	# things only daylight can do
 	var bright := clampf(_down.y / 1.4, 0.0, 1.0)
-	var near_top := dep < 48.0 and bright > 0.03
+	var near_top := dep < 48.0 and bright > 0.03 and cave < 0.98
 	_caustics.render_target_update_mode = SubViewport.UPDATE_ALWAYS if near_top or _flood_near else SubViewport.UPDATE_DISABLED
-	_sea.set_shader_parameter("caustic", 0.95 * smoothstep(0.03, 0.4, bright) * clear if near_top else 0.0)
-	var rays: bool = dep < 125.0 and bright > 0.03 and QUALITY[quality].shaft_steps > 0     # sunbeams show far deeper than the net on the floor
-	_sea.set_shader_parameter("shafts", 0.55 * (1.0 - smoothstep(60.0, 125.0, dep)) * clear * smoothstep(0.05, 0.5, bright) if rays else 0.0)
-	_surface.visible = dep < 130.0
+	_sea.set_shader_parameter("caustic", 0.95 * smoothstep(0.03, 0.4, bright) * clear * (1.0 - cave) if near_top else 0.0)
+	var rays: bool = dep < 125.0 and bright > 0.03 and VOLUMETRIC[volumetric][1] > 0 and cave < 0.98     # sunbeams show far deeper than the net on the floor
+	_sea.set_shader_parameter("shafts", 0.55 * (1.0 - smoothstep(60.0, 125.0, dep)) * clear * smoothstep(0.05, 0.5, bright) * (1.0 - cave) if rays else 0.0)
+	_surface.visible = dep < 130.0 and cave < 0.98
 
 func _push(at: Vector3, sea_y: float, lens_y: float) -> void:
 	_fill_lamps(at); _fill_hulls()
-	var glow := Vector3(0.00035, 0.0013, 0.0019)
+	var glow := Vector3(0.00035, 0.0013, 0.0019) * (1.0 - 0.7 * cave)
+	var down := _down * (1.0 - 0.985 * cave)                                     # cave water scatters no daylight back
 	for m in _fed:
-		m.set_shader_parameter("ext", _ext); m.set_shader_parameter("kd", KD); m.set_shader_parameter("down", _down); m.set_shader_parameter("tint", _tint)
+		m.set_shader_parameter("ext", _ext); m.set_shader_parameter("kd", KD); m.set_shader_parameter("down", down); m.set_shader_parameter("tint", _tint)
 		m.set_shader_parameter("deep_glow", glow); m.set_shader_parameter("sea_h", sea_y); m.set_shader_parameter("wtime", _clock); m.set_shader_parameter("storm", storm)
 		m.set_shader_parameter("waves", _surface.waves)
 		m.set_shader_parameter("lamp_pos", _lamp_pos); m.set_shader_parameter("lamp_dir", _lamp_dir); m.set_shader_parameter("lamp_col", _lamp_col); m.set_shader_parameter("lamp_fx", _lamp_fx)

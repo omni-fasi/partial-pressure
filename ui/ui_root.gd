@@ -10,7 +10,7 @@ const History := preload("res://ui/widgets/history.gd")
 const ALIAS := {"build_menu": "build", "pda": "handbook", "locker": "container", "fabricator": "crafter"}
 ## Machines with a window of their own, by simulation script. Everything else gets the generated one.
 const FOR_SCRIPT := {"crafter": "crafter", "locker": "container", "bottle_filler": "bottle", "logic": "logic", "console": "console", "airlock": "airlock", "bed": "sleep"}
-const KEYS := {"inventory": "inventory", "build_menu": "build", "pda": "handbook", "map": "map"}
+const KEYS := {"inventory": "inventory", "build_menu": "build", "pda": "handbook", "map": "map", "journal": "journal"}
 
 var hud: Control
 var overlay: Control
@@ -30,6 +30,7 @@ func _ready() -> void:
 	_shade = Backdrop.new(); _shade.root = self; _shade.color = Color(0.004, 0.014, 0.018, 0.5); _shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT); _shade.visible = false; add_child(_shade)
 	Events.player_died.connect(_on_died); Events.player_respawned.connect(func() -> void: if top() and top().id == "death": top().close())
 	Events.game_loading.connect(func(_d: Dictionary) -> void: history.forget())
+	if ResourceLoader.exists("res://ui/widgets/finds_banner.gd"): add_child(load("res://ui/widgets/finds_banner.gd").new())      # blueprint plate and journal records
 func start(_is_new: bool) -> void: _update()
 func _exit_tree() -> void:
 	if _paused_by_us and get_tree(): get_tree().paused = false

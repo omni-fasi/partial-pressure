@@ -6,11 +6,20 @@ extends Node3D
 ## the tenant (near KESTREL) puts its lights out before it strikes, and quiet makes it stop. Nothing dangerous near the base on day one.
 ## Hunters about when the game is saved come back after loading, calm and at a distance. In the dark, `light` (living_light.gd) adds
 ## plankton that sparks round anything moving and the odd light far off.
+## The caves and the town have life of their own (`caves`: cave_life.gd, `town`: town_life.gd); inside a cave nothing from the
+## open sea is added and no hunter is sent.
+##   life_list() -> Array of {id, name, where, scanned} for the journal: every animal and plant, and whether it has been scanned.
 const Models := preload("res://world/creatures/animal_models.gd")
 const School := preload("res://world/creatures/school.gd")
 const LivingLight := preload("res://world/creatures/living_light.gd")
+const Swarm := preload("res://world/creatures/swarm.gd")
+const CaveLife := preload("res://world/creatures/cave_life.gd")
+const TownLife := preload("res://world/creatures/town_life.gd")
+const Plants := preload("res://world/creatures/plant_models.gd")
 const SCRIPTS := {"fish": preload("res://world/creatures/fish.gd"), "jelly": preload("res://world/creatures/jelly.gd"), "crab": preload("res://world/creatures/crab.gd"), "sitter": preload("res://world/creatures/sitter.gd"),
-	"drover": preload("res://world/creatures/drover.gd"), "courser": preload("res://world/creatures/courser.gd"), "harker": preload("res://world/creatures/harker.gd"), "tenant": preload("res://world/creatures/tenant.gd")}
+	"drover": preload("res://world/creatures/drover.gd"), "courser": preload("res://world/creatures/courser.gd"), "harker": preload("res://world/creatures/harker.gd"), "tenant": preload("res://world/creatures/tenant.gd"),
+	"cave_eel": preload("res://world/creatures/cave_eel.gd"), "room_fish": preload("res://world/creatures/room_fish.gd"), "octopus": preload("res://world/creatures/octopus.gd"),
+	"isopod": preload("res://world/creatures/isopod.gd"), "angler": preload("res://world/creatures/angler.gd"), "chain": preload("res://world/creatures/siphonophore.gd")}
 ## kind script, hp, r/l collider, food items, speed [calm, fast], low/high height above ground, shy = how easily it bolts, beat = tail speed
 const INFO := {
 	"bass": {"kind": "fish", "name": "Ledge bass", "note": "Keeps one ledge and patrols it. Comes over to look at lamps. Two meals on it.", "hp": 22.0, "r": 0.11, "l": 0.62, "food": 2, "speed": [0.55, 4.2], "low": 0.6, "high": 3.2, "shy": 0.9, "nosy": true, "beat": 4.0},
@@ -29,18 +38,40 @@ const INFO := {
 	"shiner": {"kind": "school", "name": "Shelf shiner", "note": "Swims in hundreds. When the school balls up and goes quiet, look behind you.", "hp": 1.0},
 	"chromis": {"kind": "school", "name": "Reef chromis", "note": "Sleeps in the coral, argues all day.", "hp": 1.0},
 	"lampfish": {"kind": "school", "name": "Lampfish", "note": "Each one carries its own light, so that from below there is no shadow.", "hp": 1.0},
+	"cave_shrimp": {"kind": "swarm", "name": "Blind shrimp", "note": "White, eyeless, a few centimetres long. Hangs in the still water of caves by the thousand. A lamp means nothing to it; a kick in the water scatters it.", "hp": 1.0, "extent": Vector3(1.6, 0.7, 1.6), "drift": 0.10},
+	"cave_fish": {"kind": "swarm", "name": "Ghostfish", "note": "No eyes and no colour. Feels the water move and keeps out of its way. Lives on what falls into the cave, and on the shrimp.", "hp": 1.0, "extent": Vector3(2.6, 0.9, 2.6), "drift": 0.16},
+	"cave_eel": {"kind": "cave_eel", "name": "Crevice eel", "note": "Lives in a crack in the cave wall and never leaves it. Its eyes throw a lamp back: two green points in the rock. Do not pass within two metres of the crack.", "hp": 90.0, "r": 0.12, "l": 2.1, "food": 2},
+	"grouper": {"kind": "room_fish", "name": "Haldane grouper", "note": "Moved into the flooded rooms after the town was left. Fat, slow and curious; comes to the door to look at a lamp. Three meals on it.", "hp": 60.0, "r": 0.16, "l": 1.1, "food": 3, "speed": [0.35, 2.4], "low": 0.8, "high": 3.0, "shy": 0.5, "nosy": true, "beat": 2.2},
+	"octopus": {"kind": "octopus", "name": "Den octopus", "note": "Has taken a room in Haldane and filled it with whatever it could carry. Goes pale when watched and leaves by the far corner when reached for.", "hp": 30.0, "r": 0.16, "food": 1},
+	"siphonophore": {"kind": "chain", "name": "Chain siphonophore", "note": "A colony, not an animal: twelve metres of bells, stomachs and lit lines drifting below three hundred metres. Its sting does not reach through a suit.", "hp": 40.0, "r": 0.25, "shadow": false, "balls": [[0, 0.3], [4, 0.18], [9, 0.15], [15, 0.15], [21, 0.12]]},
+	"isopod": {"kind": "isopod", "name": "Giant isopod", "note": "A woodlouse as long as a forearm. Walks the trench floor looking for the dead. Raw fish left on the bottom brings them in from twenty metres.", "hp": 35.0, "r": 0.2},
+	"angler": {"kind": "angler", "name": "Black angler", "note": "Thirty centimetres of mouth under a lit rod. Eats what comes to the light. Too small to matter to a diver, and the eeriest thing down here.", "hp": 8.0, "r": 0.09, "l": 0.3, "shadow": false, "low": 3.0, "high": 14.0},
 }
+## Where each kind lives, for the journal. Plants that grow only in one place are listed too.
+const WHERE := {"bass": "Shelf and slope ledges", "perch": "Shelf weed", "rattail": "Mud of the slope and the plain", "ray": "Shelf and slope, open water",
+	"crab": "Shelf and slope rocks", "vent_crab": "Vent field and warm lava tubes", "bell_jelly": "Shelf and slope, drifting", "crown_jelly": "Plain, wall and trench, drifting",
+	"sitter": "Plain, wall and trench floor", "drover": "Slope and plain, passing through", "courser": "Shelf and slope", "harker": "Below 175 metres",
+	"tenant": "Near KESTREL, below 640 metres", "shiner": "Shelf and slope", "chromis": "Shelf reefs", "lampfish": "Plain and deeper",
+	"cave_shrimp": "Caves: the Sink, the lava tubes, the Fissure", "cave_fish": "Caves: the Sink and the Fissure", "cave_eel": "Cracks in the walls of the Sink and the Fissure",
+	"grouper": "Flooded rooms of Haldane", "octopus": "A room in Haldane", "siphonophore": "Wall and trench, below 300 metres", "isopod": "Trench floor",
+	"angler": "Plain, wall and trench, a few metres off the bottom",
+	"kelp": "Shelf", "kelp_low": "Shelf and upper slope", "fan": "Shelf and slope reefs", "stag": "Shelf reefs", "plate": "Shelf reefs", "tubes": "Shelf and slope, and the roofs of Haldane",
+	"barrel": "Shelf and slope, and the roofs of Haldane", "anemone": "Everywhere there is rock, and the hulls of Haldane", "grass": "Shelf sand", "weed": "Shelf and slope",
+	"whip": "Slope", "lily": "Slope, plain and wall", "glass": "Slope to the trench", "pen": "Plain and trench mud", "stalk": "Plain, wall and trench",
+	"worms": "Round the vents and in the warm lava tubes", "bone_fern": "Wall and trench", "glow_worms": "Cave roofs: the Sink and the Fissure",
+	"bacteria": "Vents, warm lava tubes and cold seeps", "mussels": "Cold seeps on the plain", "glass_reef": "The wall, 330 to 760 metres", "plume": "Hulls of Haldane"}
 ## Most of each kind around the diver, per biome.
 const AMBIENT := {
 	&"shelf": {"shiner": 2, "chromis": 2, "bass": 4, "perch": 5, "bell_jelly": 5, "ray": 1, "crab": 5},
 	&"slope": {"shiner": 1, "chromis": 1, "bass": 3, "ray": 2, "bell_jelly": 5, "crab": 3, "rattail": 2},
-	&"plain": {"lampfish": 2, "rattail": 5, "crown_jelly": 6, "sitter": 2, "vent_crab": 1},
-	&"vents": {"vent_crab": 8, "rattail": 3, "lampfish": 2, "crown_jelly": 4},
-	&"wall": {"lampfish": 3, "crown_jelly": 7, "rattail": 2, "sitter": 2},
-	&"trench": {"lampfish": 2, "crown_jelly": 6, "sitter": 3, "rattail": 4},
+	&"plain": {"lampfish": 2, "rattail": 5, "crown_jelly": 6, "sitter": 2, "vent_crab": 1, "angler": 1},
+	&"vents": {"vent_crab": 8, "rattail": 3, "lampfish": 2, "crown_jelly": 4, "angler": 1},
+	&"wall": {"lampfish": 3, "crown_jelly": 7, "rattail": 2, "sitter": 2, "siphonophore": 1, "angler": 1},
+	&"trench": {"lampfish": 2, "crown_jelly": 6, "sitter": 3, "rattail": 4, "siphonophore": 1, "angler": 2, "isopod": 3},
 }
 const MAX_CREATURES := 30                      ## hard cap, schools and hunters included
 const SCHOOL_SIZE := {"shiner": 130, "chromis": 60, "lampfish": 90}
+const SWARM_SIZE := {"cave_shrimp": 170, "cave_fish": 26}
 const DAY_ONE_KEEP := 170.0                    ## no hunters while the diver is this close to the base on the first day
 const HULL_KEEP := 34.0                        ## hunters never appear closer to a base than this
 
@@ -70,13 +101,20 @@ var _near_station := 0.0
 var _haze_mats: Array[ShaderMaterial] = []
 var cost_usec := 0.0                           ## smoothed time one frame of this system takes
 var light: Node3D                              ## plankton sparks and far lights in the dark
+var caves: Node                                ## cave_life.gd
+var town: Node                                 ## town_life.gd
+var scanning := false                          ## the diver has the scanner in hand: swarms and cave growth lend it something to hit
+var scanned := {}                              ## id -> true, everything the scanner has named, saved
+var in_cave := false                           ## the diver is inside a cave
 
 func _ready() -> void:
 	process_physics_priority = 10
 	for id: String in INFO: Models.get_model(id)
 	for id in ["bell_jelly", "crown_jelly"]: _haze_mats.append(Models.get_model(id).mat)
 	light = LivingLight.new(); light.fauna = self; light.name = "LivingLight"; add_child(light)
-	Events.game_saving.connect(_save); Events.game_loading.connect(_load)
+	caves = CaveLife.new(); caves.fauna = self; caves.name = "CaveLife"; add_child(caves)
+	town = TownLife.new(); town.fauna = self; town.name = "TownLife"; add_child(town)
+	Events.game_saving.connect(_save); Events.game_loading.connect(_load); Events.scanned.connect(_on_scanned)
 	Events.explosion.connect(func(p: Vector3, _e: float) -> void: noise_at(p, 1.0, 12.0))
 	Events.panel_ruptured.connect(func(s: Structure, k: Vector4i) -> void: noise_at(s.to_world(Structure.face_center(k)), 0.9, 10.0))
 func start(_is_new: bool) -> void:
@@ -114,6 +152,7 @@ func _read_world(dt: float) -> void:
 		var v: float = (_diver.velocity as Vector3).length() if "velocity" in _diver else 0.0; var n: float = _diver.get("noise") if _diver.get("noise") != null else 0.0
 		var r := maxf((v - 1.9) * 2.2, (n - 0.30) * 12.0)
 		if r > 0.0: _frights.append([_diver.global_position + Vector3.UP * 0.7, 1.4 + minf(r, 6.0)])
+	scanning = _diver != null and _diver.has_method("held") and str((_diver.held() as Dictionary).get("id", "")) == "scanner"
 	_hulls.clear()
 	for s: Structure in Sim.structures.values():
 		if s.cell_comp.is_empty(): continue
@@ -128,7 +167,7 @@ func _read_world(dt: float) -> void:
 
 var _bounds := {}                              ## uid -> local centre and radius of a structure
 func _slow() -> void:
-	_biome = WorldGen.biome(eye.x, eye.z); var env := Game.env; sight = clampf(env.visibility(), 14.0, 70.0) if env and env.has_method("visibility") else 42.0
+	_biome = WorldGen.biome(eye.x, eye.z); in_cave = caves != null and caves.inside(eye); var env := Game.env; sight = clampf(env.visibility(), 14.0, 70.0) if env and env.has_method("visibility") else 42.0
 	for m in _haze_mats: m.set_shader_parameter(&"haze", 3.0 / sight)
 	for s: Structure in Sim.structures.values():
 		if s.cell_comp.is_empty(): continue
@@ -257,6 +296,7 @@ func spawn(id: String, pos: Vector3) -> Node:
 	if creatures.size() >= MAX_CREATURES + 4: return null
 	var c: Node3D
 	if INFO[id].kind == "school": c = School.new(); c.setup(self, id, pos, SCHOOL_SIZE[id])
+	elif INFO[id].kind == "swarm": c = Swarm.new(); c.setup(self, id, pos, SWARM_SIZE[id])
 	else: c = SCRIPTS[INFO[id].kind].new(); c.setup(self, id, pos)
 	c.dist = pos.distance_to(eye); creatures.append(c); return c
 
@@ -266,7 +306,7 @@ func _populate(first: bool) -> void:
 	var want := 0
 	for c in creatures:
 		if not c.leaving and not (c is Creature and (c.threat or c.creature_id == "drover")) and c.dist > sight * 1.5 + 14.0: c.leaving = true
-	if creatures.size() >= MAX_CREATURES or eye.y > 3.0: return
+	if creatures.size() >= MAX_CREATURES or eye.y > 3.0 or in_cave: return
 	for n: int in (AMBIENT[_biome] as Dictionary).values(): want += n
 	for i in (1 if first or creatures.size() * 2 > mini(want, MAX_CREATURES) else 3): _add_one(first)
 func _add_one(first: bool) -> void:
@@ -281,6 +321,10 @@ func _add_one(first: bool) -> void:
 	var kind: String = INFO[id].kind; var y := g
 	match kind:
 		"crab", "sitter": if WorldGen.normal(x, z).y < 0.62: return
+		"isopod": if WorldGen.normal(x, z).y < 0.7: return
+		"chain":
+			y = minf(g + randf_range(7.0, 30.0), -300.0)
+			if y < g + 6.0: return
 		"jelly": y = maxf(g + 3.0, clampf(eye.y + randf_range(-6.0, 9.0), g + 3.0, -4.0)) if g < -8.0 else g + 3.0
 		"school": y = minf(g + randf_range(3.0, 7.0), -4.0)
 		_: y = minf(g + randf_range(INFO[id].low, INFO[id].high), -2.0)
@@ -306,6 +350,7 @@ func hunters_allowed(at: Vector3) -> bool:
 	return Game.day() > 1 or _base_gap(at) > DAY_ONE_KEEP
 
 func _direct() -> void:
+	if in_cave: return                                                               # nothing big comes into a cave
 	var now := Sim.time; var depth := -eye.y; var body := Game.player
 	if now > float(_next.drover) and count_of("drover") == 0 and (_biome in [&"slope", &"plain", &"wall"]) and -WorldGen.height(eye.x, eye.z) > 48.0: _send_drover()
 	elif now > float(_next.drover) + 60.0 and _biome == &"shelf": _next.drover = now + randf_range(150.0, 260.0); call_far("whale", eye + Vector3(randf_range(-90, 90), -20, 240), 420.0)       # far off, down the slope
@@ -365,11 +410,11 @@ func _save(data: Dictionary) -> void:
 		if c is Creature and (c.threat or c.creature_id == "drover") and not c.dead and not c.leaving:
 			about.append({"id": c.creature_id, "pos": c.global_position, "fwd": c.fwd, "hp": c.hp, "keep": c.keep()})
 	about.append_array(_about.duplicate(true))                                       # loaded but not back yet: saved straight after a load
-	data["fauna"] = {"next": _next.duplicate(), "seen": seen.duplicate(), "said": _said.duplicate(), "station": _near_station, "about": about}
+	data["fauna"] = {"next": _next.duplicate(), "seen": seen.duplicate(), "said": _said.duplicate(), "station": _near_station, "about": about, "scanned": scanned.duplicate()}
 func _load(data: Dictionary) -> void:
 	var d: Dictionary = data.get("fauna", {})
 	if d.is_empty(): return
-	_next.merge(d.next, true); seen = d.seen.duplicate(); _said = d.said.duplicate(); _near_station = d.get("station", 0.0)
+	_next.merge(d.next, true); seen = d.seen.duplicate(); _said = d.said.duplicate(); _near_station = d.get("station", 0.0); scanned = (d.get("scanned", {}) as Dictionary).duplicate()
 	for c in creatures.duplicate():                                                  # whatever hunted before the load belongs to another sea
 		if c is Creature and (c.threat or c.creature_id == "drover"): creatures.erase(c); c.queue_free()
 	_about = (d.get("about", []) as Array).duplicate(true)
@@ -410,3 +455,14 @@ func _clear_spot(at: Vector3, who: Vector3, keep: float, id: String) -> Vector3:
 		p.y = clampf(at.y, WorldGen.height(p.x, p.z) + lift, -4.0)
 		if away_from_hulls(p, 6.0) == Vector3.ZERO: return p
 	return Vector3.INF
+
+# ------------------------------------------------------------------------------------------------- the journal
+func _on_scanned(id: String) -> void:
+	if INFO.has(id) or Plants.INFO.has(id): scanned[id] = true
+
+## Every animal, then every plant, with where it lives and whether the scanner has named it.
+func life_list() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []; var flagged: Dictionary = Game.flags.get("scanned", {}) if Game.flags.get("scanned") is Dictionary else {}
+	for id: String in INFO: out.append({"id": id, "name": INFO[id].name, "where": WHERE.get(id, ""), "scanned": scanned.has(id) or flagged.has(id), "kind": "animal"})
+	for id: String in Plants.INFO: out.append({"id": id, "name": Plants.INFO[id].name, "where": WHERE.get(id, ""), "scanned": scanned.has(id) or flagged.has(id), "kind": "plant"})
+	return out
